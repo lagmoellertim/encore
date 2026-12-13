@@ -3,8 +3,8 @@
 //!
 //! Three signals decide it (Platforms doc, "Updates"):
 //! - the bundle type Tauri's bundler writes into each package's copy of the binary
-//!   (`tauri::utils::platform::bundle_type`); copies taken from `target/release` (portable zip,
-//!   tarball, Arch, Flatpak) have none, and a macOS `.app` always reports `App`;
+//!   (`tauri::utils::platform::bundle_type`); copies taken from `target/release` (tarball,
+//!   Flatpak) have none, and a macOS `.app` always reports `App`;
 //! - Flatpak's `FLATPAK_ID`, set for every app it runs;
 //! - Homebrew's `Caskroom/encore` folder, kept while the cask is installed (the cask installs the
 //!   same DMG as the download, so nothing inside the app tells them apart).
@@ -34,10 +34,10 @@ pub enum InstallKind {
     Development,
     /// A package manager updates this copy; the app never checks.
     Managed { manager: String },
-    /// The DMG's `.app`, the NSIS or MSI installer, or the AppImage: the updater replaces it.
+    /// The DMG's `.app`, the NSIS installer or the AppImage: the updater replaces it.
     SelfUpdate,
-    /// deb, rpm, Arch, the tarball or the Windows portable zip: the app says a new version is out
-    /// and opens its release page.
+    /// The Linux tarball (or an earlier release's deb, rpm, Arch package or Windows portable zip):
+    /// the app says a new version is out and opens its release page.
     NotifyOnly,
 }
 
@@ -83,11 +83,10 @@ pub fn detect_install_kind(s: &InstallSignals) -> InstallKind {
         };
     }
     match s.bundle {
-        Some(BundleType::App | BundleType::Dmg | BundleType::Nsis | BundleType::Msi) => {
+        Some(BundleType::App | BundleType::Dmg | BundleType::Nsis | BundleType::AppImage) => {
             InstallKind::SelfUpdate
         }
-        Some(BundleType::AppImage) => InstallKind::SelfUpdate,
-        Some(BundleType::Deb | BundleType::Rpm) | None => InstallKind::NotifyOnly,
+        _ => InstallKind::NotifyOnly,
     }
 }
 
@@ -402,12 +401,7 @@ mod tests {
 
     #[test]
     fn installers_and_appimage_update_themselves() {
-        for b in [
-            BundleType::App,
-            BundleType::Nsis,
-            BundleType::Msi,
-            BundleType::AppImage,
-        ] {
+        for b in [BundleType::App, BundleType::Nsis, BundleType::AppImage] {
             assert_eq!(
                 detect_install_kind(&signals(Some(b.clone()))),
                 InstallKind::SelfUpdate,

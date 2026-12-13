@@ -78,7 +78,7 @@ brew install lagmoellertim/tap/encore
 
 Windows 10 (22H2 or newer) or Windows 11, on x64 or ARM64.
 
-1. Download `encore-<version>-windows-<arch>-setup.exe` (or the `.msi`) and run it. A portable `.zip` is available too.
+1. Download `encore-<version>-windows-<arch>-setup.exe` and run it. It installs for your user only.
 2. If SmartScreen warns about an unknown publisher, choose **More info → Run anyway**.
 
 ### Linux
@@ -90,20 +90,13 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   chmod +x encore-*.AppImage
   ./encore-*.AppImage
   ```
-- **Debian/Ubuntu**:
-  ```sh
-  sudo apt-get install ./encore-<version>-linux-<arch>.deb
-  ```
-- **Fedora**:
-  ```sh
-  sudo dnf install ./encore-<version>-linux-<arch>.rpm
-  ```
 - **Flatpak** (e.g. SteamOS; recommended, since updates come through `flatpak update` and the software centre):
   ```sh
   flatpak install --user https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref
   ```
   Or open that link in your software centre. A single `.flatpak` file is on the release page too, but it doesn't update.
-- **Arch**: a `PKGBUILD` for the release tarball lives in [`packaging/arch`](packaging/arch).
+- **Tarball**: `encore-<version>-linux-<arch>.tar.gz` unpacks to a folder with `./encore`, FFmpeg and uv. It needs
+  WebKitGTK 4.1 and ALSA from your distribution; its `README.txt` says how to add it to the app menu.
 
 ## Building from Source
 

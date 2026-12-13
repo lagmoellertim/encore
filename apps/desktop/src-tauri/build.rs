@@ -22,9 +22,8 @@ fn main() {
             }
         }
     } else if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
-        // Dawn (libwebgpu_dawn.so) sits next to the binary (tarball, Arch, target/<profile>), or in
-        // /usr/lib/encore when the binary is /usr/bin/encore (deb, rpm).
-        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN:$ORIGIN/..:$ORIGIN/../lib/encore");
+        // Dawn (libwebgpu_dawn.so) sits next to the binary (tarball, Flatpak, target/<profile>).
+        println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN:$ORIGIN/..");
     }
 
     // Dawn and the other shared libraries the binary needs are copied next to it by

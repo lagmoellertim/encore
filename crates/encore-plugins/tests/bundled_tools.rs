@@ -151,24 +151,10 @@ fn folders_are_tried_in_order() {
 }
 
 #[test]
-fn the_app_folder_comes_first() {
+fn the_app_folder_is_the_place() {
     let dir = tempdir().unwrap();
-    let bin = dir.path().join("usr").join("bin");
-    let dirs = bundled_tool_dirs(&bin);
-    assert_eq!(dirs.first(), Some(&bin));
-
-    // The .deb: encore in /usr/bin, uv in /usr/lib/encore.
-    let lib = dir.path().join("usr").join("lib").join("encore");
-    if cfg!(target_os = "linux") {
-        assert_eq!(dirs, vec![bin.clone(), lib.clone()]);
-        touch(&lib.join("uv"));
-        assert_eq!(
-            bundled_tool_candidate("uv", false, None, &dirs),
-            Some(lib.join("uv"))
-        );
-    } else {
-        assert_eq!(dirs, vec![bin]);
-    }
+    let bin = dir.path().join("bin");
+    assert_eq!(bundled_tool_dirs(&bin), vec![bin]);
 }
 
 #[test]

@@ -379,11 +379,11 @@ export type InstallKind =
 { kind: "development" } | 
 /**  A package manager updates this copy; the app never checks. */
 { kind: "managed"; manager: string } | 
-/**  The DMG's `.app`, the NSIS or MSI installer, or the AppImage: the updater replaces it. */
+/**  The DMG's `.app`, the NSIS installer or the AppImage: the updater replaces it. */
 { kind: "self_update" } | 
 /**
- *  deb, rpm, Arch, the tarball or the Windows portable zip: the app says a new version is out
- *  and opens its release page.
+ *  The Linux tarball (or an earlier release's deb, rpm, Arch package or Windows portable zip):
+ *  the app says a new version is out and opens its release page.
  */
 { kind: "notify_only" };
 

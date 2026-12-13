@@ -50,7 +50,7 @@ env:
   UV_BASE_URL: https://github.com/astral-sh/uv/releases/download
   # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
   # so the build commands pass it as `--config tauri-build.json`.
-  # createUpdaterArtifacts signs the packages that update themselves (the .app, NSIS, MSI and AppImage)
+  # createUpdaterArtifacts signs the packages that update themselves (the .app, NSIS and AppImage)
   # for Tauri's updater. Only CI has the key, so local bundles don't need it.
   TAURI_BUILD_CONFIG: '{"bundle": {"createUpdaterArtifacts": true, "externalBin": ["binaries/ffmpeg", "binaries/uv"], "resources": ["binaries/LICENSE.ffmpeg.txt", "binaries/LICENSE.uv.txt"]}}'
   # Ensure intermediate build output stays in target/ so Swatinem/rust-cache caches it.
@@ -216,12 +216,9 @@ jobs:
           - label: x64
             target: x86_64-pc-windows-msvc
             ffmpeg_file: ffmpeg-windows-x64.zip
-            bundles: nsis,msi
-          # MSI (WiX) has no ARM64 support in Tauri, so ARM64 ships NSIS only.
           - label: arm64
             target: aarch64-pc-windows-msvc
             ffmpeg_file: ffmpeg-windows-arm64.zip
-            bundles: nsis
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -288,38 +285,17 @@ jobs:
           mkdir -p dist
           target=${{ matrix.target }}
           label=${{ matrix.label }}
-          pnpm --filter encore-desktop exec tauri build --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
+          pnpm --filter encore-desktop exec tauri build --target "$target" --bundles nsis --config tauri-build.json
           out="target/$target/release"
-          # The updater runs the installers themselves; each signature goes next to its renamed file.
+          # The updater runs the installer itself; its signature goes next to the renamed file.
           mv "$out"/bundle/nsis/*.exe.sig "dist/encore-$VERSION-windows-$label-setup.exe.sig"
           mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
-          if [[ "${{ matrix.bundles }}" == *msi* ]]; then
-            mv "$out"/bundle/msi/*.msi.sig "dist/encore-$VERSION-windows-$label.msi.sig"
-            mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
-          fi
           # 7z reads NSIS installers.
           for f in webgpu_dawn.dll dxcompiler.dll; do
             if ! 7z l "dist/encore-$VERSION-windows-$label-setup.exe" | grep -qi "$f"; then
               echo "::error::the installer has no $f"; exit 1
             fi
           done
-          mkdir -p portable/encore
-          cp "$out/encore.exe" portable/encore/encore.exe
-          # Dawn and DXC, and the Visual C++ runtime they and ONNX Runtime link (the installers
-          # bring it with bundleVCRuntime), so the zip runs without the VC++ Redistributable.
-          cp "$ORT_LIB_PATH/webgpu_dawn.dll" "$ORT_LIB_PATH/dxcompiler.dll" portable/encore/
-          vcarch=$([ "$label" = arm64 ] && echo arm64 || echo x64)
-          crt=$(ls -d "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Redist/MSVC/*/"$vcarch"/Microsoft.VC*.CRT | sort -V | tail -n1)
-          if [ -z "$crt" ]; then echo "::error::no Visual C++ runtime for $vcarch"; exit 1; fi
-          echo "Visual C++ runtime from $crt"
-          cp "$crt"/*.dll portable/encore/
-          mkdir -p portable/encore/licenses
-          cp "$ORT_LIB_PATH"/licenses/* portable/encore/licenses/
-          cp "apps/desktop/src-tauri/binaries/ffmpeg-$target.exe" portable/encore/ffmpeg.exe
-          cp "apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt" portable/encore/LICENSE.ffmpeg.txt
-          cp "apps/desktop/src-tauri/binaries/uv-$target.exe" portable/encore/uv.exe
-          cp "apps/desktop/src-tauri/binaries/LICENSE.uv.txt" portable/encore/LICENSE.uv.txt
-          (cd portable && 7z a "../dist/encore-$VERSION-windows-$label-portable.zip" encore)
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-windows-${{ matrix.label }}
@@ -403,8 +379,7 @@ jobs:
           if [ ! -f "$DAWN" ]; then
             echo "::error::$DAWN is missing"; exit 1
           fi
-          # The AppImage carries ffmpeg and uv as sidecars. deb and rpm get ffmpeg (and rpm uv)
-          # as package dependencies (tauri.conf.json), which the app finds on PATH.
+          # The AppImage carries ffmpeg and uv as sidecars.
           # Quiet by default; if bundling fails, rerun with --verbose to show linuxdeploy's own output.
           bundle() {
             if ! pnpm --filter encore-desktop exec tauri bundle "$@"; then
@@ -416,26 +391,11 @@ jobs:
           }
           # linuxdeploy copies every library the binary links into the AppImage; it finds Dawn here.
           LD_LIBRARY_PATH="$PWD/target/release" bundle --bundles appimage --config tauri-build.json
-          # The .deb still carries uv: Debian 13 and Ubuntu 24.04 have no uv package. It goes in
-          # /usr/lib/encore, where the app looks too (Platforms doc §3.2.1), not /usr/bin, which
-          # a distro's own uv package owns.
-          # Dawn goes in /usr/lib/encore too (tauri.linux.conf.json, deb and rpm), which the binary's
-          # rpath names. Paths are from src-tauri.
-          cat > apps/desktop/tauri-deb.json << EOF
-          {"bundle": {"linux": {"deb": {"files": {
-            "/usr/lib/encore/uv": "binaries/uv-${{ matrix.target }}",
-            "/usr/share/doc/encore/LICENSE.uv.txt": "binaries/LICENSE.uv.txt"
-          }}}}}
-          EOF
-          bundle --bundles deb --config tauri-deb.json
-          bundle --bundles rpm
           mkdir -p dist
           B=target/release/bundle
-          # The AppImage updates itself; deb and rpm are bundled without updater signatures.
+          # The AppImage updates itself.
           mv "$B"/appimage/*.AppImage.sig "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage.sig"
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
-          mv "$B"/deb/*.deb "dist/encore-$VERSION-linux-${{ matrix.arch }}.deb"
-          mv "$B"/rpm/*.rpm "dist/encore-$VERSION-linux-${{ matrix.arch }}.rpm"
       - name: Build Tarball
         run: |
           STAGE="$RUNNER_TEMP/encore-tar/encore"
@@ -477,7 +437,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # Flatpak and Arch repackage the tarball from build-linux, in parallel with each other.
+  # The Flatpak repackages the tarball from build-linux.
   package-flatpak:
     needs: [version, build-linux]
     runs-on: ${{ matrix.runner }}
@@ -554,53 +514,8 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  package-arch:
-    needs: [version, build-linux]
-    # The official archlinux image is x86_64-only. The package only repacks prebuilt
-    # binaries, so the aarch64 package is built here too, with makepkg's CARCH set.
-    runs-on: ubuntu-24.04
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86_64, aarch64]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: artifacts-linux-${{ matrix.arch }}
-          path: linux-dist
-      - name: Build Arch package
-        run: |
-          mkdir -p dist
-          docker run --rm \
-            -v "$PWD/packaging/arch:/src:ro" \
-            -v "$PWD/linux-dist:/in:ro" \
-            -v "$PWD/dist:/out" \
-            -e VERSION="$VERSION" -e PKG_ARCH="${{ matrix.arch }}" \
-            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-            archlinux:base-devel \
-            bash -euo pipefail -c '
-              useradd -m builder
-              cp -r /src /build
-              cp "/in/encore-$VERSION-linux-$PKG_ARCH.tar.gz" /build/
-              sed -i "s/^pkgver=.*/pkgver=$VERSION/" /build/PKGBUILD
-              sed -i "s/^CARCH=.*/CARCH=\"$PKG_ARCH\"/" /etc/makepkg.conf
-              chown -R builder:builder /build
-              su builder -c "cd /build && makepkg -f -d"
-              OUT="/out/encore-$VERSION-linux-$PKG_ARCH.pkg.tar.zst"
-              cp /build/*-"$PKG_ARCH".pkg.tar.zst "$OUT"
-              chown "$HOST_UID:$HOST_GID" "$OUT"
-            '
-      - uses: actions/upload-artifact@v7
-        with:
-          name: artifacts-arch-${{ matrix.arch }}
-          path: dist/*
-          if-no-files-found: error
-
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, package-arch]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
