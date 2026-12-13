@@ -34,7 +34,9 @@ export function NewStageRouter({ route, overlay }: NewStageRouterProps) {
               ? { section: r.section }
               : r.section === 'plugins'
                 ? { section: 5 }
-                : undefined
+                : r.section === 'whats-new'
+                  ? { section: 6, aboutCard: 'whats-new' }
+                  : undefined
             : undefined
         }
       />

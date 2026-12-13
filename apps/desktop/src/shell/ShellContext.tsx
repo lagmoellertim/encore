@@ -31,6 +31,7 @@ import {
   singSessionStart,
   singSessionFinish,
   updatesStatus,
+  aboutInfo,
   listenUpdateStatus,
 } from '../services/api';
 import type { UpdateStatus } from '../ipc';
@@ -427,6 +428,24 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
       if (unlisten) unlisten();
+    };
+  }, [addToast, openTab]);
+
+  // Encore was just updated: once per launch, a toast that opens What's new (Settings › About) on a click.
+  useEffect(() => {
+    let live = true;
+    aboutInfo()
+      .then((info) => {
+        if (!live || !info.updated_from) return;
+        addToast(`Encore is updated to ${info.version}. See what's new`, {
+          type: 'info',
+          durationMs: 8000,
+          onClick: () => openTab('settings', { section: 'whats-new' }),
+        });
+      })
+      .catch(console.warn);
+    return () => {
+      live = false;
     };
   }, [addToast, openTab]);
 

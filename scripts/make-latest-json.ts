@@ -9,6 +9,7 @@
  * Every package that updates itself has its signature next to it (`<file>.sig`, made by
  * `tauri build` with createUpdaterArtifacts). A platform the workflow switched off has no files
  * and is left out. The updater looks for `<os>-<arch>-<installer>` first, then `<os>-<arch>`.
+ * Run it from the repository root: `notes` is CHANGELOG.md.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -49,6 +50,9 @@ if (Object.keys(platforms).length === 0) {
   process.exit(1);
 }
 
-const manifest = { version, notes: '', pub_date: new Date().toISOString(), platforms };
+// The notes are the changelog: the app shows what each release after the installed one brings, so a
+// copy several versions behind sees them all (Settings › About, the Install card).
+const notes = existsSync('CHANGELOG.md') ? readFileSync('CHANGELOG.md', 'utf8') : '';
+const manifest = { version, notes, pub_date: new Date().toISOString(), platforms };
 writeFileSync(join(dir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`latest.json: ${Object.keys(platforms).join(', ')}`);

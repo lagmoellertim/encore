@@ -2,11 +2,14 @@ import { useEffect } from 'react';
 import { isTauri, convertFileSrc } from '@tauri-apps/api/core';
 import { commands, events, unwrap } from '../ipc';
 import type {
+  AboutInfo,
+  Credits,
   DownloadJob,
   DownloadsChangedEvent,
   EventDetail,
   EventRecord,
   InspectZipResult,
+  Licences,
   OptionsError,
   PickerListing,
   PickerPlace,
@@ -1549,7 +1552,8 @@ export async function eventNameSinger(roundId: string, micNumber: number, name: 
 
 /** How this copy updates and where its updater is. Outside Tauri: a development copy. */
 export async function updatesStatus(): Promise<UpdateStatus> {
-  if (!isTauri()) return { install: { kind: 'development' }, current_version: '0.0.0', state: { state: 'idle' } };
+  if (!isTauri())
+    return { install: { kind: 'development' }, current_version: '0.0.0', state: { state: 'idle' }, notes: [] };
   return commands.updatesStatus();
 }
 
@@ -1571,6 +1575,25 @@ export async function updatesRestart(): Promise<void> {
 /** Opens the release page of the new version in the browser (copies that can't update themselves). */
 export async function updatesOpenReleasePage(): Promise<void> {
   await unwrap(commands.updatesOpenReleasePage());
+}
+
+// ---- Settings › About: What's new, Licences and Credits ----
+
+/** The version, the version Encore was just updated from (if it was), and every release's notes. */
+export async function aboutInfo(): Promise<AboutInfo> {
+  if (!isTauri()) return { version: '0.0.0', updated_from: null, releases: [] };
+  return commands.aboutInfo();
+}
+
+/** Every component Encore is built from, by licence, with the texts. Large: read when Licences opens. */
+export async function aboutLicences(): Promise<Licences> {
+  if (!isTauri()) return { own_licence: 'MIT', own_copyright: '', groups: [] };
+  return commands.aboutLicences();
+}
+
+export async function aboutCredits(): Promise<Credits> {
+  if (!isTauri()) return { made_by: [], contributors: [], typefaces: [], thanks: [] };
+  return commands.aboutCredits();
 }
 
 export async function listenUpdateStatus(callback: (status: UpdateStatus) => void): Promise<() => void> {

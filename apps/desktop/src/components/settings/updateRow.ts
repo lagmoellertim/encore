@@ -49,14 +49,14 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
       return selfUpdate
         ? {
             label: `Update to ${state.version}`,
-            detail: `You have ${status.current_version}`,
-            help: 'Download the new version and install it. Encore restarts when it is done.',
+            detail: '',
+            help: "See what's in the new version, then install it. Encore restarts when it is done.",
             action: 'install',
             busy: false,
           }
         : {
             label: `Encore ${state.version} is out`,
-            detail: `You have ${status.current_version}`,
+            detail: '',
             help: 'Open the download page in your browser, then install the new version the way you installed this one.',
             action: 'open-release',
             busy: false,
@@ -72,7 +72,7 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
     case 'ready_to_restart':
       return {
         label: 'Restart to finish',
-        detail: `Encore ${state.version} is installed`,
+        detail: `${state.version} is installed`,
         help: 'Restart Encore to use the new version.',
         action: 'restart',
         busy: false,
