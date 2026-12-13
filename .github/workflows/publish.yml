@@ -1,0 +1,214 @@
+name: Publish to Homebrew and Flatpak
+
+# Hands a published release to the two package channels that update themselves:
+# - Flatpak: a signed Flatpak repository on this repository's GitHub Pages, with both
+#   architectures; `flatpak update` and the software centres pick up new versions from it.
+# - Homebrew: the cask in lagmoellertim/homebrew-tap; `brew upgrade` picks up new versions from it.
+#
+# Runs when a release is published, never for a draft: test a package from the draft, then publish
+# it. Only the latest release is handed on, so publishing an older one or a pre-release does nothing.
+# Nothing is rebuilt; the Flatpak repository is made from the release's own .flatpak files and the
+# cask points at its DMGs.
+#
+# Releases published with the workflow token start no workflows; publish them by hand (or with a
+# personal token) or run this workflow by hand.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v0.2.0 (default: the latest release)'
+        type: string
+        default: ''
+
+# One publish at a time, and none cancelled halfway through a deploy or a push.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        name: Check that this is the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          # `gh release view` without a tag is the latest release: published, not a pre-release.
+          latest=$(gh release view --json tagName -q .tagName)
+          tag=${TAG:-$latest}
+          if [ "$tag" != "$latest" ]; then
+            echo "::notice::$tag isn't the latest release ($latest); nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  # The Flatpak repository holds only the newest version: clients need no history to update.
+  # Static deltas let a first install fetch a few large files rather than thousands of small ones.
+  flatpak:
+    needs: release
+    if: ${{ needs.release.outputs.publish == 'true' }}
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+      APP_ID: de.lagmoellertim.encore
+    steps:
+      - uses: actions/checkout@v7
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Install Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak ostree gnupg
+      - name: Import the signing key
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$FLATPAK_GPG_PRIVATE_KEY" ]; then
+            echo "::error::The FLATPAK_GPG_PRIVATE_KEY secret is missing (Platforms doc, §5.5)."
+            exit 1
+          fi
+          printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          echo "GPG_KEY=$key" >> "$GITHUB_ENV"
+      - name: Build the Flatpak repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          gh release download "$TAG" -p "encore-$VERSION-linux-*.flatpak" -D bundles
+          ls -la bundles
+          SITE=site
+          REPO=$SITE/flatpak/repo
+          mkdir -p "$SITE/flatpak"
+          ostree --repo="$REPO" init --mode=archive-z2
+          for bundle in bundles/*.flatpak; do
+            flatpak build-import-bundle --gpg-sign="$GPG_KEY" "$REPO" "$bundle"
+          done
+          flatpak build-update-repo --gpg-sign="$GPG_KEY" --generate-static-deltas --prune \
+            --title=Encore --comment='Karaoke game for singing with friends' \
+            --homepage="https://github.com/$GH_REPO" \
+            --icon="https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png" \
+            --default-branch=master "$REPO"
+          flatpak repo "$REPO" --branches
+
+          # What users add: the app (.flatpakref, which also adds the repository) or only the
+          # repository (.flatpakrepo). The runtime comes from Flathub.
+          URL="$BASE_URL/flatpak/repo/"
+          gpg --export "$GPG_KEY" > "$SITE/flatpak/encore.gpg"
+          KEY_B64=$(base64 -w0 "$SITE/flatpak/encore.gpg")
+          cat > "$SITE/flatpak/encore.flatpakref" << EOF
+          [Flatpak Ref]
+          Name=$APP_ID
+          Branch=master
+          Title=Encore
+          Url=$URL
+          SuggestRemoteName=encore
+          Homepage=https://github.com/$GH_REPO
+          Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
+          RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          IsRuntime=false
+          GPGKey=$KEY_B64
+          EOF
+          cat > "$SITE/flatpak/encore.flatpakrepo" << EOF
+          [Flatpak Repo]
+          Title=Encore
+          Url=$URL
+          Homepage=https://github.com/$GH_REPO
+          Comment=Karaoke game for singing with friends
+          Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
+          GPGKey=$KEY_B64
+          EOF
+          # The site has no pages of its own yet; its root leads to the project.
+          cat > "$SITE/index.html" << EOF
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Encore</title>
+          <meta http-equiv="refresh" content="0; url=https://github.com/$GH_REPO">
+          <a href="https://github.com/$GH_REPO">Encore on GitHub</a>
+          EOF
+          du -sh "$SITE"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy-pages:
+    needs: flatpak
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}flatpak/encore.flatpakref
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # The cask downloads the DMG for the Mac's own architecture; only its version and the two
+  # checksums change per release. The tap is pushed with a deploy key that can write only to it.
+  homebrew:
+    needs: release
+    if: ${{ needs.release.outputs.publish == 'true' }}
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Check the deploy key
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            echo "::error::The HOMEBREW_TAP_DEPLOY_KEY secret is missing (Platforms doc, §5.5)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          repository: lagmoellertim/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+      - name: Update the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" -p sha256sums.txt
+          sum() { awk -v f="$1" '$2 == f { print $1 }' sha256sums.txt; }
+          arm=$(sum "encore-$VERSION-macos-arm64.dmg")
+          intel=$(sum "encore-$VERSION-macos-x64.dmg")
+          if [ -z "$arm" ] || [ -z "$intel" ]; then
+            echo "::error::$TAG has no arm64 or x64 DMG in sha256sums.txt"
+            exit 1
+          fi
+          cd tap
+          sed -i -E \
+            -e "s/^(  version )\"[^\"]*\"/\1\"$VERSION\"/" \
+            -e "s/(arm: +)\"[0-9a-f]{64}\"/\1\"$arm\"/" \
+            -e "s/(intel: +)\"[0-9a-f]{64}\"/\1\"$intel\"/" \
+            Casks/encore.rb
+          for value in "\"$VERSION\"" "$arm" "$intel"; do
+            grep -qF "$value" Casks/encore.rb || { echo "::error::Casks/encore.rb wasn't updated ($value)"; exit 1; }
+          done
+          if git diff --quiet; then echo "The cask is already at $VERSION."; exit 0; fi
+          git diff
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "feat: encore $VERSION"
+          git push

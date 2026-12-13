@@ -56,8 +56,17 @@ playback uses the FFmpeg build that ships with every release.
 
 macOS 13.4 or newer, on Apple Silicon or Intel.
 
+**With [Homebrew](https://brew.sh)** (recommended; `brew upgrade` keeps it up to date):
+
+```sh
+brew install lagmoellertim/tap/encore
+```
+
+**By hand:**
+
 1. Download `encore-<version>-macos-universal.dmg` and drag **Encore** into **Applications**.
-2. Encore is not notarized yet, so macOS blocks it on the first start. Right-click the app and choose **Open**, or run
+2. Encore is not notarized yet, so macOS blocks it on the first start. Open it once, then choose **Open Anyway** in
+   **System Settings → Privacy & Security**, or run
    ```sh
    xattr -dr com.apple.quarantine /Applications/Encore.app
    ```
@@ -86,10 +95,11 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   ```sh
   sudo dnf install ./encore-<version>-linux-<arch>.rpm
   ```
-- **Flatpak** (e.g. SteamOS):
+- **Flatpak** (e.g. SteamOS; recommended, since updates come through `flatpak update` and the software centre):
   ```sh
-  flatpak install --user ./encore-<version>-linux-<arch>.flatpak
+  flatpak install --user https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref
   ```
+  Or open that link in your software centre. A single `.flatpak` file is on the release page too, but it doesn't update.
 - **Arch**: a `PKGBUILD` for the release tarball lives in [`packaging/arch`](packaging/arch).
 
 ## Building from Source

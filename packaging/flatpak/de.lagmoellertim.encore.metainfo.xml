@@ -68,6 +68,23 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.0" date="2026-12-13">
+      <description>
+        <ul>
+          <li>Ready the metainfo and permissions for Flathub</li>
+          <li>Update Encore from inside the app</li>
+          <li>Give plugin processes the bundled uv</li>
+          <li>Focus the start button by default</li>
+          <li>Cancel previews while the sample is downloading</li>
+          <li>Restart song scores again when the video can't seek</li>
+          <li>Notes sung on pitch fill and score on live mics</li>
+          <li>Keep the score clear of the fill, show the song's length and plays</li>
+          <li>Silence all output the moment the app quits</li>
+          <li>Search the song sources again when one comes up</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.2.0</url>
+    </release>
     <release version="0.1.1" date="2026-12-12">
       <description>
         <p>Vocal splitting works in every package: each one now ships the graphics library it needs.</p>
