@@ -45,7 +45,9 @@ env:
   UV_BASE_URL: https://github.com/astral-sh/uv/releases/download
   # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
   # so the build commands pass it as `--config tauri-build.json`.
-  TAURI_BUILD_CONFIG: '{"bundle": {"externalBin": ["binaries/ffmpeg", "binaries/uv"], "resources": ["binaries/LICENSE.ffmpeg.txt", "binaries/LICENSE.uv.txt"]}}'
+  # createUpdaterArtifacts signs the packages that update themselves (the .app, NSIS, MSI and AppImage)
+  # for Tauri's updater. Only CI has the key, so local bundles don't need it.
+  TAURI_BUILD_CONFIG: '{"bundle": {"createUpdaterArtifacts": true, "externalBin": ["binaries/ffmpeg", "binaries/uv"], "resources": ["binaries/LICENSE.ffmpeg.txt", "binaries/LICENSE.uv.txt"]}}'
   # Ensure intermediate build output stays in target/ so Swatinem/rust-cache caches it.
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
 
@@ -129,6 +131,9 @@ jobs:
           chmod +x "$BIN/uv-$T"
           curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build app and DMG
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
           # Dawn goes into Contents/Frameworks, from this target's ONNX Runtime (tauri.macos.conf.json
@@ -144,6 +149,9 @@ jobs:
             echo "::error::Encore.app has no Contents/Frameworks/libwebgpu_dawn.dylib"; exit 1
           fi
           packaging/macos/make-dmg.sh "$APP" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          # What the updater installs: the .app as a tarball, with its signature.
+          mv "$B/macos/Encore.app.tar.gz" "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz"
+          mv "$B/macos/Encore.app.tar.gz.sig" "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz.sig"
           # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
           tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
       - uses: actions/upload-artifact@v7
@@ -252,6 +260,9 @@ jobs:
           cp uv-bin/uv.exe "$BIN/uv-$T.exe"
           curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
       - name: Build Windows Packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           # Dawn (webgpu_dawn.dll) and DXC (dxcompiler.dll, which Dawn loads from its own folder) go
           # next to encore.exe, from this target's ONNX Runtime (paths from src-tauri).
@@ -273,8 +284,11 @@ jobs:
           label=${{ matrix.label }}
           pnpm --filter encore-desktop exec tauri build --target "$target" --bundles ${{ matrix.bundles }} --config tauri-build.json
           out="target/$target/release"
+          # The updater runs the installers themselves; each signature goes next to its renamed file.
+          mv "$out"/bundle/nsis/*.exe.sig "dist/encore-$VERSION-windows-$label-setup.exe.sig"
           mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
           if [[ "${{ matrix.bundles }}" == *msi* ]]; then
+            mv "$out"/bundle/msi/*.msi.sig "dist/encore-$VERSION-windows-$label.msi.sig"
             mv "$out"/bundle/msi/*.msi "dist/encore-$VERSION-windows-$label.msi"
           fi
           # 7z reads NSIS installers.
@@ -371,6 +385,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build Bundles
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
           pnpm --filter encore-desktop exec tauri build --no-bundle
@@ -408,6 +425,8 @@ jobs:
           bundle --bundles rpm
           mkdir -p dist
           B=target/release/bundle
+          # The AppImage updates itself; deb and rpm are bundled without updater signatures.
+          mv "$B"/appimage/*.AppImage.sig "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage.sig"
           mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
           mv "$B"/deb/*.deb "dist/encore-$VERSION-linux-${{ matrix.arch }}.deb"
           mv "$B"/rpm/*.rpm "dist/encore-$VERSION-linux-${{ matrix.arch }}.rpm"
@@ -584,16 +603,25 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           # Only release files; macos-app-* are intermediate .app bundles.
           pattern: artifacts-*
           path: release-artifacts
           merge-multiple: true
+      # The update manifest installed copies read from the newest published release.
+      - name: Write latest.json
+        run: node scripts/make-latest-json.ts release-artifacts "$VERSION" "${{ github.repository }}"
       - name: Create versionless aliases and checksums
         run: |
           cd release-artifacts
           for f in encore-"$VERSION"-*; do
+            # The updater's tarballs and signatures keep their versioned names: latest.json points at them.
+            case "$f" in *.sig | *.app.tar.gz) continue ;; esac
             cp "$f" "encore-${f#encore-$VERSION-}"
           done
           sha256sum -- * > sha256sums.txt

@@ -128,6 +128,15 @@ export const commands = {
 	stemsSongState: (songId: string) => typedError<SongStemsState, AppError>(__TAURI_INVOKE("stems_song_state", { songId })),
 	stemsResplit: () => typedError<number, AppError>(__TAURI_INVOKE("stems_resplit")),
 	stemsRemoveGenerated: () => typedError<RemoveGeneratedResult, AppError>(__TAURI_INVOKE("stems_remove_generated")),
+	updatesStatus: () => __TAURI_INVOKE<UpdateStatus>("updates_status"),
+	/**  Asks GitHub for the latest release now. Refused for development and managed copies. */
+	updatesCheck: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_check")),
+	/**  Downloads and installs the update the last check found. Only for copies that update themselves. */
+	updatesInstall: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_install")),
+	/**  Restarts into the installed update. */
+	updatesRestart: () => __TAURI_INVOKE<void>("updates_restart"),
+	/**  Opens the release page of the version found (or the latest release) in the browser. */
+	updatesOpenReleasePage: () => typedError<null, AppError>(__TAURI_INVOKE("updates_open_release_page")),
 };
 
 /** Events */
@@ -154,6 +163,7 @@ export const events = {
 	stemsSongChanged: makeEvent<StemsSongChangedEvent, StemsSongChangedEvent>("stems_song_changed"),
 	storeCovers: makeEvent<StoreCoversEvent, StoreCoversEvent>("store_covers"),
 	storeSourcesChanged: makeEvent<StoreSourcesChangedEvent, StoreSourcesChangedEvent>("store_sources_changed"),
+	updateStatusChanged: makeEvent<UpdateStatus, UpdateStatus>("update_status_changed"),
 };
 
 /* Types */
@@ -362,6 +372,20 @@ export type InspectZipResult = {
 	icon: string | null,
 	options: OptionSpec[],
 };
+
+/**  How this copy was installed, as far as updates are concerned. */
+export type InstallKind = 
+/**  A debug build: no checks. */
+{ kind: "development" } | 
+/**  A package manager updates this copy; the app never checks. */
+{ kind: "managed"; manager: string } | 
+/**  The DMG's `.app`, the NSIS or MSI installer, or the AppImage: the updater replaces it. */
+{ kind: "self_update" } | 
+/**
+ *  deb, rpm, Arch, the tarball or the Windows portable zip: the app says a new version is out
+ *  and opens its release page.
+ */
+{ kind: "notify_only" };
 
 export type LaneMode = "part" | "mic";
 
@@ -731,8 +755,10 @@ export type Settings = {
 	ui_sfx_volume?: number,
 	line_ratings?: boolean,
 	music_volume?: number,
-	/**  How loud songs play while choosing one (Library and Get Ready previews), 0 to 1: quieter than singing by
-	 * default, so picking a song doesn't jump in at full volume. */
+	/**
+	 *  How loud songs play while choosing one (Library and Get Ready previews), 0 to 1: quieter than singing by
+	 *  default, so picking a song doesn't jump in at full volume.
+	 */
 	preview_volume?: number,
 	guide_vocal_volume?: number,
 	voice_volume?: number,
@@ -791,9 +817,7 @@ export type SingLineEndEvent = {
 	hit_ratio: number,
 	rating: LineRating | null,
 	silent: boolean,
-	/**
-	 *  The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box in gold.
-	 */
+	/**  The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box in gold. */
 	golden: boolean,
 };
 
@@ -1103,6 +1127,24 @@ export type TimelineGap = {
 };
 
 export type UiSoundKind = "navigate" | "confirm" | "cancel" | "tab" | "toggle" | "start";
+
+/**  Where the updater is. */
+export type UpdateState = 
+/**  Not checked yet (or never: development and managed copies). */
+{ state: "idle" } | { state: "checking" } | { state: "up_to_date" } | { state: "available"; version: string } | 
+/**  `percent` is missing while the size isn't known. */
+{ state: "downloading"; version: string; percent: number | null } | 
+/**  Installed; it runs after a restart. */
+{ state: "ready_to_restart"; version: string } | 
+/**  The last check or install failed. `version` is the update that was found, if any. */
+{ state: "failed"; message: string; version: string | null };
+
+/**  Everything Settings › About shows about updates. Also the event sent on every change. */
+export type UpdateStatus = {
+	install: InstallKind,
+	current_version: string,
+	state: UpdateState,
+};
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 

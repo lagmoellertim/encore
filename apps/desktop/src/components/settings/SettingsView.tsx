@@ -1,9 +1,10 @@
-import { useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react';
+import { useRef, useLayoutEffect, useState, useCallback, useEffect, useMemo } from 'react';
 import { Screen, SideNav, Panel, ScreenColor, ConfirmDialog, useInputDevice } from '../../design-system/encore';
 import { ScopeProvider } from '../../input';
 import './settings.css';
 import type { AudioDeviceInfo, FreeInputTarget, LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
-import type { FullSettings, SettingsPatch } from '../viewTypes';
+import type { FullSettings, SettingsPatch, UpdateStatus } from '../viewTypes';
+import { updateRowModel, type UpdateAction } from './updateRow';
 import { useSource, type Source } from '../../lib/source';
 import {
   useSettingsFocus,
@@ -86,6 +87,10 @@ export interface SettingsViewProps extends PluginsSectionProps {
   singers: SingersControl;
   /** Adds the Vocal splitting row to Audio and opens VocalSplittingView when chosen. */
   vocalSplitting?: SettingsVocalSplittingProps;
+  /** How this copy updates, for About's Updates row. Missing: About shows only the version. */
+  updateStatus?: UpdateStatus;
+  /** A on the Updates row: check, install, restart or open the release page. */
+  onUpdateAction?: (action: Exclude<UpdateAction, null>) => void;
 }
 
 export function SettingsView({
@@ -123,9 +128,15 @@ export function SettingsView({
   onRescan,
   singers,
   vocalSplitting,
+  updateStatus,
+  onUpdateAction,
   ...pluginProps
 }: SettingsViewProps) {
   const { device } = useInputDevice();
+  const updateRow = useMemo(() => (updateStatus ? updateRowModel(updateStatus) : null), [updateStatus]);
+  const handleUpdateAction = useCallback(() => {
+    if (updateRow?.action && !updateRow.busy) onUpdateAction?.(updateRow.action);
+  }, [updateRow, onUpdateAction]);
   const pluginsState = usePluginsSection(pluginProps, onNotify, start?.pluginId);
   const isMouseMode = device === 'mouse';
   const micLevels = useSource(micLevelsSource);
@@ -211,6 +222,8 @@ export function SettingsView({
     onOpenVocalSplitting: () => {
       if (vocalSplitting) setVocalSplittingOpen(true);
     },
+    updateRow,
+    onUpdateAction: handleUpdateAction,
   });
 
   const vocalSplittingRowIndex = 3;
@@ -544,7 +557,15 @@ export function SettingsView({
                         onOpenFolder={pluginsState.openFolder}
                       />
                     ))}
-                  {selectedSection === ABOUT_SECTION && <AboutSection version={appVersion} />}
+                  {selectedSection === ABOUT_SECTION && (
+                    <AboutSection
+                      version={appVersion}
+                      update={updateRow}
+                      focusedRow={effectiveFocusedRow}
+                      onFocusRow={handleFocusRow}
+                      onUpdate={handleUpdateAction}
+                    />
+                  )}
                 </div>
               </div>
 

@@ -112,6 +112,11 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::stems::stems_song_state,
             commands::stems::stems_resplit,
             commands::stems::stems_remove_generated,
+            commands::updates::updates_status,
+            commands::updates::updates_check,
+            commands::updates::updates_install,
+            commands::updates::updates_restart,
+            commands::updates::updates_open_release_page,
         ])
         .events(tauri_specta::collect_events![
             crate::mics::MicPitchEvent,
@@ -136,6 +141,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::store::SongAddedEvent,
             commands::stems::StemsOverview,
             commands::stems::StemsSongChangedEvent,
+            crate::updates::UpdateStatus,
         ])
 }
 

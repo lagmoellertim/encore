@@ -22,6 +22,7 @@ import type {
   StoreSearchResult,
   StoreShelfData,
   StoreSourcesChangedEvent,
+  UpdateStatus,
   Value as PluginValue,
 } from '../ipc';
 import {
@@ -1535,4 +1536,39 @@ export async function eventDelete(id: string): Promise<void> {
 export async function eventNameSinger(roundId: string, micNumber: number, name: string): Promise<boolean> {
   if (!isTauri()) return false;
   return unwrap(commands.eventNameSinger(roundId, micNumber, name));
+}
+
+// ---- App updates (Settings › About; Rust decides how this copy was installed) ----
+
+/** How this copy updates and where its updater is. Outside Tauri: a development copy. */
+export async function updatesStatus(): Promise<UpdateStatus> {
+  if (!isTauri()) return { install: { kind: 'development' }, current_version: '0.0.0', state: { state: 'idle' } };
+  return commands.updatesStatus();
+}
+
+/** Asks GitHub for the latest release now. */
+export async function updatesCheck(): Promise<UpdateStatus> {
+  return unwrap(commands.updatesCheck());
+}
+
+/** Downloads and installs the update found; progress arrives as update status events. */
+export async function updatesInstall(): Promise<UpdateStatus> {
+  return unwrap(commands.updatesInstall());
+}
+
+/** Restarts into the installed update. */
+export async function updatesRestart(): Promise<void> {
+  await commands.updatesRestart();
+}
+
+/** Opens the release page of the new version in the browser (copies that can't update themselves). */
+export async function updatesOpenReleasePage(): Promise<void> {
+  await unwrap(commands.updatesOpenReleasePage());
+}
+
+export async function listenUpdateStatus(callback: (status: UpdateStatus) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.updateStatusChanged.listen((e) => callback(e.payload));
+  }
+  return () => {};
 }

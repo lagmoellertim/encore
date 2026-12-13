@@ -35,6 +35,12 @@
       }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFDQTY0RDg2MDE1MkUyNUIKUldSYjRsSUJoazJtck1tbkk1aVJtSk5pTEpPbTE4R0ZyUzRIMGc2eXdQUHFBdXp5d28vR3JEZzUK",
+      "endpoints": ["https://github.com/lagmoellertim/encore/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

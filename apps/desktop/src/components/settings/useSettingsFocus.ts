@@ -14,6 +14,7 @@ import type { LibraryFolderInfo, Mic, MicColor } from '../viewTypes';
 import { formatFolderPath } from './sections/LibrarySection';
 import { MIC_COLORS } from '../../design-system/lib';
 import type { SectionController } from './usePluginsSection';
+import type { UpdateRowModel } from './updateRow';
 
 export interface SectionDef {
   id: string;
@@ -131,6 +132,10 @@ export interface UseSettingsFocusOptions {
   /** Adds the Vocal splitting row to Audio when given. */
   hasVocalSplitting?: boolean;
   onOpenVocalSplitting?: () => void;
+  /** About's Updates row; focusable when it has an action. */
+  updateRow?: UpdateRowModel | null;
+  /** A on the Updates row. */
+  onUpdateAction?: () => void;
 }
 
 /** How loud the mics play through the speakers, 0 to 1 (0 is off), and how to change it. */
@@ -164,6 +169,8 @@ export function useSettingsFocus({
   singers,
   hasVocalSplitting,
   onOpenVocalSplitting,
+  updateRow,
+  onUpdateAction,
 }: UseSettingsFocusOptions) {
   const { device } = useInputDevice();
   const audioRows: AudioRow[] = [
@@ -407,10 +414,22 @@ export function useSettingsFocus({
         return rows;
       })(),
       [PLUGINS_SECTION]: plugins?.rows ?? [],
-      [ABOUT_SECTION]: [], // About has no focusable rows
+      // Version is text; the Updates row is focusable when it has an action.
+      [ABOUT_SECTION]: updateRow?.action ? [{ label: updateRow.label, help: updateRow.help, kind: 'action' }] : [],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configuredMics, activeMicNumber, libraryFolders, device, plugins?.rows, !!singers, !!hasVocalSplitting]);
+  }, [
+    configuredMics,
+    activeMicNumber,
+    libraryFolders,
+    device,
+    plugins?.rows,
+    !!singers,
+    !!hasVocalSplitting,
+    updateRow?.action,
+    updateRow?.label,
+    updateRow?.help,
+  ]);
 
   const currentRows = sectionRows[selectedSection] || [];
   const onPlugins = selectedSection === PLUGINS_SECTION && !!plugins;
@@ -704,6 +723,8 @@ export function useSettingsFocus({
           if (!scanning) onRescan();
         }
       }
+    } else if (selectedSection === ABOUT_SECTION) {
+      if (updateRow?.action && !updateRow.busy) onUpdateAction?.();
     } else if (row.kind === 'toggle') {
       if (selectedSection === 2 && currentRowIndex === 1) {
         void onSave({ line_ratings: !settings.line_ratings });
@@ -734,6 +755,8 @@ export function useSettingsFocus({
     setRowForSection,
     onNotify,
     onOpenVocalSplitting,
+    updateRow,
+    onUpdateAction,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     !!singers,
     // eslint-disable-next-line react-hooks/exhaustive-deps
