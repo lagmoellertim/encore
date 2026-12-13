@@ -174,6 +174,11 @@ const sameFocus = (a: Focus, b: Focus) =>
   (a.kind !== 'slot' || a.mic === (b as { mic: number }).mic) &&
   (a.kind !== 'add' || a.part === (b as { part: number }).part);
 
+/** The card's meta line has room for one genre: a list like "Nu Metal, Rap Rock" shows its first. */
+function firstGenre(genre: string | null | undefined): string | null {
+  return genre?.split(/[,;/|]/)[0]?.trim() || null;
+}
+
 function partLabel(part: GetReadyPart, index: number, count: number) {
   if (count === 1) return { name: 'Everyone', note: 'one melody, sung together' };
   const voice = part.voice_label ? `${part.voice_label} voice` : '';
@@ -272,11 +277,20 @@ export function GetReadyCard({
       )}
       <div className="encg-meta">
         <div className="encg-meta-line">
-          {[summary?.genre, summary?.year, summary ? minutes(summary.duration_ms) : null, duet ? 'Duet' : 'Solo']
+          {[
+            firstGenre(summary?.genre),
+            summary?.year,
+            summary ? minutes(summary.duration_ms) : null,
+            duet ? 'Duet' : 'Solo',
+          ]
             .filter(Boolean)
             .map((v, i) => (
               <span key={i}>
-                {i ? <span aria-hidden="true">· </span> : null}
+                {i ? (
+                  <span className="encg-meta-dot" aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
                 {v}
               </span>
             ))}

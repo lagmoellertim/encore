@@ -211,14 +211,7 @@ function OptionRow({
         choices.findIndex((c) => c.value === value)
       );
       return (
-        <SettingRow
-          label={label}
-          sub={help}
-          focused={focused}
-          adjusting={adjusting}
-          onFocus={onFocus}
-          onClick={onEdit}
-        >
+        <SettingRow label={label} sub={help} focused={focused} adjusting={adjusting} onFocus={onFocus} onClick={onEdit}>
           <Picker
             label={option.label}
             adjusting={adjusting}
