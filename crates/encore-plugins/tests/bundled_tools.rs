@@ -1,7 +1,9 @@
 //! How a plugin command naming a bundled tool (uv) resolves: the override variable,
 //! then the copy next to the app executable, then `PATH` (Platforms doc §3.2).
 
-use encore_plugins::manifest::{bundled_tool_candidate, bundled_tool_dirs, resolve_command};
+use encore_plugins::manifest::{
+    bundled_tool_candidate, bundled_tool_dirs, bundled_tool_env, resolve_command,
+};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -183,4 +185,41 @@ fn resolve_command_prefers_the_bundled_uv() {
     std::env::remove_var("ENCORE_UV");
 
     assert_eq!(resolved, Ok(uv));
+}
+
+#[test]
+fn plugins_get_the_bundled_uv_in_their_environment() {
+    let dir = tempdir().unwrap();
+    let app = dir.path().join("Encore.app").join("Contents").join("MacOS");
+    let uv = app.join("uv");
+    let system = std::env::join_paths([Path::new("/usr/bin"), Path::new("/bin")]).unwrap();
+
+    let env = bundled_tool_env(&[("ENCORE_UV", uv.clone())], Some(&system));
+    let get = |key: &str| {
+        env.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+            .unwrap()
+    };
+
+    // The plugin can run the app's uv by name or by ENCORE_UV, as a Finder-opened app
+    // has only the system folders on PATH.
+    assert_eq!(get("ENCORE_UV"), uv.as_os_str());
+    let path: Vec<_> = std::env::split_paths(&get("PATH")).collect();
+    assert_eq!(
+        path,
+        vec![
+            app.clone(),
+            Path::new("/usr/bin").into(),
+            Path::new("/bin").into()
+        ]
+    );
+
+    // The app folder isn't listed twice when PATH already has it.
+    let again = bundled_tool_env(&[("ENCORE_UV", uv)], Some(&get("PATH")));
+    let path: Vec<_> = std::env::split_paths(&again.last().unwrap().1).collect();
+    assert_eq!(path.iter().filter(|p| **p == app).count(), 1);
+
+    // No bundled tool found: the plugin keeps the app's environment as it is.
+    assert!(bundled_tool_env(&[], Some(OsStr::new("/usr/bin"))).is_empty());
 }

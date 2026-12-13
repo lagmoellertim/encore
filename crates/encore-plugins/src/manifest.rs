@@ -866,6 +866,57 @@ pub fn bundled_tool_path(command: &str, is_windows: bool) -> Option<PathBuf> {
     bundled_tool_candidate(command, is_windows, override_value.as_deref(), &dirs)
 }
 
+/// The environment a plugin process gets so that it finds the bundled tools too, not
+/// only its own `command`: each tool's override variable (`ENCORE_UV`) set to its file,
+/// and the tools' folders put before `path` (the app's `PATH`). An app opened from
+/// Finder or the Start menu has no `uv` on `PATH`, so without this a plugin that runs
+/// `uv` itself fails there.
+///
+/// `tools` pairs each override variable with the tool's file; [`bundled_tools_env`]
+/// passes the running app's. Empty when no tool was found.
+pub fn bundled_tool_env(
+    tools: &[(&str, PathBuf)],
+    path: Option<&std::ffi::OsStr>,
+) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    if tools.is_empty() {
+        return Vec::new();
+    }
+    let mut env: Vec<(std::ffi::OsString, std::ffi::OsString)> = tools
+        .iter()
+        .map(|(var, file)| (var.into(), file.into()))
+        .collect();
+
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for (_, file) in tools {
+        if let Some(dir) = file.parent() {
+            if !dirs.iter().any(|d| d == dir) {
+                dirs.push(dir.to_path_buf());
+            }
+        }
+    }
+    let existing: Vec<PathBuf> = path
+        .map(|p| std::env::split_paths(p).collect())
+        .unwrap_or_default();
+    let joined = std::env::join_paths(
+        dirs.iter()
+            .chain(existing.iter().filter(|p| !dirs.contains(p))),
+    );
+    if let Ok(joined) = joined {
+        env.push(("PATH".into(), joined));
+    }
+    env
+}
+
+/// [`bundled_tool_env`] for the running app: every bundled tool [`bundled_tool_path`]
+/// finds, and the app's `PATH`.
+pub fn bundled_tools_env() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let tools: Vec<(&str, PathBuf)> = BUNDLED_TOOLS
+        .iter()
+        .filter_map(|(name, var)| bundled_tool_path(name, cfg!(windows)).map(|p| (*var, p)))
+        .collect();
+    bundled_tool_env(&tools, std::env::var_os("PATH").as_deref())
+}
+
 /// Resolves a command string:
 /// - If `command` contains `/`, it is treated as a relative path inside `plugin_dir`.
 ///   On Windows, `.exe` is appended if missing.

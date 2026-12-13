@@ -38,13 +38,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "category": "Entertainment",
     "shortDescription": "Party karaoke for your TV",
     "longDescription": "Encore is party karaoke for a TV: a group on the couch passing microphones around and singing UltraStar songs.",
@@ -66,21 +60,11 @@
     },
     "linux": {
       "deb": {
-        "depends": [
-          "ffmpeg",
-          "libwebkit2gtk-4.1-0",
-          "libasound2"
-        ]
+        "depends": ["ffmpeg", "libwebkit2gtk-4.1-0", "libasound2"]
       },
       "rpm": {
-        "depends": [
-          "webkit2gtk4.1",
-          "alsa-lib"
-        ],
-        "recommends": [
-          "ffmpeg",
-          "uv"
-        ]
+        "depends": ["webkit2gtk4.1", "alsa-lib"],
+        "recommends": ["ffmpeg", "uv"]
       }
     }
   }

@@ -605,6 +605,8 @@ impl PluginProcess {
         cmd.creation_flags(CREATE_NO_WINDOW);
         cmd.current_dir(&config.plugin_dir);
         cmd.args(&config.args);
+        // Before the manifest's env, so a plugin can still set its own.
+        cmd.envs(crate::manifest::bundled_tools_env());
         for (k, v) in &config.env {
             cmd.env(k, v);
         }
