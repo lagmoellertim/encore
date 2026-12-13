@@ -458,7 +458,7 @@ export function LibraryView(props: LibraryViewProps) {
     const y = (r.top - b.top) / scale;
     const w = r.width / scale;
     const h = r.height / scale;
-    // Beside a tile, on the side with room. Under a search result (over it near the bottom), on its right end: beside
+    // Beside a tile, on the side with room. Under a search result (over it near the bottom), from its left end: beside
     // it the list would cover the letter grid or leave the panel. At the pointer it opens down and right, or up and
     // left.
     const LIST_W = 280;
