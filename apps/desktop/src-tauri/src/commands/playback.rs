@@ -19,6 +19,11 @@ fn update_voice_mute(engine: &encore_audio::AudioEngine) {
     engine.set_voice_paused(!playing);
 }
 
+/// Whether a song is playing (Sing), so background work can wait.
+pub fn song_playing() -> bool {
+    SONG_PLAYING.load(Ordering::SeqCst)
+}
+
 fn set_song_playing(engine: &encore_audio::AudioEngine, playing: bool) {
     SONG_PLAYING.store(playing, Ordering::SeqCst);
     update_voice_mute(engine);
@@ -100,6 +105,7 @@ pub async fn start_media_playback_inner(
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
     pitch_shift_semitones: Option<i32>,
+    song_gain: f32,
 ) -> Result<MediaSessionInfo, AppError> {
     let mut player_lock = state.media_player.lock().await;
     if let Some(mut old) = player_lock.take() {
@@ -138,6 +144,7 @@ pub async fn start_media_playback_inner(
         initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         pitch_shift_semitones,
+        song_gain,
     )
     .await
     .map_err(|e| AppError::internal(format!("Failed to start media playback: {:#}", e)))?;
@@ -205,6 +212,8 @@ pub async fn start_media_playback(
                 _ => v,
             },
         );
+    // The song's loudness is that of its full mix; the stems play at the same gain.
+    let song_gain = state.loudness.gain_for(&backing_path);
     let (resolved_backing, resolved_vocals) = resolve_song_stems(
         backing_path.clone(),
         vocals_path.as_deref(),
@@ -222,6 +231,7 @@ pub async fn start_media_playback(
             initial_vocal_volume,
             start_ms,
             pitch_shift_semitones,
+            song_gain,
         )
         .await;
     }
@@ -301,6 +311,7 @@ pub async fn start_media_playback(
                 initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
                 start_ms.unwrap_or(0.0),
                 pitch_shift_semitones,
+                song_gain,
             )
             .await
             .map_err(|e| {
@@ -362,6 +373,7 @@ pub async fn start_media_playback(
         initial_vocal_volume,
         start_ms,
         pitch_shift_semitones,
+        song_gain,
     )
     .await
 }
@@ -451,6 +463,8 @@ pub fn preview_play(
     }
     // The same tracks Sing plays: instrumental plus the vocal stem when both exist (so the guide
     // vocal level is heard), otherwise the full mix alone.
+    // Previews play at the level of the songs: the full mix's loudness, for the stems too.
+    let song_gain = state.loudness.gain_for(&audio_path);
     let (backing, vocals) = resolve_song_stems(
         audio_path,
         vocals_path.as_deref(),
@@ -458,7 +472,14 @@ pub fn preview_play(
     );
     state
         .audio_engine
-        .preview_play(backing, vocals, start_ms, key_shift, vocal_volume)
+        .preview_play_with_gain(
+            backing,
+            vocals,
+            start_ms,
+            key_shift,
+            vocal_volume,
+            song_gain,
+        )
         .map_err(|e| AppError::internal(e.to_string()))?;
     // The mics are heard while the Preview plays.
     set_preview_playing(&state.audio_engine, true);

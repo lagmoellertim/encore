@@ -2,6 +2,7 @@ mod decode;
 pub mod dsp;
 pub mod engine;
 pub mod input;
+pub mod loudness;
 pub mod pitch_shift;
 pub mod playback;
 pub mod rt_drop;

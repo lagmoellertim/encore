@@ -1,6 +1,7 @@
 pub mod color;
 pub mod events;
 pub mod identity;
+pub mod loudness;
 pub mod migrations;
 pub mod plugins;
 pub mod rescan;
@@ -17,6 +18,7 @@ pub use events::{
 pub use identity::{
     compute_meta_key, compute_notes_fingerprint, compute_sort_key, normalise_text, strip_diacritics,
 };
+pub use loudness::AudioLoudnessRecord;
 pub use migrations::{get_user_version, run_migrations};
 pub use plugins::PluginStateRecord;
 pub use rescan::{

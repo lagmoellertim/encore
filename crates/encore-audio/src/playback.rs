@@ -380,6 +380,21 @@ impl LiveStems {
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Arc<crate::engine::SongSession> {
+        self.create_session_with_gain(
+            initial_vocal_volume,
+            start_ms,
+            crate::loudness::UNMEASURED_SONG_GAIN,
+        )
+    }
+
+    /// [`Self::create_session`] for a song with a known loudness gain. The stems and the full mix
+    /// play at the same gain, so the song keeps its level as it moves between them.
+    pub fn create_session_with_gain(
+        &self,
+        initial_vocal_volume: f32,
+        start_ms: f64,
+        gain: f32,
+    ) -> Arc<crate::engine::SongSession> {
         let start_frame = ((start_ms / 1000.0) * self.sample_rate as f64).round() as usize;
         let on_mix = !self
             .coverage
@@ -390,7 +405,8 @@ impl LiveStems {
             Some(self.vocals.clone()),
             initial_vocal_volume,
             start_ms,
-        );
+        )
+        .with_gain(gain);
         let sess = if on_mix {
             base.with_live_source(
                 self.fallback_mix.clone(),
@@ -1539,6 +1555,7 @@ impl MediaPlaybackManager {
             initial_vocal_volume,
             start_ms,
             None,
+            crate::loudness::UNMEASURED_SONG_GAIN,
         )
         .await
     }
@@ -1556,6 +1573,7 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
+        gain: f32,
     ) -> Result<Self> {
         let params = MediaPlaybackParams {
             backing_path,
@@ -1566,7 +1584,7 @@ impl MediaPlaybackManager {
 
         let st = pitch_shift_semitones.unwrap_or(0);
         let session = if st == 0 {
-            live_stems.create_session(initial_vocal_volume, start_ms)
+            live_stems.create_session_with_gain(initial_vocal_volume, start_ms, gain)
         } else {
             // A key change on a live split plays the full mix transposed. The separated stems
             // are sparse while the split runs, so they are not transposed.
@@ -1584,12 +1602,10 @@ impl MediaPlaybackManager {
             })
             .await
             .context("Task join error transposing the full mix")?;
-            Arc::new(crate::engine::SongSession::new(
-                backing,
-                None,
-                initial_vocal_volume,
-                start_ms,
-            ))
+            Arc::new(
+                crate::engine::SongSession::new(backing, None, initial_vocal_volume, start_ms)
+                    .with_gain(gain),
+            )
         };
         engine.attach_song(Arc::clone(&session));
         let clock = session.clock();
@@ -1623,6 +1639,7 @@ impl MediaPlaybackManager {
         })
     }
 
+    /// `gain` is the song's loudness gain ([`crate::loudness::Loudness::song_gain`]).
     #[allow(clippy::too_many_arguments)] // Combines audio, video, seek, and pitch-shift parameters.
     pub async fn start_full(
         engine: Arc<crate::engine::AudioEngine>,
@@ -1633,6 +1650,7 @@ impl MediaPlaybackManager {
         initial_vocal_volume: f32,
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
+        gain: f32,
     ) -> Result<Self> {
         let params = MediaPlaybackParams {
             backing_path: backing_path.clone(),
@@ -1674,12 +1692,10 @@ impl MediaPlaybackManager {
             (b, v)
         };
 
-        let session = Arc::new(crate::engine::SongSession::new(
-            backing,
-            vocals,
-            initial_vocal_volume,
-            start_ms,
-        ));
+        let session = Arc::new(
+            crate::engine::SongSession::new(backing, vocals, initial_vocal_volume, start_ms)
+                .with_gain(gain),
+        );
         engine.attach_song(Arc::clone(&session));
         let clock = session.clock();
 

@@ -5,6 +5,7 @@ pub mod error;
 pub mod gamepad;
 pub mod ipc;
 pub mod library;
+pub mod loudness;
 pub mod mics;
 pub mod paths;
 pub mod singing;
@@ -180,6 +181,7 @@ pub fn run() {
         reg_watcher.update_devices(devs);
     });
 
+    let loudness = loudness::LoudnessService::start(store.clone());
     let state = AppState {
         mic_registry: Arc::clone(&mic_registry),
         library_paths: Arc::new(Mutex::new(initial_paths.clone())),
@@ -193,6 +195,7 @@ pub fn run() {
         download_manager: Arc::clone(&download_manager),
         stems_service: Arc::clone(&stems_service),
         stems_controller: Arc::clone(&stems_controller),
+        loudness,
         store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
@@ -400,6 +403,7 @@ pub fn run() {
                 while let Ok(event) = song_added_rx.recv().await {
                     let state = sa_handle.state::<state::AppState>();
                     state.stems_service.enqueue_new_song(&event.song_id);
+                    state.loudness.wake();
                     let _ = (commands::store::SongAddedEvent {
                         song_id: event.song_id,
                         title: event.title,
