@@ -57,14 +57,19 @@
   flex-direction: column;
   gap: 18px;
 }
+/* The cover is the one part of the card that gives way: 392 px square when there is room, a smaller square, centred,
+   when the window is short, so the controls below always stay inside the card. Its width follows its height. */
 .encg-card > img,
 .encg-cover-none {
   display: block;
-  width: 392px;
-  height: 392px;
+  flex: 0 1 392px;
+  min-height: 0;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  align-self: center;
   border-radius: var(--enc-r-l);
   object-fit: cover;
-  flex: none;
   background: var(--enc-on-song-veil);
 }
 .encg-meta {
@@ -73,13 +78,30 @@
   gap: 4px;
   min-width: 0;
 }
+/* One line, always: a wrap pushes the controls past the card's foot. The genre gives way with an ellipsis; year,
+   length and Solo/Duet keep their width, and each dot stays with its value. */
 .encg-meta-line {
   display: flex;
   gap: 10px;
+  min-width: 0;
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+.encg-meta-line > span {
+  flex: none;
+}
+/* The dot sits halfway between two values: the row's gap on its left, the same on its right. */
+.encg-meta-dot {
+  margin-right: 10px;
+}
+.encg-meta-line > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .encg-title {
   margin: 0;
