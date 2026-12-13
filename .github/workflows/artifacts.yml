@@ -532,7 +532,8 @@ jobs:
           # --device-if (Flatpak 1.17+) needs; Ubuntu's flatpak-builder is older.
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
           flatpak run org.flatpak.Builder --version
-          flatpak run org.flatpak.Builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+          # The builder installs the SDK through Flatpak, which needs a session D-Bus; runners have none.
+          dbus-run-session -- flatpak run org.flatpak.Builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo="$F/repo" "$F/build-dir" "$F/de.lagmoellertim.encore.yml"
           flatpak run --command=flatpak org.flatpak.Builder build-bundle "$F/repo" \
             "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" de.lagmoellertim.encore \
