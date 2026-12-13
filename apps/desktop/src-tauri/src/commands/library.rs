@@ -201,6 +201,92 @@ pub fn favorite_set(state: State<'_, AppState>, song_id: String, on: bool) -> Re
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
+/// Deletes a song from the library (the Library's song menu): its files go to the system Trash, so they can be
+/// put back, and the song leaves the database. A folder that holds only this song goes whole; a folder shared with
+/// other songs, or a library folder itself, keeps everything but this song's `.txt`.
+#[tauri::command]
+#[specta::specta]
+pub fn song_delete(state: State<'_, AppState>, song_id: String) -> Result<(), AppError> {
+    let record = state
+        .store
+        .get_song(&song_id)
+        .map_err(|e| AppError::internal(e.to_string()))?
+        .ok_or_else(|| AppError::not_found(format!("Song '{song_id}' is not in the library")))?;
+    let txt = PathBuf::from(&record.txt_path);
+    let roots = state.library_paths.lock()?.clone();
+    let target = trash_target(&txt, &roots);
+    if target.exists() {
+        trash::delete(&target)
+            .map_err(|e| AppError::internal(format!("Could not move to the Trash: {e}")))?;
+    }
+    state
+        .store
+        .delete_song(&song_id)
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    let _ = state.store.remove_favorite(&song_id);
+    Ok(())
+}
+
+/// What goes to the Trash for a song's `.txt`: its folder when no other song file lives there and it isn't a
+/// library folder, otherwise the `.txt` alone.
+fn trash_target(txt: &std::path::Path, roots: &[PathBuf]) -> PathBuf {
+    let Some(folder) = txt.parent() else {
+        return txt.to_path_buf();
+    };
+    let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let folder_c = canon(folder);
+    if roots.iter().any(|r| canon(r) == folder_c) {
+        return txt.to_path_buf();
+    }
+    let other_song = std::fs::read_dir(folder)
+        .map(|entries| {
+            entries.flatten().any(|e| {
+                let p = e.path();
+                p != txt
+                    && p.extension()
+                        .and_then(|x| x.to_str())
+                        .is_some_and(|x| x.eq_ignore_ascii_case("txt"))
+            })
+        })
+        .unwrap_or(true);
+    if other_song {
+        txt.to_path_buf()
+    } else {
+        folder.to_path_buf()
+    }
+}
+
+#[cfg(test)]
+mod trash_target_tests {
+    use super::trash_target;
+    use std::fs;
+
+    #[test]
+    fn whole_folder_when_alone_txt_when_shared_or_root() {
+        let root = std::env::temp_dir().join(format!("encore-trash-{}", uuid::Uuid::new_v4()));
+        let alone = root.join("Alone");
+        let shared = root.join("Shared");
+        fs::create_dir_all(&alone).unwrap();
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(alone.join("a.txt"), "").unwrap();
+        fs::write(alone.join("a.mp3"), "").unwrap();
+        fs::write(shared.join("b.txt"), "").unwrap();
+        fs::write(shared.join("b duet.txt"), "").unwrap();
+        fs::write(root.join("c.txt"), "").unwrap();
+        let roots = vec![root.clone()];
+        assert_eq!(trash_target(&alone.join("a.txt"), &roots), alone);
+        assert_eq!(
+            trash_target(&shared.join("b.txt"), &roots),
+            shared.join("b.txt")
+        );
+        assert_eq!(
+            trash_target(&root.join("c.txt"), &roots),
+            root.join("c.txt")
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct LibraryFolderInfo {
     pub path: String,

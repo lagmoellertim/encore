@@ -141,7 +141,7 @@ export function SortIcon() {
       strokeLinecap="round"
       aria-hidden="true"
     >
-      <path d="M1 1h12M1 6h12M1 11h12" />
+      <path d="M1 1h12M1 6h8M1 11h4" />
     </svg>
   );
 }

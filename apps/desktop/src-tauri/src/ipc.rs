@@ -31,6 +31,7 @@ pub fn create_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::library::library_random_song,
             commands::library::library_song,
             commands::library::favorite_set,
+            commands::library::song_delete,
             commands::picker::picker_places,
             commands::picker::picker_list,
             commands::library::get_library_folders,

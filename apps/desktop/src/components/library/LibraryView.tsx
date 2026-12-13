@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { useAction, useInputDevice } from '../../input';
 import type { Source } from '../../lib/source';
 import type { DownloadJob, LibrarySection, SongDetail, SongSummary, StoreSong } from '../viewTypes';
@@ -10,7 +19,9 @@ import {
   InSlots,
   SearchIcon,
   SortIcon,
+  Icon,
   DropdownMenu,
+  ConfirmDialog,
   StoreCard,
   TabTrack,
   cardColor,
@@ -32,15 +43,16 @@ import './library.css';
  * it never loads data, calls IPC, opens a tab or plays audio. The shelves of covers on the left, the focused song's
  * card on the right in its colour, search built in (it replaced the Search overlay). Songs on their way sit in the
  * shelves where they will be, dimmed with a ring, and the Downloads shelf (last, while anything waits, comes in or
- * failed) holds them and the failed ones (doc-33 part 9). No Get songs for now: Menu does nothing here.
+ * failed) holds them and the failed ones (doc-33 part 9). No Get songs for now.
  *
  * The songs are paged: `totalSongs` tiles, `songMap` holds the ones loaded so far, and the shelf reports which
  * indices it draws (`onVisibleChange`) so the container loads them. Focus is an index; the container moves it with
  * `focusRequest` (after a load or a search pick) and keeps it with `onFocusChange`.
  *
  * Input: the app's actions. A sings (cancels a pending song, retries a failed one), X favorites (removes a failed
- * one), Y searches, B leaves search, LB RB walk the bar (Search, then the shelves), View cycles the sort, LT RT jump
- * a letter on the A–Z sorts, the random button picks a song. On the keyboard
+ * one), Y searches, B leaves search, LB RB walk the bar (Search, then the shelves), View opens the sort list, Menu
+ * the focused song's menu (favorite, delete), LT RT jump a letter on the A–Z sorts, the random button picks a song.
+ * On the keyboard
  * search is a text field to type in; on a pad an on-screen letter grid.
  */
 
@@ -111,6 +123,8 @@ export interface LibraryViewCallbacks {
   /** Sings a song known only by id: a source result whose download finished. */
   onSingId?: (songId: string) => void;
   onToggleFavorite: (song: SongSummary) => void;
+  /** Delete song in the song menu, once the question is answered: the container moves its files to the Trash. */
+  onDeleteSong?: (song: SongSummary) => void;
   /** Picks a random song index in the shelf, or null when there is none. */
   onRandom: (currentSongId: string | null) => Promise<number | null>;
   /** Kept for the earlier overlay; search opens inside the View. */
@@ -406,19 +420,79 @@ export function LibraryView(props: LibraryViewProps) {
     const target = sections[cur + d];
     if (target) setIndex(target.offset);
   };
-  const cycleSort = () => {
-    if (!sorts.length) return;
-    setSortMenu(false);
-    const next = (sortIndex + 1) % sorts.length;
-    props.onSortChange(next, sorts[next]);
-  };
-  // The sort icon (or Menu on a pad, M on a keyboard) opens a list of the sorts to pick one straight away.
+  // The sort button (or View on a pad, S on a keyboard) opens a list of the sorts to pick one straight away.
   const [sortMenu, setSortMenu] = useState(false);
   const pickSort = (i: number) => {
     setSortMenu(false);
     if (i !== sortIndex && sorts[i] !== undefined) props.onSortChange(i, sorts[i]);
   };
   const canSort = mode === 'shelf' && !onDownloads && sorts.length > 0;
+  // The song menu (Menu on a pad, M on a keyboard, right-click with the mouse): favorite or delete a song. Menu and
+  // M open it beside the focused tile or search result, a right-click at the pointer; Delete asks first.
+  const [songMenu, setSongMenu] = useState<{ id: string; cursor?: { x: number; y: number } } | null>(null);
+  const leftRef = useRef<HTMLElement | null>(null);
+  const [menuAt, setMenuAt] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    flip: boolean;
+    up: boolean;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const box = leftRef.current;
+    if (!songMenu || !box) return setMenuAt(null);
+    // Rects are in window pixels; the stage scales the 1920×1080 layout, so divide by its scale.
+    const b = box.getBoundingClientRect();
+    const scale = b.width / box.offsetWidth || 1;
+    let r = { left: songMenu.cursor?.x ?? 0, top: songMenu.cursor?.y ?? 0, width: 0, height: 0 };
+    if (!songMenu.cursor) {
+      const item = box.querySelector<HTMLElement>('[data-tile-index][data-focus], .encl-result[data-focus]');
+      if (!item) return setMenuAt(null);
+      r = item.getBoundingClientRect();
+    }
+    const x = (r.left - b.left) / scale;
+    const y = (r.top - b.top) / scale;
+    const w = r.width / scale;
+    // At the pointer the list opens down and right, or up and left where there's no room.
+    setMenuAt({
+      x,
+      y,
+      w,
+      h: r.height / scale,
+      flip: x + w + 280 > box.offsetWidth,
+      up: !!songMenu.cursor && y + 160 > box.offsetHeight,
+    });
+  }, [songMenu]);
+  const [confirmDelete, setConfirmDelete] = useState<SongSummary | null>(null);
+  const menuSong = favoriteTarget;
+  // Focus moving to another song closes its menu.
+  useEffect(() => {
+    if (songMenu && songMenu.id !== menuSong?.id) setSongMenu(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuSong?.id]);
+  const openMenuAtPointer = (e: MouseEvent) => {
+    const item = (e.target as Element).closest<HTMLElement>('[data-tile-index], .encl-result');
+    if (!item) return;
+    let id: string | undefined;
+    if (item.dataset.tileIndex !== undefined) {
+      const k = Number(item.dataset.tileIndex);
+      const song = songMap.get(k);
+      if (!song || song.pending || song.download_job_id) return;
+      if (k !== at) setIndex(k);
+      id = song.id;
+    } else if (item.hasAttribute('data-focus')) id = focusedResult?.id;
+    if (!id) return;
+    e.preventDefault();
+    setSongMenu({ id, cursor: { x: e.clientX, y: e.clientY } });
+  };
+  const songMenuItems = [favorite ? 'Remove from favorites' : 'Add to favorites', 'Delete song'];
+  const pickSongMenu = (i: number) => {
+    setSongMenu(null);
+    if (!menuSong) return;
+    if (i === 0) props.onToggleFavorite(menuSong);
+    else if (i === 1 && props.onDeleteSong) setConfirmDelete(menuSong);
+  };
 
   /* ---- Input ---- */
   const KEY_COUNT = LETTERS.length + WIDE_KEYS.length;
@@ -456,8 +530,8 @@ export function LibraryView(props: LibraryViewProps) {
     };
   };
 
-  // Versions holds the input while it is open.
-  const input = { enabled: props.active !== false && !versionsOf };
+  // Versions and the delete question hold the input while they are open.
+  const input = { enabled: props.active !== false && !versionsOf && !confirmDelete };
   useAction(
     'move',
     (dir) => {
@@ -549,9 +623,9 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  // Sort, Random and Jump don't apply on Downloads. Menu is bound to nothing here.
-  useAction('options', () => mode === 'shelf' && !onDownloads && cycleSort(), input);
-  useAction('menu', () => canSort && setSortMenu(true), input);
+  // Sort, Random and Jump don't apply on Downloads.
+  useAction('options', () => canSort && setSortMenu(true), input);
+  useAction('menu', () => menuSong && setSongMenu({ id: menuSong.id }), input);
   useAction(
     'random',
     () => {
@@ -663,7 +737,7 @@ export function LibraryView(props: LibraryViewProps) {
     </header>
   );
   const body = (
-    <section className="encl-left" aria-label="Library">
+    <section className="encl-left" aria-label="Library" ref={leftRef} onContextMenu={openMenuAtPointer}>
       <div className="encl-head">
         <div key={`h-${activeShelf}`} className={enterClass}>
           <h2>{heading}</h2>
@@ -671,25 +745,19 @@ export function LibraryView(props: LibraryViewProps) {
         </div>
         {canSort ? (
           <div className="encl-sort">
-            {/* The icon opens the list; the rest steps to the next sort, as View does. */}
+            {/* One button opens the list, as View does. */}
             <button
               type="button"
-              className={cx('enc-btn encl-sort-icon', sortMenu && 'is-open')}
-              aria-label="Choose a sort"
+              className={cx('enc-btn encl-sort-button', sortMenu && 'is-open')}
+              aria-label={`Sort: ${currentSort}. Choose a sort`}
               aria-haspopup="listbox"
               aria-expanded={sortMenu}
               onClick={() => setSortMenu((o) => !o)}
             >
               <SortIcon />
-            </button>
-            <button
-              type="button"
-              className="enc-btn encl-sort-cycle"
-              onClick={cycleSort}
-              aria-label={`Sort: ${currentSort}. Next sort`}
-            >
-              <span>Sort</span>
+              <span className="encl-sort-label">Sort</span>
               <span className="encl-sort-value">{currentSort}</span>
+              <Icon name="down" size={18} strokeWidth={2.4} className="encl-sort-chevron" />
             </button>
             {sortMenu ? (
               <DropdownMenu
@@ -697,6 +765,7 @@ export function LibraryView(props: LibraryViewProps) {
                 options={sorts}
                 selected={sortIndex}
                 scope="library-sort"
+                toggle="options"
                 onPick={pickSort}
                 onClose={() => setSortMenu(false)}
               />
@@ -763,6 +832,27 @@ export function LibraryView(props: LibraryViewProps) {
           onNearEnd={() => loadMore.current?.()}
           onClose={() => setMode('shelf')}
         />
+      ) : null}
+      {songMenu && menuAt && songMenu.id === menuSong?.id ? (
+        <div
+          className={cx(
+            'encl-song-menu-anchor',
+            songMenu.cursor && 'at-pointer',
+            menuAt.flip && 'is-flipped',
+            menuAt.up && 'is-up'
+          )}
+          style={{ left: menuAt.x, top: menuAt.y, width: menuAt.w, height: menuAt.h }}
+        >
+          <DropdownMenu
+            label={menuSong ? `${menuSong.title}: song menu` : 'Song menu'}
+            heading={false}
+            options={songMenuItems}
+            selected={-1}
+            scope="library-song-menu"
+            onPick={pickSongMenu}
+            onClose={() => setSongMenu(null)}
+          />
+        </div>
       ) : null}
       {props.children}
     </section>
@@ -850,8 +940,10 @@ export function LibraryView(props: LibraryViewProps) {
         {mode === 'shelf' && !onDownloads && sections.length ? (
           <Hint action={['jumpPrev', 'jumpNext']} label="Jump A–Z" />
         ) : null}
-        {mode === 'shelf' && !onDownloads ? <Hint action="random" label="Random song" /> : null}
-        {canSort ? <Hint action="menu" label="Sort by" /> : null}
+        {/* Random has no pad button (Menu is the song menu), so a pad shows no hint for it. */}
+        {mode === 'shelf' && !onDownloads && typing ? <Hint action="random" label="Random song" /> : null}
+        {canSort ? <Hint action="options" label="Sort by" /> : null}
+        {menuSong ? <Hint action="menu" label="More" /> : null}
       </div>
     </footer>
   );
@@ -879,6 +971,20 @@ export function LibraryView(props: LibraryViewProps) {
     />
   ) : null;
 
+  const deleteQuestion = confirmDelete ? (
+    <ConfirmDialog
+      title="Delete song"
+      message={`Delete “${confirmDelete.title}” by ${confirmDelete.artist}? Its files go to the Trash.`}
+      confirmLabel="Delete"
+      onConfirm={() => {
+        const song = confirmDelete;
+        setConfirmDelete(null);
+        props.onDeleteSong?.(song);
+      }}
+      onCancel={() => setConfirmDelete(null)}
+    />
+  ) : null;
+
   if (props.frame) {
     return (
       <>
@@ -890,6 +996,7 @@ export function LibraryView(props: LibraryViewProps) {
           data={{ 'data-resting': 'full' }}
         />
         {versions}
+        {deleteQuestion}
       </>
     );
   }
@@ -902,6 +1009,7 @@ export function LibraryView(props: LibraryViewProps) {
       </div>
       {hints}
       {versions}
+      {deleteQuestion}
     </div>
   );
 }
