@@ -2062,6 +2062,9 @@ pub struct EngineInner {
     pub preview_gain: AtomicU32,
     pub sfx_gain: AtomicU32,
     pub sfx_muted: AtomicBool,
+    /// Set once when the app quits: the master bus fades to silence and stays there, whatever
+    /// else is still playing (song, preview, UI sounds, mic monitoring).
+    pub silenced: AtomicBool,
     pub current_device_id: parking_lot::Mutex<Option<String>>,
     pub current_device_name: parking_lot::Mutex<Option<String>>,
     pub need_reopen: AtomicBool,
@@ -2177,7 +2180,11 @@ impl EngineInner {
     pub fn render_at(&self, data: &mut [f32], latency: Option<std::time::Duration>) {
         let callback_at = std::time::Instant::now();
         let out_sample_rate = self.output_sample_rate.load(Ordering::Relaxed);
-        let master_gain_target = f32::from_bits(self.master_gain.load(Ordering::Relaxed));
+        let master_gain_target = if self.silenced.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            f32::from_bits(self.master_gain.load(Ordering::Relaxed))
+        };
         let music_gain_target = f32::from_bits(self.music_gain.load(Ordering::Relaxed));
         let preview_gain_target = f32::from_bits(self.preview_gain.load(Ordering::Relaxed));
         let sfx_gain_target = f32::from_bits(self.sfx_gain.load(Ordering::Relaxed));
@@ -3343,6 +3350,7 @@ impl AudioEngine {
             preview_gain: AtomicU32::new(0.35f32.to_bits()),
             sfx_gain: AtomicU32::new(0.4f32.to_bits()),
             sfx_muted: AtomicBool::new(false),
+            silenced: AtomicBool::new(false),
             current_device_id: parking_lot::Mutex::new(None),
             current_device_name: parking_lot::Mutex::new(Some("Offline Renderer".to_string())),
             need_reopen: AtomicBool::new(false),
@@ -3419,6 +3427,7 @@ impl AudioEngine {
             preview_gain: AtomicU32::new(0.35f32.to_bits()),
             sfx_gain: AtomicU32::new(0.4f32.to_bits()),
             sfx_muted: AtomicBool::new(false),
+            silenced: AtomicBool::new(false),
             current_device_id: parking_lot::Mutex::new(initial_device_id),
             current_device_name: parking_lot::Mutex::new(initial_device_name),
             need_reopen: AtomicBool::new(false),
@@ -4015,6 +4024,12 @@ impl AudioEngine {
         self.inner
             .master_gain
             .store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// Fades all output to silence for good (20 ms master ramp). Lock-free, so it can run on the
+    /// event loop the moment the app quits, before the slower cleanup.
+    pub fn silence(&self) {
+        self.inner.silenced.store(true, Ordering::Relaxed);
     }
 
     pub fn master_gain(&self) -> f32 {
@@ -5139,6 +5154,42 @@ mod tests {
             "Read position must advance and not restart (pos_before={}, pos_after={})",
             pos_before,
             pos_after
+        );
+    }
+
+    #[test]
+    fn test_silence_mutes_everything_still_playing() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let backing = StreamingAudio {
+            sample_rate: 48000,
+            samples: Arc::new(parking_lot::RwLock::new(vec![1.0f32; 48000 * 2])),
+            decoded_frames: Arc::new(AtomicUsize::new(48000)),
+            is_finished: Arc::new(AtomicBool::new(false)),
+            total_frames: Arc::new(AtomicUsize::new(48000)),
+        };
+        let session = Arc::new(SongSession::new(backing, None, 0.0, 0.0));
+        session.play();
+        engine.attach_song(Arc::clone(&session));
+
+        let mut prime = vec![0.0f32; 4800 * 2]; // 100 ms
+        engine.render_samples(&mut prime);
+        assert!(prime[prime.len() - 2] > 0.5, "Song plays before silence");
+
+        // The song is never paused: silence alone must stop what is heard.
+        engine.silence();
+        let mut fade = vec![0.0f32; 2400 * 2]; // 50 ms, past the 20 ms ramp and the lookahead
+        engine.render_samples(&mut fade);
+        let mut after = vec![1.0f32; 4800 * 2];
+        engine.render_samples(&mut after);
+        let peak = after.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(
+            peak < 1e-4,
+            "Output must be silent after silence(), peak {peak}"
+        );
+        assert!(
+            fade[0].abs() > 0.1,
+            "Silence fades out instead of cutting at once, first sample {}",
+            fade[0]
         );
     }
 
