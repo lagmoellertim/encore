@@ -9,6 +9,9 @@ _<p align="center">A karaoke game for singing with friends</p>_
 <p align="center">
   <a href="https://github.com/lagmoellertim/encore/blob/main/LICENSE" target="_blank"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat" alt="MIT License Badge"/></a>
   <a href="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml/badge.svg" alt="CI Badge"/></a>
+  <a href="https://github.com/lagmoellertim/encore/releases/latest" target="_blank"><img src="https://img.shields.io/github/v/release/lagmoellertim/encore?style=flat" alt="Latest Release Badge"/></a>
+  <a href="https://github.com/lagmoellertim/homebrew-tap" target="_blank"><img src="https://img.shields.io/badge/brew-lagmoellertim%2Ftap%2Fencore-orange?style=flat&logo=homebrew&logoColor=white" alt="Homebrew Badge"/></a>
+  <a href="https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref" target="_blank"><img src="https://img.shields.io/badge/flatpak-install-4a90d9?style=flat&logo=flatpak&logoColor=white" alt="Flatpak Badge"/></a>
 </p>
 
 ---
