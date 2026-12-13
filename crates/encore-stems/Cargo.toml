@@ -15,7 +15,7 @@ fake-model = []
 # Encore's own ONNX Runtime build, with WebGPU (Dawn) on every target: ORT_LIB_PATH (.cargo/config.toml,
 # scripts/onnxruntime.ts), so no download features. build.rs links Dawn.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "tracing", "api-31", "webgpu"] }
-symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
+symphonia = { version = "0.6.1", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
 vorbis_rs = "0.5.6"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 futures-util = "0.3"

@@ -298,3 +298,20 @@ fn separate_10s_with_scnet_and_encode_playable_ogg() {
         i_pcm.len() / 2
     );
 }
+
+/// The splitter's input keeps a loud MP3's peaks above full scale (symphonia 0.5 clamped them at
+/// ±1.0). The fixture is shared with encore-audio's `mp3_headroom` test.
+#[test]
+fn mp3_input_keeps_peaks_above_full_scale() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../encore-audio/tests/fixtures/hot_square.mp3");
+    let [left, right] = encore_stems::separate::decode_stereo_44k(&path).unwrap();
+    let peak = left
+        .iter()
+        .chain(&right)
+        .fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(
+        peak > 1.1,
+        "splitter input peak {peak:.3} is clamped at full scale"
+    );
+}

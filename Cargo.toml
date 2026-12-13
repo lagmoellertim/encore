@@ -96,6 +96,10 @@ opt-level = 3
 [profile.dev.package.symphonia-core]
 opt-level = 3
 
+# Codec helpers shared since symphonia 0.6 (Xiph, MPEG and Apple), used by the FLAC, Vorbis and AAC decoders and the OGG, MP4 and MKV readers.
+[profile.dev.package.symphonia-common]
+opt-level = 3
+
 [profile.dev.package.image]
 opt-level = 3
 

@@ -104,13 +104,12 @@ pub fn write_wav_file(path: &str, samples: &[f32], sample_rate: u32) -> std::io:
 pub fn read_audio_file<P: AsRef<std::path::Path>>(
     path: P,
 ) -> anyhow::Result<(Vec<f32>, u32, usize)> {
+    use crate::decode::{next_decoded, open_audio_track, Next};
     use std::fs::File;
-    use symphonia::core::audio::SampleBuffer;
-    use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+    use symphonia::core::formats::probe::Hint;
     use symphonia::core::formats::FormatOptions;
     use symphonia::core::io::MediaSourceStream;
     use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
 
     let path_ref = path.as_ref();
     let file = File::open(path_ref)
@@ -122,52 +121,29 @@ pub fn read_audio_file<P: AsRef<std::path::Path>>(
         hint.with_extension(ext);
     }
 
-    let format_opts = FormatOptions::default();
-    let metadata_opts = MetadataOptions::default();
-
-    let probed = symphonia::default::get_probe()
-        .format(&hint, mss, &format_opts, &metadata_opts)
+    let mut format = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
         .with_context(|| format!("Failed to probe audio format for {:?}", path_ref))?;
 
-    let mut format = probed.format;
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
-
-    let track_id = track.id;
-    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(1);
-
-    let dec_opts = DecoderOptions::default();
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &dec_opts)
-        .with_context(|| "Failed to create audio decoder")?;
+    let mut track = open_audio_track(format.as_ref(), path_ref)?;
+    let sample_rate = track.sample_rate.unwrap_or(44100);
+    let channels = track.channels.unwrap_or(1);
 
     let mut all_samples = Vec::new();
-    let mut sample_buf = None;
-
-    while let Ok(packet) = format.next_packet() {
-        if packet.track_id() != track_id {
-            continue;
-        }
-
-        if let Ok(decoded) = decoder.decode(&packet) {
-            let cap = decoded.capacity();
-            if sample_buf
-                .as_ref()
-                .map(|b: &SampleBuffer<f32>| b.capacity() < cap)
-                .unwrap_or(true)
-            {
-                let spec = *decoded.spec();
-                sample_buf = Some(SampleBuffer::<f32>::new(cap as u64, spec));
+    let mut packet_samples: Vec<f32> = Vec::new();
+    loop {
+        match next_decoded(format.as_mut(), &mut track) {
+            Next::Audio(decoded) => {
+                decoded.copy_to_vec_interleaved(&mut packet_samples);
+                all_samples.extend_from_slice(&packet_samples);
             }
-
-            if let Some(buf) = sample_buf.as_mut() {
-                buf.copy_interleaved_ref(decoded);
-                all_samples.extend_from_slice(buf.samples());
-            }
+            Next::Skipped => {}
+            Next::End => break,
         }
     }
 
