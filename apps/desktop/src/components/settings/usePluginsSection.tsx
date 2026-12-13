@@ -325,8 +325,7 @@ export function usePluginsSection(
       else if (o.type === 'select') {
         if (adjusting) finishAdjust();
         else beginAdjust(o, row);
-      }
-      else if (o.type === 'multiselect') toggleChip(o, chip);
+      } else if (o.type === 'multiselect') toggleChip(o, chip);
       else editText(o);
     }
   };
