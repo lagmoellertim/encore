@@ -61,7 +61,11 @@
       "certificateThumbprint": null,
       "bundleVCRuntime": true,
       "nsis": {
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "../../../packaging/windows/nsis/sidebar.bmp",
+        "headerImage": "../../../packaging/windows/nsis/header.bmp"
       }
     }
   }
