@@ -112,7 +112,8 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
     if (typing && keyboard) field.current?.focus();
   }, [typing, keyboard]);
 
-  const preview = typing && !keyboard ? current : (focusedEmoji ?? current);
+  // The circle tries the focused emoji on, unless another singer has it.
+  const preview = typing && !keyboard ? current : focusedEmoji && !taken[focusedEmoji] ? focusedEmoji : current;
   const empty = query ? `No emoji found for “${query}”` : 'Type to find an emoji';
 
   return (

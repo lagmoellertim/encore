@@ -1005,7 +1005,11 @@
   grid-template-columns: repeat(8, 1fr);
   grid-auto-rows: 64px;
   align-content: start;
-  height: calc(5 * 64px + 4 * 10px);
+  /* Room for the focus ring, which sits 3 px outside a tile, inside the scrolling grid; the margin keeps the tiles
+     lined up with the tabs. */
+  padding: 6px;
+  margin: -6px;
+  height: calc(5 * 64px + 4 * 10px + 12px);
   max-height: none;
 }
 .enck-emojis .enck-names-field {
@@ -1025,16 +1029,38 @@
   font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
   font-size: 34px;
   line-height: 1;
-  transition: background-color 0.12s ease;
+}
+/* The emoji states, as everywhere in Encore: focus is the ivory ring outside the tile (hidden while the mouse is in
+   use, when the tile only brightens under the pointer); the singer's emoji now has the mic's ring inside its tile, as
+   the name picker marks their name; one another singer has fades, its tile left as it is. */
+.enck-emoji {
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  scroll-margin: 8px;
+  transition:
+    outline-color 0.15s ease,
+    background-color 0.12s ease;
 }
 .enck-emoji.is-current {
   box-shadow: inset 0 0 0 3px var(--mic);
 }
 .enck-emoji.is-focus {
-  background: var(--enc-ivory);
+  outline-color: var(--enc-ivory);
 }
-/* Taken: the tile stays, the emoji fades. Focused, it keeps its dark tile with an ivory ring rather than the ivory
-   fill, which can't be chosen here. */
+/* The picker's focus is the only ring: a clicked tile keeps DOM focus, and the next key press would turn on the
+   button's :focus-visible ring there (encore.css) after the picker's focus has moved on. */
+.enck-emoji:focus-visible:not(.is-focus) {
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+}
+.enck-emoji.is-focus:focus-visible {
+  outline: 3px solid var(--enc-ivory);
+  outline-offset: 3px;
+}
+[data-input-device='mouse'] .enck-emoji.is-focus {
+  outline-color: transparent;
+  background: var(--enc-raised-2);
+}
 .enck-emoji.is-taken {
   cursor: not-allowed;
 }
@@ -1044,14 +1070,10 @@
 .enck-emoji.is-taken .enck-emoji-glyph {
   display: inline-block;
   opacity: 0.3;
-  filter: grayscale(0.5);
+  filter: grayscale(0.6);
 }
-.enck-emoji.is-taken.is-focus {
+[data-input-device='mouse'] .enck-emoji.is-taken.is-focus {
   background: var(--enc-raised);
-  box-shadow: inset 0 0 0 3px var(--enc-ivory);
-}
-.enck-emoji.is-taken.is-focus .enck-emoji-glyph {
-  opacity: 0.6;
 }
 .enck-emojis-empty {
   margin: 0;
