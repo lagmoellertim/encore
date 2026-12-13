@@ -73,6 +73,8 @@ export interface ResultsViewProps {
   best?: { score: number; name: string | null; isNew: boolean } | null;
   /** How each mic's score climbed through the song, for the chart; absent for a result opened later. */
   progress?: { duration_ms: number; by_mic: Record<number, Array<[number, number]>> } | null;
+  /** Workbench preview only: hold the race at this point (0 the song's start, 1 its end) instead of running it. */
+  raceAt?: number | null;
   /** Called when an anonymous row is named in the name picker. */
   onNamed?: (mic_number: number, name: string) => void;
   /** The event running now: the round counts for it, for every singer with a name. */

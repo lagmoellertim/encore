@@ -118,7 +118,7 @@ export function smoothPath(xs: number[], ys: number[]): string {
 
 /** Moves labels apart so no two are closer than `gap`, keeping their order and staying inside [lo, hi]. */
 export function spread(ys: number[], gap: number, lo: number, hi: number): number[] {
-  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  const order = ys.map((y, i) => ({ y: Math.max(lo, y), i })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < order.length; k++) order[k].y = Math.max(order[k].y, order[k - 1].y + gap);
   const over = order.length ? order[order.length - 1].y - hi : 0;
   if (over > 0) for (const o of order) o.y -= over;
@@ -126,4 +126,23 @@ export function spread(ys: number[], gap: number, lo: number, hi: number): numbe
   const out = new Array<number>(ys.length);
   for (const o of order) out[o.i] = Math.max(lo, o.y);
   return out;
+}
+
+/** A pill's spring: quick and a touch bouncy, so a swap settles in about 150 ms and keeps up with the race. */
+const SPRING_W = 30;
+const SPRING_DAMP = 0.62;
+
+/**
+ * Moves `x` (with velocity `v`) toward `target` over `dt` seconds on the pill spring, in small fixed steps so a slow
+ * frame doesn't throw it off. Returns the new position and velocity.
+ */
+export function springStep(x: number, v: number, target: number, dt: number): { x: number; v: number } {
+  const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const a = SPRING_W * SPRING_W * (target - x) - 2 * SPRING_DAMP * SPRING_W * v;
+    v += a * h;
+    x += v * h;
+  }
+  return { x, v };
 }

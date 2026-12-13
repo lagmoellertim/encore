@@ -6,6 +6,7 @@ import {
   scaleTop,
   smoothPath,
   spread,
+  springStep,
   valueAt,
 } from './scoreChartMath.ts';
 
@@ -101,4 +102,22 @@ function assert(ok: boolean, message: string) {
   const vals = Array.from({ length: COLUMNS + 1 }, (_, i) => i * 10);
   assert(valueAt(vals, 0) === 0 && valueAt(vals, 1) === COLUMNS * 10, 'ends of the sweep');
   assert(Math.abs(valueAt(vals, 0.5) - (COLUMNS / 2) * 10) < 1e-9, 'middle of the sweep');
+}
+
+// Labels: one held at the top edge pushes the next one down instead of landing on it.
+{
+  const ys = spread([10, 20, 100], 30, 15, 200);
+  assert(ys[0] === 15 && ys[1] === 45 && ys[2] === 100, `spread at the top edge: ${ys.join(',')}`);
+}
+
+// The pill spring: settles on its target within a fifth of a second, overshooting only a little.
+{
+  let s = { x: 0, v: 0 };
+  let peak = 0;
+  for (let t = 0; t < 0.2; t += 1 / 60) {
+    s = springStep(s.x, s.v, 100, 1 / 60);
+    peak = Math.max(peak, s.x);
+  }
+  assert(Math.abs(s.x - 100) < 3, `settles near the target: ${s.x.toFixed(1)}`);
+  assert(peak < 112, `overshoots a little: ${peak.toFixed(1)}`);
 }
