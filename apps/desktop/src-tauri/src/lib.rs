@@ -436,10 +436,14 @@ pub fn run() {
     // Cmd/Ctrl+Q reaches us as `ExitRequested` or, on some paths, straight as `Exit`.
     let cleanup_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let quiet_and_hide = |app_handle: &tauri::AppHandle| {
+        let state = app_handle.state::<state::AppState>().inner().clone();
+        // Silence the whole output first: song, preview, UI sounds and mic monitoring. Pausing
+        // the song alone left everything else audible until cleanup finished, and the pause
+        // waits on the player lock.
+        state.audio_engine.silence();
         for window in app_handle.webview_windows().values() {
             let _ = window.hide();
         }
-        let state = app_handle.state::<state::AppState>().inner().clone();
         std::thread::spawn(move || {
             if let Some(player) = state.media_player.blocking_lock().as_ref() {
                 player.pause();
