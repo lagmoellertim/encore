@@ -298,6 +298,7 @@ impl PluginHost {
             cmd.creation_flags(crate::process::CREATE_NO_WINDOW);
             cmd.current_dir(&plugin_dir);
             cmd.args(&setup_entry.args);
+            cmd.envs(crate::manifest::bundled_tools_env());
             for (k, v) in &setup_entry.env {
                 cmd.env(k, v);
             }
