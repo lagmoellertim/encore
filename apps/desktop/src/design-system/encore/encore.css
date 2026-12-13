@@ -376,3 +376,14 @@ html:is([data-input-device='key'], [data-input-device='pad'], [data-cursor-idle]
 html:is([data-input-device='key'], [data-input-device='pad'], [data-cursor-idle]) * {
   cursor: none !important;
 }
+
+/* A bundled emoji image (emoji.tsx) in place of the font's glyph: about the glyph's size at the text's font size */
+.enc-emoji-art {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.2em;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}

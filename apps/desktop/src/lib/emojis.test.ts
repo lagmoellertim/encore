@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { EMOJIS, emojiOf, emojisIn, roundEmojis, searchEmojis, takenEmojis } from './emojis.ts';
+import {
+  EMOJIS,
+  EMOJI_CATEGORIES,
+  categoryOf,
+  emojiOf,
+  emojisIn,
+  roundEmojis,
+  searchEmojis,
+  takenEmojis,
+} from './emojis.ts';
 
 /** Runs one check now; the unit runner fails this file when one throws. */
 function test(name: string, run: () => void): void {
@@ -19,6 +28,16 @@ test('the list has no emoji twice, and each has words to find it by', () => {
     assert.ok(words.trim().length > 0);
     assert.deepEqual(emojisIn(emoji), [emoji], `${emoji} reads as one emoji`);
   }
+});
+
+test('every category has emojis and a name of its own, and an emoji is found in its category', () => {
+  const names = EMOJI_CATEGORIES.map((c) => c.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const c of EMOJI_CATEGORIES) assert.ok(c.emojis.length > 0, `${c.name} is empty`);
+  assert.equal(categoryOf('🐸'), names.indexOf('Animals'));
+  assert.equal(categoryOf('🍕'), names.indexOf('Food'));
+  assert.equal(categoryOf('🦦'), -1);
+  assert.equal(categoryOf(undefined), -1);
 });
 
 test('emojis are read out of typed text, each once, flags and families whole', () => {

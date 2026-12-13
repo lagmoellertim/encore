@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { useAction, useInputDevice } from '../../input';
 import type { MicColor, MicNumber } from '../lib';
 import { Glyph, cx } from './components';
+import { Emoji } from './emoji';
 import { HintBar, MicTag, Overlay } from './kit';
 import { Icon } from './icons';
 import { micColor, micColorName, theMic } from './mics';
@@ -312,7 +313,7 @@ export function NamePicker({
                     <Icon name="mic" size={20} strokeWidth={2.4} />
                   ) : kind === 'emoji' ? (
                     <span className="enck-names-emoji" aria-hidden="true">
-                      {emoji ?? '🙂'}
+                      <Emoji emoji={emoji ?? '🙂'} />
                     </span>
                   ) : null}
                   <span className="enck-names-label">{ACTION_LABEL[kind]}</span>

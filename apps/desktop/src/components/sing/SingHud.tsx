@@ -5,7 +5,7 @@ import type { SingSong, SingSongSummary, SingTimelineGap } from './singModel';
 import type { MicColor, Rating } from '../../design-system/lib';
 import { useSource } from '../../lib/source';
 import { getMediaUrlSync } from '../../lib/mediaUrl';
-import { cx, Glyph, micColor } from '../../design-system/encore';
+import { cx, Emoji, Glyph, micColor } from '../../design-system/encore';
 
 /*
  * Sing's HUD in Encore's language (2026-11-14), on singLayout: the score bar along the top, the song overview
@@ -133,7 +133,13 @@ export function ScoreBar({
             >
               <PerfectPop source={source} mic={mic} />
               <span className="encs-chip">
-                {card.singer.emoji ? <span className="encs-chip-emoji">{card.singer.emoji}</span> : mic}
+                {card.singer.emoji ? (
+                  <span className="encs-chip-emoji">
+                    <Emoji emoji={card.singer.emoji} />
+                  </span>
+                ) : (
+                  mic
+                )}
               </span>
               <span className="encs-card-text">
                 {/* A line rating pops in next to the name for a moment, in the mic's colour; the name stays */}

@@ -6,7 +6,7 @@ import type { SingSource } from './singSource';
 import type { SingSong } from './singModel';
 import { displaySyllable } from './lyricText';
 import { finaleGlow } from './finale';
-import { MIC_COLORS, isMicColor, micColorName } from '../../design-system/encore';
+import { MIC_COLORS, emojiArt, isMicColor, micColorName } from '../../design-system/encore';
 
 /*
  * The Sing highway in Encore's language (2026-11-14), with the earlier highway's behaviour, layout and timing. Lanes are warm stage panels without a stroke, notes
@@ -142,8 +142,28 @@ function emojiImage(emoji: string, px: number): HTMLCanvasElement {
   }
   return img;
 }
+// The bundled emoji images (emoji.tsx), loaded on first use; until one has loaded the font draws the emoji.
+const artImages = new Map<string, HTMLImageElement>();
+function emojiArtImage(emoji: string): HTMLImageElement | null {
+  const src = emojiArt(emoji);
+  if (!src) return null;
+  let img = artImages.get(src);
+  if (!img) {
+    img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    artImages.set(src, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
 /** The emoji centred on (cx, y), about `px` tall. */
 function drawEmoji(ctx: CanvasRenderingContext2D, emoji: string, cx: number, y: number, px: number) {
+  const art = emojiArtImage(emoji);
+  if (art) {
+    const side = px * 1.2;
+    ctx.drawImage(art, cx - side / 2, y - side / 2, side, side);
+    return;
+  }
   const img = emojiImage(emoji, Math.round(px));
   const size = Math.ceil(Math.round(px) * 1.4);
   ctx.drawImage(img, cx - size / 2, y - size / 2, size, size);
