@@ -1,15 +1,11 @@
+use crate::decode::{next_decoded, open_audio_track, probe_audio, push_stereo, Next};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
-use symphonia::core::errors::Error;
-use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
+use symphonia::core::formats::{SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -731,29 +727,10 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         ))
     })?;
 
-    let mut format = probed.format;
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
-
-    let track_id = track.id;
-    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let mut channels = track
-        .codec_params
-        .channels
-        .map(|c| c.count() as u16)
-        .unwrap_or(2);
-    let estimated_frames = track
-        .codec_params
-        .n_frames
-        .unwrap_or(sample_rate as u64 * 300) as usize;
-
-    let dec_opts = DecoderOptions::default();
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &dec_opts)
-        .with_context(|| "Failed to create audio decoder")?;
+    let mut format = probed;
+    let mut track = open_audio_track(format.as_ref(), path_ref)?;
+    let sample_rate = track.sample_rate.unwrap_or(44100);
+    let estimated_frames = track.frames.unwrap_or(sample_rate as u64 * 300) as usize;
 
     let mut shifter = if pitch_shift_semitones != 0 {
         Some(crate::pitch_shift::StreamingPitchShifter::new(
@@ -765,47 +742,18 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     };
 
     let mut initial_raw = Vec::with_capacity((sample_rate as usize) * 4);
-    let mut sample_buf = None;
+    let mut scratch = Vec::new();
 
     // Decode initial ~1.0 second (takes ~3-6ms) so CPAL starts immediately
     let initial_target_samples = (sample_rate as usize) * 2;
 
     while initial_raw.len() < initial_target_samples {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(_) => break,
-        };
-
-        if packet.track_id() != track_id {
-            continue;
-        }
-
-        if let Ok(decoded) = decoder.decode(&packet) {
-            if sample_buf.is_none() {
-                let spec = *decoded.spec();
-                channels = spec.channels.count() as u16;
-                let duration = decoded.capacity() as u64;
-                sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
+        match next_decoded(format.as_mut(), &mut track) {
+            Next::Audio(decoded) => {
+                push_stereo(&decoded, &mut scratch, 0, &mut initial_raw);
             }
-
-            if let Some(buf) = sample_buf.as_mut() {
-                buf.copy_interleaved_ref(decoded);
-                let samples = buf.samples();
-                if channels == 1 {
-                    for &s in samples {
-                        initial_raw.push(s);
-                        initial_raw.push(s);
-                    }
-                } else if channels == 2 {
-                    initial_raw.extend_from_slice(samples);
-                } else {
-                    let ch = channels as usize;
-                    for frame in samples.chunks(ch) {
-                        initial_raw.push(frame[0]);
-                        initial_raw.push(frame.get(1).copied().unwrap_or(frame[0]));
-                    }
-                }
-            }
+            Next::Skipped => {}
+            Next::End => break,
         }
     }
 
@@ -836,54 +784,27 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
         let mut shifted_batch = Vec::with_capacity(32 * 1024);
 
         loop {
-            let packet = match format.next_packet() {
-                Ok(p) => p,
-                Err(Error::ResetRequired) => {
-                    decoder.reset();
-                    continue;
+            match next_decoded(format.as_mut(), &mut track) {
+                Next::Audio(decoded) => {
+                    push_stereo(&decoded, &mut scratch, 0, &mut batch);
                 }
-                Err(_) => break,
-            };
-
-            if packet.track_id() != track_id {
-                continue;
+                Next::Skipped => continue,
+                Next::End => break,
             }
-
-            if let Ok(decoded) = decoder.decode(&packet) {
-                if let Some(buf) = sample_buf.as_mut() {
-                    buf.copy_interleaved_ref(decoded);
-                    let samples = buf.samples();
-                    if channels == 1 {
-                        for &s in samples {
-                            batch.push(s);
-                            batch.push(s);
-                        }
-                    } else if channels == 2 {
-                        batch.extend_from_slice(samples);
-                    } else {
-                        let ch = channels as usize;
-                        for frame in samples.chunks(ch) {
-                            batch.push(frame[0]);
-                            batch.push(frame.get(1).copied().unwrap_or(frame[0]));
-                        }
-                    }
+            // Append in chunks of 16K samples to minimize lock contention and stream continuously
+            if batch.len() >= 16 * 1024 {
+                shifted_batch.clear();
+                if let Some(ref mut s) = shifter {
+                    s.process_interleaved(&batch, &mut shifted_batch);
+                } else {
+                    shifted_batch.extend_from_slice(&batch);
                 }
 
-                // Append in chunks of 16K samples to minimize lock contention and stream continuously
-                if batch.len() >= 16 * 1024 {
-                    shifted_batch.clear();
-                    if let Some(ref mut s) = shifter {
-                        s.process_interleaved(&batch, &mut shifted_batch);
-                    } else {
-                        shifted_batch.extend_from_slice(&batch);
-                    }
-
-                    if !shifted_batch.is_empty() {
-                        let new_total = append_samples(&samples_bg, &shifted_batch);
-                        decoded_frames_bg.store(new_total, Ordering::Release);
-                    }
-                    batch.clear();
+                if !shifted_batch.is_empty() {
+                    let new_total = append_samples(&samples_bg, &shifted_batch);
+                    decoded_frames_bg.store(new_total, Ordering::Release);
                 }
+                batch.clear();
             }
         }
 
@@ -919,29 +840,6 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     })
 }
 
-/// Probes a file's format from its content first, with no hint, so a file that carries the wrong
-/// extension (some sources serve AAC in MP4 under a `.mp3` name) is read as what it is.
-/// Only when the content doesn't settle it is the extension tried, as before, which keeps every file
-/// that played before playing: an MP3 with junk before its first frame is one of those.
-fn probe_audio<F>(path: &Path, open: F) -> Result<symphonia::core::probe::ProbeResult>
-where
-    F: Fn() -> Result<MediaSourceStream>,
-{
-    let probe = symphonia::default::get_probe();
-    let format_opts = FormatOptions::default();
-    let metadata_opts = MetadataOptions::default();
-    if let Ok(probed) = probe.format(&Hint::new(), open()?, &format_opts, &metadata_opts) {
-        return Ok(probed);
-    }
-    let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-    probe
-        .format(&hint, open()?, &format_opts, &metadata_opts)
-        .with_context(|| format!("Failed to probe audio format: {:?}", path))
-}
-
 /// Decodes an entire audio file into interleaved stereo f32 samples.
 pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)> {
     let path_ref = path.as_ref();
@@ -960,69 +858,19 @@ pub fn decode_all_interleaved<P: AsRef<Path>>(path: P) -> Result<(u32, Vec<f32>)
         ))
     })?;
 
-    let mut format = probed.format;
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
-
-    let track_id = track.id;
-    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
-    let mut channels = track
-        .codec_params
-        .channels
-        .map(|c| c.count() as u16)
-        .unwrap_or(2);
-
-    let dec_opts = DecoderOptions::default();
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &dec_opts)
-        .with_context(|| "Failed to create audio decoder")?;
+    let mut format = probed;
+    let mut track = open_audio_track(format.as_ref(), path_ref)?;
+    let sample_rate = track.sample_rate.unwrap_or(44100);
 
     let mut raw = Vec::with_capacity((sample_rate as usize) * 4);
-    let mut sample_buf = None;
-
+    let mut scratch = Vec::new();
     loop {
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(Error::ResetRequired) => {
-                decoder.reset();
-                continue;
+        match next_decoded(format.as_mut(), &mut track) {
+            Next::Audio(decoded) => {
+                push_stereo(&decoded, &mut scratch, 0, &mut raw);
             }
-            Err(_) => break,
-        };
-
-        if packet.track_id() != track_id {
-            continue;
-        }
-
-        if let Ok(decoded) = decoder.decode(&packet) {
-            if sample_buf.is_none() {
-                let spec = *decoded.spec();
-                channels = spec.channels.count() as u16;
-                let duration = decoded.capacity() as u64;
-                sample_buf = Some(SampleBuffer::<f32>::new(duration, spec));
-            }
-
-            if let Some(buf) = sample_buf.as_mut() {
-                buf.copy_interleaved_ref(decoded);
-                let samples = buf.samples();
-                if channels == 1 {
-                    for &s in samples {
-                        raw.push(s);
-                        raw.push(s);
-                    }
-                } else if channels == 2 {
-                    raw.extend_from_slice(samples);
-                } else {
-                    let ch = channels as usize;
-                    for frame in samples.chunks(ch) {
-                        raw.push(frame[0]);
-                        raw.push(frame.get(1).copied().unwrap_or(frame[0]));
-                    }
-                }
-            }
+            Next::Skipped => {}
+            Next::End => break,
         }
     }
 
@@ -1045,24 +893,13 @@ pub fn open_preview_stream<P: AsRef<Path>>(
         let file = std::fs::File::open(path_ref)
             .with_context(|| format!("Failed to open audio file: {:?}", path_ref))?;
         Ok(MediaSourceStream::new(Box::new(file), Default::default()))
-    })?
-    .format;
-    let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .ok_or_else(|| anyhow::anyhow!("No valid audio track found in {:?}", path_ref))?;
-
+    })?;
+    let mut track = open_audio_track(format.as_ref(), path_ref)?;
     let track_id = track.id;
     let sample_rate = track
-        .codec_params
         .sample_rate
         .ok_or_else(|| anyhow::anyhow!("Unknown sample rate in {:?}", path_ref))?;
-    let file_frames = track.codec_params.n_frames.map(|n| n as usize);
-
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .with_context(|| "Failed to create audio decoder")?;
+    let file_frames = track.frames.map(|n| n as usize);
 
     // An accurate seek: a coarse one on an mp3 lands up to a second off (its Xing table is approximate), which puts
     // the preview out of step with the notes. It lands at or before the start: decode and drop the frames in between.
@@ -1071,52 +908,34 @@ pub fn open_preview_stream<P: AsRef<Path>>(
             .seek(
                 SeekMode::Accurate,
                 SeekTo::Time {
-                    time: Time::from(start_ms / 1000.0),
+                    time: Time::try_from_secs_f64(start_ms / 1000.0)
+                        .with_context(|| format!("Bad preview start {start_ms} ms"))?,
                     track_id: Some(track_id),
                 },
             )
             .with_context(|| format!("Failed to seek in {:?}", path_ref))?;
-        decoder.reset();
+        track.decoder.reset();
+        let (required, actual) = (seeked.required_ts.get(), seeked.actual_ts.get());
         (
-            seeked.required_ts.max(seeked.actual_ts) as usize,
-            seeked.required_ts.saturating_sub(seeked.actual_ts) as usize,
+            required.max(actual).max(0) as usize,
+            required.saturating_sub(actual).max(0) as usize,
         )
     } else {
         (0, 0)
     };
 
     let mut decode_next = {
-        let mut sample_buf: Option<SampleBuffer<f32>> = None;
+        let mut scratch = Vec::new();
         move |out: &mut Vec<f32>| -> bool {
             loop {
-                let packet = match format.next_packet() {
-                    Ok(p) => p,
-                    Err(Error::ResetRequired) => {
-                        decoder.reset();
-                        continue;
+                match next_decoded(format.as_mut(), &mut track) {
+                    Next::Audio(decoded) => {
+                        frames_to_skip -= push_stereo(&decoded, &mut scratch, frames_to_skip, out);
+                        return true;
                     }
-                    Err(_) => return false,
-                };
-                if packet.track_id() != track_id {
-                    continue;
+                    Next::Skipped => continue,
+                    Next::End => return false,
                 }
-                let Ok(decoded) = decoder.decode(&packet) else {
-                    continue;
-                };
-                let channels = decoded.spec().channels.count();
-                let buf = sample_buf.get_or_insert_with(|| {
-                    SampleBuffer::new(decoded.capacity() as u64, *decoded.spec())
-                });
-                buf.copy_interleaved_ref(decoded);
-
-                let frames = buf.samples().chunks_exact(channels);
-                let skipped = frames_to_skip.min(frames.len());
-                frames_to_skip -= skipped;
-                for frame in frames.skip(skipped) {
-                    out.push(frame[0]);
-                    out.push(frame.get(1).copied().unwrap_or(frame[0]));
-                }
-                return true;
             }
         }
     };

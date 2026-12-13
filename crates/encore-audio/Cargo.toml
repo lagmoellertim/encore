@@ -11,7 +11,7 @@ encore-stretch = { path = "../encore-stretch" }
 cpal = "0.18"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
-symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
+symphonia = { version = "0.6.1", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
 tokio = { workspace = true }
 tokio-tungstenite = "0.29"
 futures-util = "0.3"

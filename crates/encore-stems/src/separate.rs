@@ -19,13 +19,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 /// Target sample rate for all separation models and output stems (44.1 kHz).
 pub const SAMPLE_RATE: u32 = 44_100;
@@ -225,72 +224,61 @@ pub fn decode_stereo_44k(path: &Path) -> Result<[Vec<f32>; 2]> {
         )
     })?;
 
-    let mut format = probed.format;
+    let mut format = probed;
     let track = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .first_track_known_codec(TrackType::Audio)
+        .ok_or_else(|| Error::Decode(format!("no audio track found in {}", path.display())))?;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
         .ok_or_else(|| Error::Decode(format!("no audio track found in {}", path.display())))?;
 
     let track_id = track.id;
-    let src_rate = track.codec_params.sample_rate.unwrap_or(SAMPLE_RATE);
+    let src_rate = params.sample_rate.unwrap_or(SAMPLE_RATE);
 
+    // Gapless off, as playback decodes it (encore_audio::decode), so the stems line up with the mix.
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
+        .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(false))
         .map_err(|e| Error::Decode(format!("creating decoder for {}: {e}", path.display())))?;
 
     let mut interleaved = Vec::with_capacity((src_rate as usize) * 4);
-    let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut samples: Vec<f32> = Vec::new();
 
     loop {
         let packet = match format.next_packet() {
-            Ok(p) => p,
+            Ok(Some(p)) => p,
+            Ok(None) => break,
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 continue;
             }
-            Err(SymphoniaError::IoError(err))
-                if err.kind() == std::io::ErrorKind::UnexpectedEof =>
-            {
-                break;
-            }
             Err(_) => break,
         };
 
-        if packet.track_id() != track_id {
+        if packet.track_id != track_id {
             continue;
         }
 
         match decoder.decode(&packet) {
             Ok(decoded) => {
-                let spec = *decoded.spec();
-                let channels = spec.channels.count();
-                let need_new = sample_buf
-                    .as_ref()
-                    .map(|b| b.capacity() < decoded.capacity())
-                    .unwrap_or(true);
-                if need_new {
-                    sample_buf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
-                }
-                if let Some(buf) = sample_buf.as_mut() {
-                    buf.copy_interleaved_ref(decoded);
-                    let samples = buf.samples();
-                    match channels {
-                        1 => {
-                            for &s in samples {
-                                interleaved.push(s);
-                                interleaved.push(s);
-                            }
+                let channels = decoded.spec().channels().count();
+                decoded.copy_to_vec_interleaved(&mut samples);
+                match channels {
+                    1 => {
+                        for &s in &samples {
+                            interleaved.push(s);
+                            interleaved.push(s);
                         }
-                        2 => interleaved.extend_from_slice(samples),
-                        ch if ch > 2 => {
-                            for frame in samples.chunks_exact(ch) {
-                                interleaved.push(frame[0]);
-                                interleaved.push(frame[1]);
-                            }
-                        }
-                        _ => {}
                     }
+                    2 => interleaved.extend_from_slice(&samples),
+                    ch if ch > 2 => {
+                        for frame in samples.chunks_exact(ch) {
+                            interleaved.push(frame[0]);
+                            interleaved.push(frame[1]);
+                        }
+                    }
+                    _ => {}
                 }
             }
             Err(SymphoniaError::DecodeError(_)) => continue,
@@ -324,24 +312,32 @@ pub fn decode_stereo_44k(path: &Path) -> Result<[Vec<f32>; 2]> {
 }
 
 /// Content-first Symphonia probing, falling back to the file extension (matches
-/// `encore_audio::playback::probe_audio`, so misnamed containers like AAC-in-MP4 under `.mp3`
+/// `encore_audio`'s `decode::probe_audio`, so misnamed containers like AAC-in-MP4 under `.mp3`
 /// still decode).
-fn probe_audio<F>(path: &Path, open: F) -> Result<symphonia::core::probe::ProbeResult>
+fn probe_audio<F>(path: &Path, open: F) -> Result<Box<dyn FormatReader + 'static>>
 where
-    F: Fn() -> MediaSourceStream,
+    F: Fn() -> MediaSourceStream<'static>,
 {
     let probe = symphonia::default::get_probe();
-    let format_opts = FormatOptions::default();
-    let metadata_opts = MetadataOptions::default();
-    if let Ok(probed) = probe.format(&Hint::new(), open(), &format_opts, &metadata_opts) {
-        return Ok(probed);
+    if let Ok(format) = probe.probe(
+        &Hint::new(),
+        open(),
+        FormatOptions::default(),
+        MetadataOptions::default(),
+    ) {
+        return Ok(format);
     }
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
     probe
-        .format(&hint, open(), &format_opts, &metadata_opts)
+        .probe(
+            &hint,
+            open(),
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
         .map_err(|e| Error::Decode(format!("probing {}: {e}", path.display())))
 }
 
