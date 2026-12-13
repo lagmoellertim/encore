@@ -1,9 +1,10 @@
 import { useEffect, useRef, useCallback, useMemo } from 'react';
 import { PitchTrail, TRAIL_SECONDS, traceSmooth, withAlpha } from './pitchTrail';
+import { MarkerHold } from './markerHold';
 import { addCredits, noteKey, type NoteFills } from './noteFills';
 import type { SingLayout, LaneLayout } from './singLayout';
 import type { SingSource } from './singSource';
-import type { SingSong } from './singModel';
+import type { SingPitchFrame, SingSong } from './singModel';
 import { displaySyllable } from './lyricText';
 import { finaleGlow } from './finale';
 import { MIC_COLORS, emojiArt, isMicColor, micColorName } from '../../design-system/encore';
@@ -355,6 +356,7 @@ export function HighwayCanvas({
   const prevKeyShiftRef = useRef<number>(keyShift);
   const hitsRef = useRef<NoteFills>(new Map());
   const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
+  const markerHoldRef = useRef(new MarkerHold<SingPitchFrame>());
   const xOffsetsRef = useRef<Map<number, number>>(new Map());
   const windows = useMemo(() => songWindows(song, keyShift), [song, keyShift]);
   const particlesRef = useRef<Particle[]>([]);
@@ -386,7 +388,7 @@ export function HighwayCanvas({
       ctx.clearRect(0, 0, w, h);
 
       const positionMs = source.clock.now();
-      const frames = source.frames.latest();
+      const latestFrames = source.frames.latest();
       const posSec = positionMs / 1000;
 
       // Reset or trim on seek / key change / restart
@@ -398,20 +400,32 @@ export function HighwayCanvas({
         // Seek backward / restart count-in. Fills stay: the score keeps what was sung up to the
         // furthest point, and singing it again earns nothing new.
         trailsRef.current.clear();
+        markerHoldRef.current.clear();
       } else if (positionMs > prevPosMsRef.current + 500) {
         // Forward jump
         trailsRef.current.clear();
+        markerHoldRef.current.clear();
       }
 
       if (positionMs < 50 && prevPosMsRef.current > 1000) {
         hitsRef.current.clear();
         trailsRef.current.clear();
+        markerHoldRef.current.clear();
         particlesRef.current = [];
       }
       prevPosMsRef.current = positionMs;
 
       // Every frame that arrived since the last drawn frame
       const frameLog = source.frames.drain();
+
+      // Markers: a short pitch dropout keeps the last voiced reading, so the marker does not flicker.
+      for (const [micStr, log] of Object.entries(frameLog)) markerHoldRef.current.add(Number(micStr), log);
+      const frames: Record<number, SingPitchFrame> = {};
+      for (const [micStr, latest] of Object.entries(latestFrames)) {
+        const micNum = Number(micStr);
+        const shown = markerHoldRef.current.shown(micNum, latest);
+        if (shown) frames[micNum] = shown;
+      }
 
       // Note fills: exactly what the score credited, from every frame, in song time
       for (const [micStr, log] of Object.entries(frameLog)) {

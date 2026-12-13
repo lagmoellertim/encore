@@ -850,9 +850,9 @@
   {
     "frame": 140,
     "voiced": true,
-    "midi": 48.02,
-    "freq": 130.96,
-    "clarity": 0.84
+    "midi": 59.67,
+    "freq": 256.68,
+    "clarity": 0.78
   },
   {
     "frame": 141,
@@ -1487,9 +1487,9 @@
   {
     "frame": 231,
     "voiced": true,
-    "midi": 47.97,
-    "freq": 130.61,
-    "clarity": 0.8
+    "midi": 60.09,
+    "freq": 262.98,
+    "clarity": 0.76
   },
   {
     "frame": 232,

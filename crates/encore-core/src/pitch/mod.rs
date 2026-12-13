@@ -29,6 +29,9 @@ pub struct PitchResult {
     pub timestamp_ms: Option<f64>,
 }
 
+/// McLeod's peak cutoff: the detector takes the first NSDF peak at least this share of the highest.
+const PEAK_CUTOFF: f32 = 0.75;
+
 pub struct PitchDetector {
     pub sample_rate: u32,
     pub min_frequency: f32,
@@ -180,38 +183,19 @@ impl PitchDetector {
             return None;
         }
 
-        // 3. McLeod peak selection heuristic with Harmonic Verification:
-        // Pick the first positive lobe peak meeting the cutoff.
-        // If a subsequent peak at ~2*tau has a higher NSDF peak value, the first peak was
-        // an overtone (second harmonic), so we pick the true fundamental period!
-        let cutoff = 0.90 * max_peak_val;
-        let mut selected_peak = lobe_peaks
+        // 3. McLeod peak selection: the first positive lobe peak within the cutoff of the highest.
+        // No later peak may overrule it: a peak at 2x, 3x or 4x the period is one or more octaves
+        // lower, and on a held note it often scores a little higher than the sung period (a voice
+        // whose cycles alternate in strength, or a compressed wireless mic). Picking it made the
+        // marker jump down an octave mid-note (issue #53). A cutoff of 0.90 let the same happen
+        // when the sung period scored just under 90% of the highest; 0.75 halved those octave
+        // errors on a recorded song without adding octave-up errors (0.60 doubled them).
+        let cutoff = PEAK_CUTOFF * max_peak_val;
+        let selected_peak = lobe_peaks
             .iter()
             .find(|&&(_, val)| val >= cutoff)
             .copied()
             .unwrap_or(lobe_peaks[0]);
-
-        let tau1 = selected_peak.0;
-        for &cand in lobe_peaks.iter() {
-            let tau2 = cand.0;
-            if tau2 > tau1 {
-                let ratio = tau2 as f32 / tau1 as f32;
-                // If tau2 is approximately 2x, 3x, or 4x tau1 and has significantly higher peak value
-                // (at least 0.04 higher clarity due to all harmonics constructively aligning),
-                // tau1 was an overtone harmonic and tau2 is the true fundamental period
-                let mut matched = false;
-                for &k in &[2.0f32, 3.0, 4.0] {
-                    if (ratio - k).abs() < 0.14 && cand.1 > selected_peak.1 + 0.04 {
-                        selected_peak = cand;
-                        matched = true;
-                        break;
-                    }
-                }
-                if matched {
-                    break;
-                }
-            }
-        }
 
         let tau = selected_peak.0;
         let clarity = selected_peak.1;
@@ -328,4 +312,81 @@ pub fn match_pitch(
 
     let is_match = adjusted_diff.abs() <= tolerance_semitones;
     (is_match, adjusted_diff)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A held, harmonic-rich note whose every other cycle is weaker (`weak` times the level of the
+    /// others): its own period scores 2ab/(a²+b²) on the NSDF, twice its period close to 1.
+    fn alternating_cycles(freq: f32, weak: f32, sample_rate: u32, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| {
+                let cycles = i as f32 * freq / sample_rate as f32;
+                let phase = cycles.fract() * std::f32::consts::TAU;
+                let level = if (cycles as usize).is_multiple_of(2) {
+                    1.0
+                } else {
+                    weak
+                };
+                let wave: f32 = (1..=6).map(|h| (phase * h as f32).sin() / h as f32).sum();
+                0.4 * level * wave
+            })
+            .collect()
+    }
+
+    // Issue #53: on a held note the detector dropped an octave whenever twice the period scored
+    // slightly higher than the period itself. Every window along the note must give the sung pitch.
+    #[test]
+    fn held_note_with_alternating_cycles_keeps_its_octave() {
+        let sample_rate = 48_000;
+        let detector = PitchDetector::new(sample_rate);
+        // G3 (MIDI 55), in the register of the recording in the issue. A weak cycle of 0.55
+        // scores 0.85 at the sung period: under the old 0.90 cutoff, over the new one.
+        let freq = midi_to_frequency(55.0);
+        let signal = alternating_cycles(freq, 0.55, sample_rate, sample_rate as usize);
+        let mut windows = 0;
+        for start in (0..signal.len() - 2048).step_by(512) {
+            let result = detector
+                .detect_pitch(&signal[start..start + 2048])
+                .expect("a held note has a pitch");
+            assert!(
+                (result.midi_note - 55.0).abs() < 0.5,
+                "window at {start} gave MIDI {:.2}, not 55",
+                result.midi_note
+            );
+            windows += 1;
+        }
+        assert!(windows > 80);
+    }
+
+    // The same voice with even cycles, and a note whose second harmonic is stronger than the
+    // fundamental, must not go up an octave with the lower cutoff.
+    #[test]
+    fn lower_cutoff_does_not_pick_an_octave_up() {
+        let sample_rate = 48_000;
+        let detector = PitchDetector::new(sample_rate);
+        for midi in [45.0f32, 55.0, 62.0, 69.0, 76.0] {
+            let freq = midi_to_frequency(midi);
+            let even = alternating_cycles(freq, 1.0, sample_rate, 2048);
+            let strong_second: Vec<f32> = (0..2048)
+                .map(|i| {
+                    let t = i as f32 / sample_rate as f32 * std::f32::consts::TAU * freq;
+                    0.3 * t.sin() + 0.6 * (2.0 * t).sin() + 0.2 * (3.0 * t).sin()
+                })
+                .collect();
+            for (name, signal) in [
+                ("even cycles", even),
+                ("strong second harmonic", strong_second),
+            ] {
+                let result = detector.detect_pitch(&signal).expect("a pitch");
+                assert!(
+                    (result.midi_note - midi).abs() < 0.5,
+                    "{name} at MIDI {midi} gave {:.2}",
+                    result.midi_note
+                );
+            }
+        }
+    }
 }
