@@ -371,7 +371,7 @@ async fn test_crash_recovery_and_limit() {
 async fn test_idle_stop_and_stop_shutdown() {
     let tmp = tempfile::tempdir().unwrap();
     let mut config = make_echo_config(tmp.path());
-    config.timeouts.idle_timeout = Duration::from_millis(50);
+    config.timeouts.idle_timeout = Some(Duration::from_millis(50));
     config.timeouts.shutdown_grace_period = Duration::from_millis(50);
     let process = PluginProcess::new(config);
 

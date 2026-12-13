@@ -9,7 +9,7 @@
 //! - Dispatches concurrent JSON-RPC requests via RequestMatcher
 //! - Handles caller & default timeouts without killing child
 //! - Handles crashes (fails in-flight, restarts on next request, sets error after 3 in 5 min)
-//! - Handles idle stop after configured duration and explicit stop()
+//! - Handles explicit stop(), and an idle stop only when one is configured (off by default)
 //! - Windows process tree termination
 //! - Logs stderr at debug and log notifications at level with password redaction
 //! - Broadcasts other notifications to caller
@@ -76,7 +76,10 @@ pub enum ProcessState {
 pub struct ProcessTimeouts {
     pub init_timeout: Duration,
     pub default_request_timeout: Duration,
-    pub idle_timeout: Duration,
+    /// Stop the process after this long with no request in flight. None (the default) keeps it running until
+    /// the app quits or the plugin is turned off, removed or updated: a restart can take seconds (a Python
+    /// plugin), which the next search would wait for, and an idle plugin costs next to nothing.
+    pub idle_timeout: Option<Duration>,
     pub shutdown_grace_period: Duration,
     pub crash_window: Duration,
     pub crash_limit: usize,
@@ -89,7 +92,7 @@ impl Default for ProcessTimeouts {
             // compiles its packages, antivirus scans them), and the user can cancel it by turning it off.
             init_timeout: Duration::from_secs(300),
             default_request_timeout: Duration::from_secs(30),
-            idle_timeout: Duration::from_secs(600), // 10 minutes
+            idle_timeout: None,
             shutdown_grace_period: Duration::from_secs(2),
             crash_window: Duration::from_secs(300), // 5 minutes
             crash_limit: 3,
@@ -1010,7 +1013,9 @@ impl PluginProcess {
             .await;
         }
 
-        let idle_timeout = config.timeouts.idle_timeout;
+        let Some(idle_timeout) = config.timeouts.idle_timeout else {
+            return Ok(handle);
+        };
         let grace_period = config.timeouts.shutdown_grace_period;
         let idle_shutdown_flag = Arc::clone(&shutdown_flag);
         let idle_in_flight = Arc::clone(&in_flight);
