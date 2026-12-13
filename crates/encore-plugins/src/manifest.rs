@@ -827,28 +827,11 @@ pub fn bundled_tool_candidate(
         .find(|p| p.is_file())
 }
 
-/// The folders a bundled tool can be in, for an app executable in `exe_dir`:
-/// - `exe_dir` itself: the macOS `.app`, the Windows installers and portable zip, the
-///   AppImage, the Linux tarball and the Flatpak (Tauri sidecars and copies next to `encore`).
-/// - On Linux also `<exe_dir>/../lib/encore`: the `.deb` installs `encore` in `/usr/bin` and
-///   its uv in `/usr/lib/encore`, out of the way of a distro's own `/usr/bin/uv`.
+/// The folders a bundled tool can be in, for an app executable in `exe_dir`: `exe_dir`
+/// itself, in every package (the macOS `.app`, the Windows installer, the AppImage, the Linux
+/// tarball and the Flatpak; Tauri sidecars and copies next to `encore`).
 pub fn bundled_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
-    let mut dirs = vec![exe_dir.to_path_buf()];
-    dirs.extend(platform_tool_dirs(exe_dir));
-    dirs
-}
-
-#[cfg(target_os = "linux")]
-fn platform_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
-    exe_dir
-        .parent()
-        .map(|prefix| vec![prefix.join("lib").join("encore")])
-        .unwrap_or_default()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn platform_tool_dirs(_exe_dir: &Path) -> Vec<PathBuf> {
-    Vec::new()
+    vec![exe_dir.to_path_buf()]
 }
 
 /// [`bundled_tool_candidate`] for the running app: its override variable and
