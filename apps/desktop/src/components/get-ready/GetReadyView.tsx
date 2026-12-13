@@ -175,7 +175,7 @@ const sameFocus = (a: Focus, b: Focus) =>
   (a.kind !== 'add' || a.part === (b as { part: number }).part);
 
 /** The card's meta line has room for one genre: a list like "Nu Metal, Rap Rock" shows its first. */
-export function firstGenre(genre: string | null | undefined): string | null {
+function firstGenre(genre: string | null | undefined): string | null {
   return genre?.split(/[,;/|]/)[0]?.trim() || null;
 }
 
