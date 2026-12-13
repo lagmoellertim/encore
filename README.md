@@ -4,7 +4,7 @@
   Encore
 </h1>
 
-_<p align="center">Party karaoke for the TV: pass the mic, sing UltraStar songs, play with a gamepad</p>_
+_<p align="center">A karaoke game for singing with friends</p>_
 
 <p align="center">
   <a href="https://github.com/lagmoellertim/encore/blob/main/LICENSE" target="_blank"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat" alt="MIT License Badge"/></a>
@@ -15,10 +15,21 @@ _<p align="center">Party karaoke for the TV: pass the mic, sing UltraStar songs,
 
 ## Introduction
 
-Encore is an **open-source karaoke game** for the living room. A group on the couch passes the microphones around and
-sings [UltraStar](https://usdx.eu/format/) songs on the TV, while Encore listens to every mic, scores the pitch in real
-time and keeps track of who sang best. It is built for **1920x1080 screens** and can be played entirely with a
-**gamepad** or a **keyboard** (a mouse works too).
+Encore is a karaoke game for singing with friends. Pick a song from your [UltraStar](https://usdx.eu/format/) library,
+grab a mic and sing. You're scored as you go, and at the end you see who sang best.
+
+You can sing alone, in pairs or with the whole group, duets included. Encore works with a gamepad, a keyboard or a
+mouse.
+
+<p align="center">
+  <img alt="The song library" src=".github/screenshots/library.png" width="100%"/>
+</p>
+<p align="center">
+  <img alt="Singing a duet" src=".github/screenshots/sing.png" width="49%"/>
+  <img alt="Results after a song" src=".github/screenshots/results.png" width="49%"/>
+</p>
+
+<sub>The songs, artists and singers in these screenshots are made up.</sub>
 
 ### Features
 
