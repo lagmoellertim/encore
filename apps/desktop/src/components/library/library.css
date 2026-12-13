@@ -81,6 +81,7 @@
   min-height: 0;
 }
 .encl-left {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -116,47 +117,46 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 17px;
-  color: var(--enc-text-3);
 }
-.encl-sort-cycle {
+/* One pill that opens the sort list: icon, "Sort", the sort in use and a chevron */
+.encl-sort-button {
+  height: 40px;
+  padding: 0 12px 0 16px;
+  border-radius: var(--enc-r-pill);
+  border: 2px solid var(--enc-line);
   display: flex;
   align-items: center;
-  gap: 12px;
-  color: inherit;
-}
-.encl-sort-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 2px solid var(--enc-line);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  gap: 10px;
+  font-size: 17px;
   color: var(--enc-text-3);
   transition:
     background-color 0.16s ease,
     border-color 0.16s ease,
     color 0.16s ease;
 }
-.encl-sort-icon.is-open {
+.encl-sort-value {
+  color: var(--enc-ivory);
+  font-weight: 600;
+}
+.encl-sort-chevron {
+  transition: rotate 0.16s ease;
+}
+.encl-sort-button.is-open {
   background: var(--enc-ivory);
   border-color: var(--enc-ivory);
   color: var(--enc-ink);
 }
-@media (hover: hover) {
-  :where(html[data-input-device='mouse']) .encl-sort-icon:not(.is-open):hover {
-    border-color: var(--enc-text-3);
-    color: var(--enc-text);
-  }
+.encl-sort-button.is-open .encl-sort-value {
+  color: var(--enc-ink);
 }
-.encl-sort-value {
-  padding: 4px 12px;
-  border-radius: var(--enc-r-pill);
-  background: var(--enc-raised);
-  color: var(--enc-ivory);
-  font-weight: 600;
+.encl-sort-button.is-open .encl-sort-chevron {
+  rotate: 180deg;
+}
+@media (hover: hover) {
+  :where(html[data-input-device='mouse']) .encl-sort-button:not(.is-open):hover {
+    border-color: var(--enc-text-3);
+    color: var(--enc-text-2);
+  }
 }
 
 /* Covers */
@@ -918,4 +918,42 @@
   align-items: center;
   justify-content: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* The song menu (Menu, M): a box laid over the focused tile or search result, the list beside it on the side with
+   room, its top on the item's top */
+.encl-song-menu-anchor {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+}
+.encl-song-menu-anchor > .enck-dropdown {
+  pointer-events: auto;
+  top: 0;
+  right: auto;
+  left: calc(100% + 12px);
+}
+.encl-song-menu-anchor.is-flipped > .enck-dropdown {
+  left: auto;
+  right: calc(100% + 12px);
+}
+.encl-song-menu-anchor.is-up > .enck-dropdown {
+  top: auto;
+  bottom: 0;
+}
+.encl-song-menu-anchor.at-pointer > .enck-dropdown {
+  left: 0;
+}
+.encl-song-menu-anchor.at-pointer.is-flipped > .enck-dropdown {
+  left: auto;
+  right: 0;
+}
+.encl-song-menu-anchor.is-below > .enck-dropdown {
+  top: calc(100% + 8px);
+  left: 0;
+  right: auto;
+}
+.encl-song-menu-anchor.is-below.is-up > .enck-dropdown {
+  top: auto;
+  bottom: calc(100% + 8px);
 }

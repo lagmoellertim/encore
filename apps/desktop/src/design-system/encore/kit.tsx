@@ -947,21 +947,26 @@ function OverlayInner({ title, scope, onClose, closeOnBackdrop, children, classN
 export interface DropdownMenuProps {
   /** What the list chooses ("Sort by"), for its heading and screen readers. */
   label: string;
+  /** Draw the label as a heading (default true); a list of actions goes without one. */
+  heading?: boolean;
   options: string[];
-  /** The chosen option: ticked, and focused when the list opens. */
+  /** The chosen option: ticked, and focused when the list opens. -1 for a list of actions, with no tick. */
   selected: number;
   onPick: (index: number) => void;
-  /** B, Esc, the menu button again, or a click outside the list and its anchor. */
+  /** B, Esc, the button that opened it again, or a click outside the list and its anchor. */
   onClose: () => void;
+  /** The pad button that opened the list, which closes it again (default Menu). */
+  toggle?: 'menu' | 'options';
   /** Input scope while open (default 'dropdown'). */
   scope?: string;
   className?: string;
 }
 
 /**
- * A short list that drops under the control that opened it (the Library's sort). Place it in a positioned wrapper
- * with that control: a click anywhere else in the wrapper doesn't count as outside. While open it has the input:
- * up and down move, A picks, B, Esc or Menu close it. The pointer moves the focus with it.
+ * A short list that drops under the control that opened it (the Library's sort and song menu). Place it in a
+ * positioned wrapper with that control: a click anywhere else in the wrapper doesn't count as outside. While open it
+ * has the input: up and down move, A picks, B, Esc or the button that opened it close it. The pointer moves the
+ * focus with it.
  */
 export function DropdownMenu({ scope = 'dropdown', ...rest }: DropdownMenuProps) {
   return (
@@ -971,14 +976,24 @@ export function DropdownMenu({ scope = 'dropdown', ...rest }: DropdownMenuProps)
   );
 }
 
-function DropdownInner({ label, options, selected, onPick, onClose, scope, className }: DropdownMenuProps) {
+function DropdownInner({
+  label,
+  options,
+  selected,
+  onPick,
+  onClose,
+  toggle = 'menu',
+  heading = true,
+  scope,
+  className,
+}: DropdownMenuProps) {
   const [at, setAt] = useState(() => Math.max(0, Math.min(options.length - 1, selected)));
   const box = useRef<HTMLDivElement | null>(null);
   const move = (d: number) => setAt((i) => Math.max(0, Math.min(options.length - 1, i + d)));
   useAction('move', (dir) => (dir === 'up' ? move(-1) : dir === 'down' ? move(1) : undefined), { scope });
   useAction('confirm', () => options[at] !== undefined && onPick(at), { scope });
   useAction('back', () => onClose(), { scope });
-  useAction('menu', () => onClose(), { scope });
+  useAction(toggle, () => onClose(), { scope });
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -1001,9 +1016,11 @@ function DropdownInner({ label, options, selected, onPick, onClose, scope, class
   }, []);
   return (
     <div ref={box} className={cx('enck-dropdown', className)} role="listbox" aria-label={label}>
-      <div className="enck-dropdown-label" aria-hidden="true">
-        {label}
-      </div>
+      {heading ? (
+        <div className="enck-dropdown-label" aria-hidden="true">
+          {label}
+        </div>
+      ) : null}
       {options.map((o, i) => (
         <button
           key={o}

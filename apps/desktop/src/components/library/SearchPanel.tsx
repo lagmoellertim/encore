@@ -259,6 +259,7 @@ export function SearchPanel({
                   key={key}
                   type="button"
                   {...(on ? { 'data-focus': '' } : {})}
+                  data-row-key={key}
                   className={cx('enc-btn encl-result', on && 'is-on')}
                   style={{ '--song-of-row': cardColor(s) } as CSSProperties}
                   {...rowHandlers(key, on)}

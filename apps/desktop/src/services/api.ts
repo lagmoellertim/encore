@@ -221,6 +221,13 @@ export async function setFavorite(songId: string, on: boolean): Promise<void> {
   }
 }
 
+/** Deletes a song: its files go to the system Trash and it leaves the library. */
+export async function deleteSong(songId: string): Promise<void> {
+  if (isTauri()) {
+    await unwrap(commands.songDelete(songId));
+  }
+}
+
 /** The file picker's side list: Home, Music, Downloads, then the drives, system drive first (doc-39). */
 export async function pickerPlaces(): Promise<PickerPlace[]> {
   return unwrap(commands.pickerPlaces());

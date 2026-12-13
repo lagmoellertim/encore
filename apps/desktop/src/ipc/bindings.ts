@@ -27,6 +27,12 @@ export const commands = {
 	libraryRandomSong: (shelf: string, currentSongId: string | null) => typedError<string | null, AppError>(__TAURI_INVOKE("library_random_song", { shelf, currentSongId })),
 	librarySong: (id: string) => typedError<SongDetail | null, AppError>(__TAURI_INVOKE("library_song", { id })),
 	favoriteSet: (songId: string, on: boolean) => typedError<null, AppError>(__TAURI_INVOKE("favorite_set", { songId, on })),
+	/**
+	 *  Deletes a song from the library (the Library's song menu): its files go to the system Trash, so they can be
+	 *  put back, and the song leaves the database. A folder that holds only this song goes whole; a folder shared with
+	 *  other songs, or a library folder itself, keeps everything but this song's `.txt`.
+	 */
+	songDelete: (songId: string) => typedError<null, AppError>(__TAURI_INVOKE("song_delete", { songId })),
 	/**  The picker's side list: Home, Music, Downloads, then the drives (doc-39). */
 	pickerPlaces: () => typedError<PickerPlace[], AppError>(__TAURI_INVOKE("picker_places")),
 	/**  One folder's entries, off the main thread so a slow drive doesn't stall the UI. */

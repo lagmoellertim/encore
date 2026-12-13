@@ -8,6 +8,7 @@ import {
   getLibrarySongPosition,
   getLibraryRandomSong,
   setFavorite as apiSetFavorite,
+  deleteSong as apiDeleteSong,
   getSongDifficulty,
   loadSongDetails,
   getMediaUrlSync,
@@ -618,6 +619,24 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
     [activeShelf, reloadLibrary, songDetail]
   );
 
+  // Delete (the song menu, after its question): the files go to the Trash, then the shelves and counts reload.
+  const deleteSong = useCallback(
+    async (song: SongSummary) => {
+      try {
+        await apiDeleteSong(song.id);
+        addToast(`Deleted “${song.title}”`);
+        void reloadLibrary();
+        getLibraryShelves()
+          .then((sh) => setShelfCounts(Object.fromEntries(sh.map((item) => [item.label, item.count]))))
+          .catch(() => {});
+      } catch (e) {
+        console.warn('Failed to delete song:', e);
+        addToast('Could not delete this song', { type: 'error' });
+      }
+    },
+    [addToast, reloadLibrary]
+  );
+
   // Sing song (opens get-ready)
   const handleSingSong = useCallback(
     (song: SongSummary) => {
@@ -912,6 +931,9 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       }}
       onToggleFavorite={(song) => {
         void toggleFavorite(song);
+      }}
+      onDeleteSong={(song) => {
+        void deleteSong(song);
       }}
       onRandom={pickRandom}
       onBack={() => openTab('main-menu')}
