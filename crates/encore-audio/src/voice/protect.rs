@@ -292,8 +292,10 @@ impl VoiceGate {
     }
 }
 
-/// Target level of a singing voice after the leveler: −15 dBFS RMS (a few dB under a song at −11 LUFS).
-pub const LEVELER_TARGET_RMS: f64 = 0.177_83;
+/// Target level of a singing voice after the leveler: −18 dBFS RMS, a few dB under the songs, which
+/// all play at [`crate::loudness::MUSIC_TARGET_LUFS`] (−14 LUFS). Tuned as −15 dBFS against songs at
+/// −11 LUFS, and moved with the songs when they were normalized, so the singers keep their balance.
+pub const LEVELER_TARGET_RMS: f64 = 0.125_89;
 /// Most the leveler boosts a quiet singer: +14 dB.
 pub const LEVELER_MAX_GAIN: f64 = 5.0;
 /// Most it turns a loud singer down: −6 dB.

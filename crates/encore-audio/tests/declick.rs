@@ -10,7 +10,7 @@
 //! while a step or a cut of the same signal is two orders of magnitude larger. Smooth fades of a
 //! few milliseconds stay far below the limit.
 
-const MUSIC_HEADROOM: f32 = 0.85; // encore_audio::dsp::MUSIC_HEADROOM
+const MUSIC_HEADROOM: f32 = encore_audio::loudness::UNMEASURED_SONG_GAIN;
 use encore_audio::{
     open_audio_streams_from_raw, AudioEngine, RawSongAudio, SongSession, StreamingAudio,
     UiSoundKind,
@@ -581,12 +581,12 @@ fn loud_songs_are_limited_below_full_scale() {
     // A song mastered hot, played at full vocal level: well past full scale before the master.
     let backing = stream(sine(220.0, 0.9, 3.0, SR), SR);
     let vocals = stream(sine(330.0, 0.9, 3.0, SR), SR);
-    let session = Arc::new(SongSession::new(backing, Some(vocals), 1.0, 0.0));
+    let session = Arc::new(SongSession::new(backing, Some(vocals), 1.0, 0.0).with_gain(0.85));
     session.play();
     engine.attach_song(Arc::clone(&session));
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(1_000.0);
-    // 1.8 in at the music headroom is about 1.5 at the limiter, 4.5 dB of reduction: past what its 1.5 ms
+    // 1.8 in at a song gain of 0.85 is about 1.5 at the limiter, 4.5 dB of reduction: past what its 1.5 ms
     // lookahead catches exactly (it overshoots the -1 dBFS ceiling by about 0.013), still well below full scale.
     assert!(
         tape.peak() <= 0.92,
@@ -609,8 +609,8 @@ fn quiet_songs_pass_the_master_untouched() {
     engine.attach_song(Arc::clone(&session));
     let mut tape = Tape::new(Arc::clone(&engine));
     tape.render_ms(500.0);
-    // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level (less the fixed
-    // music headroom), unshaped.
+    // A 0.85 sine is below the -1 dBFS ceiling and must come out at its own level (times the
+    // gain of a song that has not been measured), unshaped.
     let peak = tape.out[tape.out.len() - 4_800..]
         .iter()
         .fold(0.0f32, |a, v| a.max(v.abs()));

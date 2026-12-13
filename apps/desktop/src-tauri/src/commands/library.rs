@@ -78,6 +78,8 @@ pub fn execute_library_scan(
         parse_song_file_for_rescan,
     )
     .map_err(|e| AppError::internal(e.to_string()))?;
+    // New songs get their loudness measured in the background.
+    state.loudness.wake();
 
     let found = (rescan_res.unchanged + rescan_res.edited_in_place + rescan_res.new_songs) as u32;
     let _ = (LibraryScanProgressEvent {
