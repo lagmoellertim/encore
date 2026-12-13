@@ -29,6 +29,8 @@ export interface MicPageViewProps {
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
+  /** A click on a value row: focus it and start adjusting (doc-5 §5 rule 3). */
+  onEditRow?: (index: number) => void;
   onOpenChooser: () => void;
   onColorChange: (color: MicColor) => void;
   /** The mouse opened the color grid from its chip (the pad opens it with A, as any value row). */
@@ -49,6 +51,7 @@ export function MicPageView({
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
+  onEditRow,
   onOpenChooser,
   onColorChange,
   onOpenColor,
@@ -128,6 +131,7 @@ export function MicPageView({
         focused={focusedRow === 2}
         adjusting={adjustingRow === 2}
         onFocus={() => onFocusRow(2)}
+        onClick={() => onEditRow?.(2)}
       >
         <Slider
           value={Math.round(mic.gain * 100)}
@@ -148,6 +152,7 @@ export function MicPageView({
         focused={focusedRow === 3}
         adjusting={adjustingRow === 3}
         onFocus={() => onFocusRow(3)}
+        onClick={() => onEditRow?.(3)}
       >
         <div className="flex items-center gap-4">
           {echoLikely(mic) ? (

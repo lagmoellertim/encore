@@ -66,7 +66,7 @@ export function InputChooserView({
 
   // Leaving the interface row or closing ends adjusting
   useEffect(() => {
-    finish();
+    if (zone !== 'iface' || !isOpen) finish();
   }, [zone, isOpen, finish]);
 
   const isListeningRef = useRef(false);
@@ -380,7 +380,11 @@ export function InputChooserView({
             {/* Interface Picker Row */}
             <div
               className={`enck-row ${zone === 'iface' ? 'is-focus' : ''} ${isAdjusting ? 'is-adjusting' : ''}`}
-              onClick={() => setZone('iface')}
+              onClick={() => {
+                // A click on the row focuses it and starts adjusting (doc-5 §5 rule 3).
+                setZone('iface');
+                if (!isAdjusting) begin('interface', selectedDeviceIndex);
+              }}
             >
               <span className="text-[24px] font-bold text-[var(--enc-ivory)]">Interface</span>
               <Picker

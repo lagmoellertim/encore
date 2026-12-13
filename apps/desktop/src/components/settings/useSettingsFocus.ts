@@ -581,40 +581,44 @@ export function useSettingsFocus({
 
   const beginEditRow = useCallback(
     (index: number) => {
+      // The click moves focus to this row first; name it, so that move doesn't end the adjusting it starts. A second
+      // click on the row being adjusted keeps the value it started from.
+      const at = `${selectedSection}:${index}:rows:${activeMicNumber}`;
+      if (adjusting && adjustAtRef.current === at) return;
       setZone('rows');
       setRowForSection(selectedSection, index);
       if (selectedSection === 0 && activeMicNumber !== null) {
         const currentMic = configuredMics.find((m) => m.number === activeMicNumber);
         if (!currentMic) return;
         if (index === 1) {
-          begin('color', currentMic.color);
+          begin('color', currentMic.color, at);
         } else if (index === 2) {
-          begin('gain', currentMic.gain);
+          begin('gain', currentMic.gain, at);
         } else if (index === 3) {
-          begin('latency', currentMic.latency_ms);
+          begin('latency', currentMic.latency_ms, at);
         }
       } else if (selectedSection === 1) {
         const audioRow = audioRows[index];
         if (audioRow === 'music') {
-          begin('music_volume', settings.music_volume);
+          begin('music_volume', settings.music_volume, at);
         } else if (audioRow === 'preview') {
-          begin('preview_volume', settings.preview_volume);
+          begin('preview_volume', settings.preview_volume, at);
         } else if (audioRow === 'singers') {
-          begin('singers_volume', singers.volume);
+          begin('singers_volume', singers.volume, at);
         } else if (audioRow === 'ui') {
-          begin('ui_sfx_volume', settings.ui_sfx_volume);
+          begin('ui_sfx_volume', settings.ui_sfx_volume, at);
         }
       } else if (selectedSection === 2) {
         if (index === 0) {
-          begin('lane_mode', settings.lane_mode);
+          begin('lane_mode', settings.lane_mode, at);
         }
       } else if (selectedSection === 3) {
         if (index === 1) {
-          begin('window_mode', settings.window_mode);
+          begin('window_mode', settings.window_mode, at);
         }
       }
     },
-    [selectedSection, activeMicNumber, configuredMics, settings, begin, singers, setZone, setRowForSection]
+    [selectedSection, activeMicNumber, configuredMics, settings, begin, singers, setZone, setRowForSection, adjusting]
   );
 
   const revertValue = useCallback(
@@ -661,6 +665,13 @@ export function useSettingsFocus({
       finish();
     }
   }, [posKey, finish]);
+
+  // The same for a plugin's select: leaving the Plugins rows (Left to the sections, LT/RT) keeps its value.
+  const pluginsAdjusting = !!plugins?.adjusting;
+  const endPluginAdjust = plugins?.endAdjust;
+  useEffect(() => {
+    if (pluginsAdjusting && !(onPlugins && zone === 'rows')) endPluginAdjust?.();
+  }, [pluginsAdjusting, onPlugins, zone, endPluginAdjust]);
 
   const confirmRow = useCallback(() => {
     const row = currentRows[currentRowIndex];
@@ -795,7 +806,7 @@ export function useSettingsFocus({
         return;
       }
       if (dir === 'up') {
-        if (adjusting) return;
+        if (adjusting || (onPlugins && plugins.adjusting)) return;
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.max(0, prev - 1));
         } else if (zone === 'rows') {
@@ -803,7 +814,7 @@ export function useSettingsFocus({
           else setRowForSection(selectedSection, Math.max(0, currentRowIndex - 1));
         }
       } else if (dir === 'down') {
-        if (adjusting) return;
+        if (adjusting || (onPlugins && plugins.adjusting)) return;
         if (zone === 'nav') {
           setSelectedSection((prev) => Math.min(SECTIONS.length - 1, prev + 1));
         } else if (zone === 'rows') {
@@ -919,6 +930,7 @@ export function useSettingsFocus({
     }
     const list: Hint[] = [];
     if (zone === 'rows' && onPlugins) {
+      if (plugins.adjusting) return plugins.hints;
       list.push(...plugins.hints);
       list.push({ actions: ['jumpPrev', 'jumpNext'], label: 'Section' });
       list.push({ action: 'back', label: plugins.backLabel });

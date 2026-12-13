@@ -6,12 +6,21 @@ export interface DisplaySectionProps {
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
+  /** A click on a value row: focus it and start adjusting (doc-5 §5 rule 3). */
+  onEditRow?: (index: number) => void;
   onSave: (patch: { video_default?: boolean; window_mode?: WindowMode; reduce_motion?: boolean }) => Promise<void>;
 }
 
 const WINDOW_MODE_OPTIONS = ['Windowed', 'Fullscreen'];
 
-export function DisplaySection({ settings, focusedRow, adjustingRow = -1, onFocusRow, onSave }: DisplaySectionProps) {
+export function DisplaySection({
+  settings,
+  focusedRow,
+  adjustingRow = -1,
+  onFocusRow,
+  onEditRow,
+  onSave,
+}: DisplaySectionProps) {
   const windowModeIndex = settings.window_mode === 'fullscreen' ? 1 : 0;
 
   return (
@@ -39,6 +48,7 @@ export function DisplaySection({ settings, focusedRow, adjustingRow = -1, onFocu
         focused={focusedRow === 1}
         adjusting={adjustingRow === 1}
         onFocus={() => onFocusRow(1)}
+        onClick={() => onEditRow?.(1)}
       >
         <Picker
           options={WINDOW_MODE_OPTIONS}

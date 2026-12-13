@@ -11,9 +11,13 @@ export interface PluginPageViewProps {
   values: Record<string, PluginValue>;
   applyError: string | null;
   focusedRow: number;
+  /** The row whose select is being adjusted, or -1. */
+  adjustingRow: number;
   chip: number;
   onPad: boolean;
   onFocusRow: (index: number) => void;
+  /** A click on a select row: focus it and start adjusting. */
+  onEditRow: (index: number) => void;
   onToggleEnabled: () => void;
   onRetry?: () => void;
   onRemove: () => void;
@@ -51,9 +55,11 @@ export function PluginPageView({
   values,
   applyError,
   focusedRow,
+  adjustingRow,
   chip,
   onPad,
   onFocusRow,
+  onEditRow,
   onToggleEnabled,
   onRetry,
   onRemove,
@@ -134,12 +140,14 @@ export function PluginPageView({
               option={o}
               value={optionValue(values, o)}
               focused={focused}
+              adjusting={adjustingRow === i}
               chip={focused ? chip : -1}
               onPad={onPad}
               onFocus={() => onFocusRow(i)}
+              onEdit={() => onEditRow(i)}
               onChange={(v) => onSetOption(o, v)}
               onChip={(at) => onToggleChip(o, at)}
-              onEdit={() => onEditText(o)}
+              onEditText={() => onEditText(o)}
             />
           </div>
         );
@@ -152,22 +160,27 @@ function OptionRow({
   option,
   value,
   focused,
+  adjusting,
   chip,
   onPad,
   onFocus,
+  onEdit,
   onChange,
   onChip,
-  onEdit,
+  onEditText,
 }: {
   option: OptionSpec;
   value: PluginValue;
   focused: boolean;
+  adjusting: boolean;
   chip: number;
   onPad: boolean;
   onFocus: () => void;
+  /** Starts adjusting a select (a click on its row). */
+  onEdit: () => void;
   onChange: (v: PluginValue) => void;
   onChip: (at: number) => void;
-  onEdit: () => void;
+  onEditText: () => void;
 }) {
   const label = option.required ? (
     <>
@@ -198,9 +211,17 @@ function OptionRow({
         choices.findIndex((c) => c.value === value)
       );
       return (
-        <SettingRow label={label} sub={help} focused={focused} onFocus={onFocus}>
+        <SettingRow
+          label={label}
+          sub={help}
+          focused={focused}
+          adjusting={adjusting}
+          onFocus={onFocus}
+          onClick={onEdit}
+        >
           <Picker
             label={option.label}
+            adjusting={adjusting}
             options={choices.map((c) => c.label)}
             value={at}
             onChange={(i) => onChange(choices[i].value)}
@@ -237,7 +258,7 @@ function OptionRow({
           sub={onPad ? 'Type it with a keyboard' : help}
           focused={focused}
           onFocus={onFocus}
-          onClick={onEdit}
+          onClick={onEditText}
           detail={passwordIsSet(value) ? <ValueText value="••••••••" empty="" /> : <ValueText empty="Not set" />}
           opens
         />
@@ -250,7 +271,7 @@ function OptionRow({
           sub={onPad ? 'Type it with a keyboard' : help}
           focused={focused}
           onFocus={onFocus}
-          onClick={onEdit}
+          onClick={onEditText}
           detail={<ValueText value={text} empty={option.placeholder || 'Empty'} />}
           opens
         />
