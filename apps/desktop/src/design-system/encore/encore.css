@@ -205,6 +205,11 @@
   flex: none;
   white-space: nowrap;
 }
+/* The pill is the tab bar's only mark. A clicked tab keeps DOM focus, and the next key press would turn on the
+   button's :focus-visible ring there, around a tab the pill may already have left. */
+.enc-track .enc-tab:focus-visible {
+  outline: none;
+}
 /* The chosen tab's pill: the same row of labels in ivory and ink, laid exactly over the track and clipped to the pill */
 .enc-track-pill {
   position: absolute;

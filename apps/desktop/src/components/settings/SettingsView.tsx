@@ -150,6 +150,7 @@ export function SettingsView({
   const [chooserTargetMic, setChooserTargetMic] = useState<Mic | null>(null);
   const [calibrateOpen, setCalibrateOpen] = useState(overlay === 'calibrate');
   const [confirmFolder, setConfirmFolder] = useState<LibraryFolderInfo | null>(null);
+  const [confirmMic, setConfirmMic] = useState<Mic | null>(null);
   const [vocalSplittingOpen, setVocalSplittingOpen] = useState(() => Boolean(start?.vocalSplitting && vocalSplitting));
 
   const handleOpenAddMic = () => {
@@ -208,9 +209,8 @@ export function SettingsView({
       }
     },
     onConfirmRemoveMic: () => {
-      // The MicPageView handles the ConfirmDialog internally, but if triggered via confirm:
-      const el = rowsInnerRef.current?.querySelector('.enck-row.is-danger') as HTMLElement | null;
-      el?.click();
+      const current = mics.find((m) => m.number === activeMicNumber);
+      if (current) setConfirmMic(current);
     },
     onOpenAddFolder: () => {
       void handleAddFolder();
@@ -269,6 +269,16 @@ export function SettingsView({
     const added = await onAddFolder(chosen);
     if (added) setRowForSectionRef.current(4, count + 1);
   }, [folders, onPickFolder, onAddFolder, onNotify]);
+
+  const handleConfirmRemoveMic = useCallback(async () => {
+    if (!confirmMic) return;
+    const target = confirmMic;
+    await onMicRemove(target.number);
+    setConfirmMic(null);
+    setActiveMicNumber(null);
+    const removedIdx = mics.findIndex((m) => m.number === target.number);
+    setRowForSection(0, Math.min(removedIdx, Math.max(0, mics.length - 2)));
+  }, [confirmMic, mics, onMicRemove, setActiveMicNumber, setRowForSection]);
 
   const handleConfirmRemoveFolder = useCallback(async () => {
     if (!confirmFolder) return;
@@ -390,7 +400,8 @@ export function SettingsView({
   );
 
   const activeMic = mics.find((m) => m.number === activeMicNumber);
-  const isAnyOverlayOpen = chooserOpen || calibrateOpen || confirmFolder !== null || pluginsState.overlayOpen;
+  const isAnyOverlayOpen =
+    chooserOpen || calibrateOpen || confirmFolder !== null || confirmMic !== null || pluginsState.overlayOpen;
   const effectiveFocusedRow = !isAnyOverlayOpen && zone === 'rows' ? currentRowIndex : -1;
   const effectiveNavIndex = !isAnyOverlayOpen && zone === 'nav' ? selectedSection : undefined;
   const vsSubtitle = vocalSplitting
@@ -447,6 +458,7 @@ export function SettingsView({
                         focusedRow={effectiveFocusedRow}
                         adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                         onFocusRow={handleFocusRow}
+                        onEditRow={beginEditRow}
                         onOpenChooser={() => {
                           setChooserTargetMic(activeMic);
                           setChooserOpen(true);
@@ -456,13 +468,7 @@ export function SettingsView({
                         onCloseColor={closeMicColor}
                         onGainChange={(gain) => onMicGain(activeMic.number, gain)}
                         onLatencyChange={(ms) => onMicLatency(activeMic.device_id, ms, activeMic.calibrated)}
-                        onRemove={() => onMicRemove(activeMic.number)}
-                        onMicRemoved={() => {
-                          setActiveMicNumber(null);
-                          const removedIdx = mics.findIndex((m) => m.number === activeMic.number);
-                          const nextIdx = Math.min(removedIdx, Math.max(0, mics.length - 2));
-                          setRowForSection(0, nextIdx);
-                        }}
+                        onAskRemove={() => setConfirmMic(activeMic)}
                       />
                     ) : (
                       <MicsSection
@@ -498,6 +504,7 @@ export function SettingsView({
                       focusedRow={effectiveFocusedRow}
                       adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
+                      onEditRow={beginEditRow}
                       onSave={onChange}
                     />
                   )}
@@ -507,6 +514,7 @@ export function SettingsView({
                       focusedRow={effectiveFocusedRow}
                       adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
+                      onEditRow={beginEditRow}
                       onSave={onChange}
                     />
                   )}
@@ -532,9 +540,14 @@ export function SettingsView({
                         values={pluginsState.values}
                         applyError={pluginsState.applyError}
                         focusedRow={effectiveFocusedRow}
+                        adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? pluginsState.adjustingRow : -1}
                         chip={pluginsState.chip}
                         onPad={pluginsState.onPad}
                         onFocusRow={handleFocusRow}
+                        onEditRow={(i) => {
+                          setZone('rows');
+                          pluginsState.beginAdjustRow(i);
+                        }}
                         onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
                         onRetry={pluginsState.retry}
                         onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
@@ -625,6 +638,20 @@ export function SettingsView({
 
           {/* Plugins: the typing card and the Turn on, Update and Remove questions */}
           {pluginsState.overlays}
+
+          {/* Confirm Remove Mic Modal: over the whole screen, not inside the scrolled rows */}
+          {confirmMic && (
+            <ConfirmDialog
+              title="Remove mic"
+              message={`Remove Mic ${confirmMic.number}? Its color and settings are lost; the input can be added again.`}
+              confirmLabel="Remove mic"
+              cancelLabel="Cancel"
+              onConfirm={() => {
+                void handleConfirmRemoveMic();
+              }}
+              onCancel={() => setConfirmMic(null)}
+            />
+          )}
 
           {/* Confirm Remove Folder Modal */}
           {confirmFolder && (

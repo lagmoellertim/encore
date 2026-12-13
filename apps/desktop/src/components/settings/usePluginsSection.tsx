@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChoiceDialog, ConfirmDialog, TextEntryCard, useInputDevice, type Hint } from '../../design-system/encore';
+import {
+  adjustHints,
+  ChoiceDialog,
+  ConfirmDialog,
+  TextEntryCard,
+  useInputDevice,
+  useValueEdit,
+  type Hint,
+} from '../../design-system/encore';
 import type { InspectZipResult, OptionSpec, OptionsError, PluginInfo, PluginValue } from '../viewTypes';
 import type { RowInfo } from './useSettingsFocus';
 
@@ -35,6 +43,10 @@ export interface SectionController {
   confirm: () => void;
   /** Back on a row. false when the section has nothing to close (focus then goes to the sections). */
   back: () => boolean;
+  /** A value control is being adjusted (doc-5 §5 rule 3): Up and Down do nothing, focus stays on its row. */
+  adjusting: boolean;
+  /** Ends adjusting and keeps the value (focus left the section). */
+  endAdjust: () => void;
   /** The row's own hints, before "Section" and Back. */
   hints: Hint[];
   backLabel: string;
@@ -155,6 +167,24 @@ export function usePluginsSection(
   const listCount = plugins.length + LIST_ACTIONS;
   const row = plugin ? Math.min(pageRow, pageRows.length - 1) : Math.min(listRow, listCount - 1);
 
+  // Selects change in the edit mode, like every value control (doc-5 §5 rule 3): A starts adjusting, Left and Right
+  // change and save at once, A finishes, B puts the old value back. Focus leaving the row ends it, keeping the value.
+  const { adjusting, begin, finish, cancel } = useValueEdit<PluginValue>();
+  const at = `${pageId ?? ''}:${row}`;
+  const adjustAtRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (adjustAtRef.current !== null && adjustAtRef.current !== at) {
+      adjustAtRef.current = null;
+      finish();
+    }
+  }, [at, finish]);
+  useEffect(() => {
+    if (overlay && adjustAtRef.current !== null) {
+      adjustAtRef.current = null;
+      finish();
+    }
+  }, [overlay, finish]);
+
   // ------------------------------------------------------------------ actions
 
   const openPage = useCallback(
@@ -212,6 +242,16 @@ export function usePluginsSection(
       option,
       list.includes(choice.value) ? list.filter((x) => x !== choice.value) : [...list, choice.value]
     );
+  };
+
+  const beginAdjust = (option: OptionSpec, rowIndex: number) => {
+    adjustAtRef.current = `${pageId ?? ''}:${rowIndex}`;
+    begin(option.key, optionValue(values, option));
+  };
+
+  const finishAdjust = () => {
+    adjustAtRef.current = null;
+    finish();
   };
 
   const editText = (option: OptionSpec) => {
@@ -282,7 +322,10 @@ export function usePluginsSection(
     else {
       const o = r.option;
       if (o.type === 'checkbox') void setOption(o, !optionValue(values, o));
-      else if (o.type === 'select') stepSelect(o, 1);
+      else if (o.type === 'select') {
+        if (adjusting) finishAdjust();
+        else beginAdjust(o, row);
+      }
       else if (o.type === 'multiselect') toggleChip(o, chip);
       else editText(o);
     }
@@ -290,7 +333,7 @@ export function usePluginsSection(
 
   const move = (dir: 'left' | 'right'): 'nav' | void => {
     const r = plugin ? pageRows[row] : undefined;
-    if (r?.kind === 'option' && r.option.type === 'select') {
+    if (r?.kind === 'option' && r.option.type === 'select' && adjusting) {
       stepSelect(r.option, dir === 'left' ? -1 : 1);
       return;
     }
@@ -371,7 +414,7 @@ export function usePluginsSection(
     if (r.kind === 'remove') return [{ action: 'confirm', label: 'Remove plugin' }];
     switch (r.option.type) {
       case 'select':
-        return [{ action: 'move', label: 'Change' }];
+        return adjusting ? adjustHints() : [{ action: 'confirm', label: 'Adjust' }];
       case 'multiselect':
         return [
           { action: 'move', label: 'Move' },
@@ -401,10 +444,19 @@ export function usePluginsSection(
     move,
     confirm,
     back: () => {
+      if (adjusting) {
+        const r = pageRows[row];
+        adjustAtRef.current = null;
+        const was = cancel();
+        if (r?.kind === 'option' && was !== undefined) void setOption(r.option, was);
+        return true;
+      }
       if (!plugin) return false;
       closePage();
       return true;
     },
+    adjusting: adjusting !== null,
+    endAdjust: finishAdjust,
     hints,
     backLabel: plugin ? 'All plugins' : 'Back',
     helpTitle,
@@ -510,6 +562,17 @@ export function usePluginsSection(
     applyError,
     chip,
     onPad,
+    /** The page row being adjusted, or -1. */
+    adjustingRow: adjusting ? row : -1,
+    /** A click on a select row: focus it and start adjusting (doc-5 §5 rule 3). */
+    beginAdjustRow: (rowIndex: number) => {
+      const r = pageRows[rowIndex];
+      if (r?.kind !== 'option' || r.option.type !== 'select') return;
+      setChip(0);
+      setPageRow(rowIndex);
+      if (adjusting && adjustAtRef.current === `${pageId ?? ''}:${rowIndex}`) return;
+      beginAdjust(r.option, rowIndex);
+    },
     overlayOpen: overlay !== null,
     overlays,
     // Mouse paths, so a click does what A does on that row

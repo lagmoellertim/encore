@@ -3,7 +3,8 @@
 /**
  * Settings › Plugins in the real app: with fake_plugins the echo plugin is listed with an On chip;
  * its page opens with the keyboard; a checkbox, a select and a multiselect are changed with the keys, saved at once,
- * and read back from the plugin host with plugins_options_get.
+ * and read back from the plugin host with plugins_options_get. The select changes in the edit mode like every value
+ * control (doc-5 §5 rule 3): Right alone does nothing, Enter starts adjusting, Esc puts the old value back.
  */
 
 import * as fs from 'node:fs';
@@ -23,6 +24,23 @@ async function focusedTitle(): Promise<string> {
 async function keys(...k: string[]) {
   await tools.press({ keys: k, delay_ms: 120 });
   await tools.settle(150);
+}
+
+async function optionValue(key: string): Promise<unknown> {
+  const values = (await tools.evalJs(
+    `return await window.__TAURI_INTERNALS__.invoke('plugins_options_get', { id: 'echo' });`
+  )) as Record<string, unknown>;
+  return values[key];
+}
+
+async function formatShown(): Promise<{ value: string; adjusting: boolean }> {
+  return (await tools.evalJs(`
+    const r = document.querySelector('[data-screen="settings"] .enck-row.is-focus');
+    return {
+      value: r?.querySelector('.enck-picker-value b')?.textContent ?? '',
+      adjusting: !!r?.classList.contains('is-adjusting') && !!r?.querySelector('.enck-picker.is-adjusting'),
+    };
+  `)) as { value: string; adjusting: boolean };
 }
 
 async function main() {
@@ -73,7 +91,26 @@ async function main() {
     await keys('Enter'); // true -> false
     await keys('ArrowDown', 'ArrowDown', 'ArrowDown');
     if ((await focusedTitle()) !== 'Format') throw new Error(`Expected Format, got "${await focusedTitle()}"`);
-    await keys('ArrowRight'); // JSON -> Plain Text
+    const before = await formatShown();
+    await keys('ArrowRight'); // not adjusting: nothing changes
+    if ((await formatShown()).value !== before.value || before.adjusting)
+      throw new Error(`Right changed the select without adjusting: ${JSON.stringify(await formatShown())}`);
+    await keys('Enter'); // start adjusting
+    if (!(await formatShown()).adjusting) throw new Error('Enter on the select did not start adjusting');
+    await keys('ArrowDown'); // Up/Down do nothing while adjusting
+    if ((await focusedTitle()) !== 'Format') throw new Error(`Down left the select while adjusting`);
+    await keys('ArrowRight'); // JSON -> Plain Text, saved at once
+    await tools.settle(300);
+    if ((await optionValue('format')) !== 'text')
+      throw new Error(`Expected format text while adjusting, got ${JSON.stringify(await optionValue('format'))}`);
+    await keys('Escape'); // puts JSON back
+    await tools.settle(300);
+    const reverted = await formatShown();
+    if (reverted.adjusting || (await optionValue('format')) !== 'json' || (await focusedTitle()) !== 'Format')
+      throw new Error(`Esc did not put the select back: ${JSON.stringify(reverted)} ${await optionValue('format')}`);
+    await keys('Enter', 'ArrowRight', 'Enter'); // adjust, JSON -> Plain Text, done
+    if ((await formatShown()).adjusting) throw new Error('Enter did not finish adjusting');
+    console.log('  ✓ The select changes only in the edit mode; Esc puts it back');
     await keys('ArrowDown');
     if ((await focusedTitle()) !== 'Features') throw new Error(`Expected Features, got "${await focusedTitle()}"`);
     await keys('ArrowRight', 'Enter'); // the Metrics chip on

@@ -12,6 +12,7 @@ import {
   SideNav,
   SplitStatus,
   SuggestionDialog,
+  adjustHints,
   Toggle,
   cx,
   stemFit,
@@ -715,6 +716,11 @@ export function VocalSplittingView({
     if (adjusting && adjusting.id !== key) finishEdit();
     setFocusedKeyState(key);
   };
+  /** A click on a value row: focus it and start adjusting (doc-5 §5 rule 3); a second click keeps the start value. */
+  const adjustKey = (key: string) => {
+    focusKey(key);
+    if (adjusting?.id !== key) beginEdit(key, savedValueOf(key));
+  };
   const on = (key: string) => !overlay && focusedKey === key;
   const isAdj = (key: string) => on(key) && adjusting?.id === key;
 
@@ -749,11 +755,7 @@ export function VocalSplittingView({
           { action: 'back', label: 'Cancel' },
         ]
       : adjusting
-        ? [
-            { action: 'move', label: 'Change' },
-            { action: 'confirm', label: 'Done' },
-            { action: 'back', label: 'Cancel' },
-          ]
+        ? adjustHints()
         : [
             { action: 'move', label: 'Move' },
             ...(onBusy
@@ -782,7 +784,7 @@ export function VocalSplittingView({
                       ...(focusedModel.downloaded ? [{ action: 'secondary' as const, label: 'Remove' }] : []),
                     ]
                   : rows[row]?.values
-                    ? [{ action: 'confirm' as const, label: 'Change' }]
+                    ? [{ action: 'confirm' as const, label: 'Adjust' }]
                     : rows[row]?.act
                       ? [{ action: 'confirm' as const, label: 'Select' }]
                       : []),
@@ -912,6 +914,9 @@ export function VocalSplittingView({
                       onFocus={() => {
                         if (activeModel) focusKey('mode');
                       }}
+                      onClick={() => {
+                        if (activeModel) adjustKey('mode');
+                      }}
                     >
                       {activeModel ? (
                         <Picker
@@ -994,6 +999,7 @@ export function VocalSplittingView({
                       focused={on('run') && !isAdj('run')}
                       adjusting={isAdj('run')}
                       onFocus={() => focusKey('run')}
+                      onClick={() => adjustKey('run')}
                     >
                       <Picker
                         options={available}
@@ -1015,6 +1021,7 @@ export function VocalSplittingView({
                       focused={on('speed') && !isAdj('speed')}
                       adjusting={isAdj('speed')}
                       onFocus={() => focusKey('speed')}
+                      onClick={() => adjustKey('speed')}
                     >
                       <Picker
                         options={[...SPLIT_SPEEDS]}

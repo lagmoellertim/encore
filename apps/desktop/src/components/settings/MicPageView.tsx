@@ -1,14 +1,5 @@
-import { useState, useMemo } from 'react';
-import {
-  SettingRow,
-  MicTag,
-  MicColorGrid,
-  Slider,
-  Stepper,
-  ConfirmDialog,
-  micColor,
-  type MicColor,
-} from '../../design-system/encore';
+import { useMemo } from 'react';
+import { SettingRow, MicTag, MicColorGrid, Slider, Stepper, micColor, type MicColor } from '../../design-system/encore';
 import type { Mic } from '../viewTypes';
 
 /**
@@ -29,6 +20,8 @@ export interface MicPageViewProps {
   focusedRow: number;
   adjustingRow?: number;
   onFocusRow: (index: number) => void;
+  /** A click on a value row: focus it and start adjusting (doc-5 §5 rule 3). */
+  onEditRow?: (index: number) => void;
   onOpenChooser: () => void;
   onColorChange: (color: MicColor) => void;
   /** The mouse opened the color grid from its chip (the pad opens it with A, as any value row). */
@@ -37,9 +30,11 @@ export interface MicPageViewProps {
   onCloseColor?: () => void;
   onGainChange: (gain: number) => void;
   onLatencyChange: (ms: number) => void;
-  /** Removes this mic. The container calls micRemove and reports failures. */
-  onRemove: () => Promise<void>;
-  onMicRemoved: () => void;
+  /**
+   * Asks to remove this mic. The container shows the question over the whole screen: drawn here, inside the
+   * scrolled rows, it would be clipped to the panel and leave the side nav and help bright.
+   */
+  onAskRemove: () => void;
 }
 
 export function MicPageView({
@@ -49,17 +44,15 @@ export function MicPageView({
   focusedRow,
   adjustingRow = -1,
   onFocusRow,
+  onEditRow,
   onOpenChooser,
   onColorChange,
   onOpenColor,
   onCloseColor,
   onGainChange,
   onLatencyChange,
-  onRemove,
-  onMicRemoved,
+  onAskRemove,
 }: MicPageViewProps) {
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
   const takenColors = useMemo(() => {
     return allMics.filter((m) => m.number !== mic.number).map((m) => m.color);
   }, [allMics, mic.number]);
@@ -128,6 +121,7 @@ export function MicPageView({
         focused={focusedRow === 2}
         adjusting={adjustingRow === 2}
         onFocus={() => onFocusRow(2)}
+        onClick={() => onEditRow?.(2)}
       >
         <Slider
           value={Math.round(mic.gain * 100)}
@@ -148,6 +142,7 @@ export function MicPageView({
         focused={focusedRow === 3}
         adjusting={adjustingRow === 3}
         onFocus={() => onFocusRow(3)}
+        onClick={() => onEditRow?.(3)}
       >
         <div className="flex items-center gap-4">
           {echoLikely(mic) ? (
@@ -181,25 +176,8 @@ export function MicPageView({
         tone="danger"
         focused={focusedRow === 4}
         onFocus={() => onFocusRow(4)}
-        onClick={() => setConfirmOpen(true)}
+        onClick={onAskRemove}
       />
-
-      {confirmOpen && (
-        <ConfirmDialog
-          title="Remove mic"
-          message={`Remove Mic ${mic.number}? Its color and settings are lost; the input can be added again.`}
-          confirmLabel="Remove mic"
-          cancelLabel="Cancel"
-          onConfirm={() => {
-            void (async () => {
-              await onRemove();
-              setConfirmOpen(false);
-              onMicRemoved();
-            })();
-          }}
-          onCancel={() => setConfirmOpen(false)}
-        />
-      )}
     </>
   );
 }
