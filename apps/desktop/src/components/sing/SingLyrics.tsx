@@ -96,7 +96,7 @@ export function SingLyrics({
         return (
           <div
             key={idx}
-            className={cx('encs-lyric', block.kind === 'dim' && 'is-dim')}
+            className="encs-lyric"
             style={{
               left: block.x,
               top: block.y,

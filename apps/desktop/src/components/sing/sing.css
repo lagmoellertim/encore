@@ -358,10 +358,6 @@
   justify-content: center;
   align-items: center;
   gap: 6px;
-  transition: opacity 0.3s ease;
-}
-.encs-lyric.is-dim {
-  opacity: 0.5;
 }
 .encs-line {
   margin: 0;
