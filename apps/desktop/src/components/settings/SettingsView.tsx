@@ -458,6 +458,7 @@ export function SettingsView({
                         focusedRow={effectiveFocusedRow}
                         adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                         onFocusRow={handleFocusRow}
+                        onEditRow={beginEditRow}
                         onOpenChooser={() => {
                           setChooserTargetMic(activeMic);
                           setChooserOpen(true);
@@ -503,6 +504,7 @@ export function SettingsView({
                       focusedRow={effectiveFocusedRow}
                       adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
+                      onEditRow={beginEditRow}
                       onSave={onChange}
                     />
                   )}
@@ -512,6 +514,7 @@ export function SettingsView({
                       focusedRow={effectiveFocusedRow}
                       adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? adjustingRow : -1}
                       onFocusRow={handleFocusRow}
+                      onEditRow={beginEditRow}
                       onSave={onChange}
                     />
                   )}
@@ -537,9 +540,14 @@ export function SettingsView({
                         values={pluginsState.values}
                         applyError={pluginsState.applyError}
                         focusedRow={effectiveFocusedRow}
+                        adjustingRow={!isAnyOverlayOpen && zone === 'rows' ? pluginsState.adjustingRow : -1}
                         chip={pluginsState.chip}
                         onPad={pluginsState.onPad}
                         onFocusRow={handleFocusRow}
+                        onEditRow={(i) => {
+                          setZone('rows');
+                          pluginsState.beginAdjustRow(i);
+                        }}
                         onToggleEnabled={() => pluginsState.toggleEnabled(pluginsState.plugin!)}
                         onRetry={pluginsState.retry}
                         onRemove={() => pluginsState.askRemove(pluginsState.plugin!)}
