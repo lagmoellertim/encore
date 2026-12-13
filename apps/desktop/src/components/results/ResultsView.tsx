@@ -156,7 +156,12 @@ function useCountUp(to: number, delay: number, still: boolean, ms = 1100): numbe
       if (t < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // A hidden or throttled window may never run animation frames: the count still ends on its value.
+    const end = window.setTimeout(() => setV(to), delay + ms + 50);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(end);
+    };
   }, [to, delay, still, ms]);
   return v;
 }
@@ -268,7 +273,7 @@ function SingerRow({
       style={
         {
           '--mic': micColor(slot.color),
-          '--fill': `${fill.toFixed(2)}%`,
+          '--fill': (fill / 100).toFixed(4),
           order: place,
           // The winner's pop: as the race ends, or (no race) once the score has counted up.
           animationDelay: winner ? `${delay}ms, ${live !== undefined ? 0 : 1500}ms` : `${delay}ms`,

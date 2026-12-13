@@ -442,6 +442,17 @@
 }
 /* The row's content, twice: on the dark row, and in ink on the mic's colour clipped to the fill (the score
    against 10,000, --fill), so the text reads on both sides of the fill's edge */
+.encr-row {
+  --score-w: 150px;
+  --pad-r: 28px;
+}
+.encr-parts.is-parts .encr-row {
+  --score-w: 120px;
+}
+.encr-rows.is-compact .encr-row {
+  --score-w: 84px;
+  --pad-r: 18px;
+}
 .encr-row-base,
 .encr-row-fill {
   display: flex;
@@ -456,7 +467,8 @@
   inset: 0;
   background: var(--mic);
   color: var(--enc-ink);
-  clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0);
+  /* The fill measures over the row minus the score column, so it ends before the score and never under it */
+  clip-path: inset(0 calc(100% - (100% - var(--score-w) - var(--pad-r) - 10px) * var(--fill, 0)) 0 0);
   pointer-events: none;
 }
 .encr-row-fill :is(.encr-rank, .encr-name, .encr-score, .encr-line, .encr-golden) {
@@ -697,7 +709,7 @@
 }
 .encr-score {
   flex: none;
-  min-width: 150px;
+  min-width: var(--score-w, 150px);
   text-align: right;
   font-family: var(--enc-display);
   font-size: 48px;
@@ -710,7 +722,6 @@
 }
 .encr-parts.is-parts .encr-score {
   font-size: 38px;
-  min-width: 120px;
 }
 .encr-parts.is-parts .encr-name {
   font-size: 24px;
@@ -818,7 +829,6 @@
 }
 .encr-rows.is-compact .encr-score,
 .encr-parts.is-parts .encr-rows.is-compact .encr-score {
-  min-width: 84px;
   font-size: 30px;
 }
 .encr-standings.is-crowded .encr-chart {
