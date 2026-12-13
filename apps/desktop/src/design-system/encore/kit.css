@@ -963,30 +963,13 @@
   border-color: var(--enc-ivory);
   color: var(--enc-ink);
 }
-/* A player's emoji: the singer's circle and name with No emoji at the right, the category tabs (the Library's track,
+/* A player's emoji: the singer's circle and name, the category tabs (the Library's track,
    stretched across the panel), then eight emojis to a row in 64 px tiles. The grid keeps five rows' height whatever the
    category holds, so the panel doesn't jump between tabs, and scrolls past them like the names. The singer's emoji now
    has a ring in the mic's colour; one another singer in the round has is faded and can't be picked. */
 .enck-names.enck-emojis {
   width: 960px;
   gap: 20px;
-}
-.enck-emojis-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-.enck-emojis-head h2 {
-  min-width: 0;
-}
-.enck-emojis-none {
-  flex: none;
-}
-/* No emoji is what they have now: the mic's ring, as on the current emoji */
-.enck-emojis-none.is-current {
-  box-shadow: inset 0 0 0 2px var(--mic);
-  color: var(--enc-ivory);
 }
 .enck-emojis-tabs {
   display: flex;
@@ -1063,6 +1046,26 @@
 }
 .enck-emoji.is-taken {
   cursor: not-allowed;
+}
+/* No emoji: an empty slot the size an emoji takes, a dashed circle as Encore draws an empty place, crossed out */
+.enck-emoji-none {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px dashed var(--enc-text-3);
+}
+.enck-emoji-none::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 46px;
+  margin: -23px 0 0 -1px;
+  border-radius: 1px;
+  background: var(--enc-text-3);
+  transform: rotate(45deg);
 }
 .enck-emoji-glyph {
   display: contents;

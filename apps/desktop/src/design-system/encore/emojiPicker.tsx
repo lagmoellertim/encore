@@ -11,18 +11,27 @@ import { OnScreenKeyboard } from './names';
 import { EMOJI_CATEGORIES, categoryOf, searchEmojis } from '../../lib/emojis';
 
 /*
- * A player's emoji (2026-12-13): the singer's circle and name on top with No emoji beside them, then a tab track of the
- * categories led by Search (the Library's bar: LB RB walk it, the pill slides), then the chosen category's emojis in a
- * grid of eight that keeps the height of five rows and scrolls past them. Search finds the list's emojis by their
- * words, and any emoji typed or pasted into it (Win + . on a keyboard) can be picked too; its results stand in for a
- * category until another tab is picked. An emoji another singer in the round has is shown but can't be picked.
+ * A player's emoji (2026-12-13): the singer's circle and name on top, then a tab track of the categories led by Search
+ * (the Library's bar: LB RB walk it, the pill slides), then the chosen category's emojis in a grid of eight that keeps
+ * the height of five rows and scrolls past them. Search finds the list's emojis by their words, and any emoji typed or
+ * pasted into it (Win + . on a keyboard) can be picked too; its results stand in for a category until another tab is
+ * picked. Every category starts with No emoji, an empty slot. An emoji another singer in the round has is shown
+ * but can't be picked.
  */
 
 const EMOJI_COLUMNS = 8;
 /** Search's key in the tab track (no category has this name). */
 const SEARCH_TAB = '\u0000search';
 const CATEGORY_NAMES = EMOJI_CATEGORIES.map((c) => c.name);
-const CATEGORY_EMOJIS = EMOJI_CATEGORIES.map((c) => c.emojis.map(([e]) => e));
+/** The No emoji tile's place in a grid's list: every category starts with it. */
+const NONE = '';
+const CATEGORY_TILES = EMOJI_CATEGORIES.map((c) => [NONE, ...c.emojis.map(([e]) => e)]);
+/** Where a category opens: on their emoji when it's in there, else the first emoji; on No emoji when they have none. */
+const startIn = (category: number, current?: string) => {
+  if (!current) return 0;
+  const i = CATEGORY_TILES[category].indexOf(current);
+  return i >= 0 ? i : 1;
+};
 
 /** A step in the grid from `at`; up from the top row stays (the tabs are walked with LB RB, not the stick). */
 function moveEmoji(at: number, direction: NamesDirection, count: number): number {
@@ -56,9 +65,9 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   const [category, setCategory] = useState(() => Math.max(0, categoryOf(current)));
   const results = useMemo(() => searchEmojis(query), [query]);
   const searching = typing || query !== '';
-  const shown = searching ? results : CATEGORY_EMOJIS[category];
-  // The focused emoji's place in `shown`; -1 while typing a search, until the pointer or a step picks one.
-  const [at, setAt] = useState(() => Math.max(0, CATEGORY_EMOJIS[category].indexOf(current ?? '')));
+  const shown = searching ? results : CATEGORY_TILES[category];
+  // The focused tile's place in `shown`; -1 while typing a search, until the pointer or a step picks one.
+  const [at, setAt] = useState(() => startIn(category, current));
   const list = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const [more, setMore] = useState({ up: false, down: false });
@@ -67,7 +76,8 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   const focusedEmoji = at >= 0 ? shown[at] : undefined;
   const choose = (k: number) => {
     const emoji = shown[k];
-    if (emoji && !taken[emoji]) onPick(emoji);
+    if (emoji === NONE) onPick(null);
+    else if (emoji && !taken[emoji]) onPick(emoji);
   };
   const openSearch = () => {
     setTyping(true);
@@ -77,7 +87,7 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
     setTyping(false);
     setQuery('');
     setCategory(i);
-    setAt(Math.max(0, CATEGORY_EMOJIS[i].indexOf(current ?? '')));
+    setAt(startIn(i, current));
   };
   // Done with the search: back to the grid, on the first emoji found; an empty search goes back to the category.
   const searched = () => {
@@ -90,7 +100,6 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   useAction('move', (dir) => setAt((i) => moveEmoji(i, dir, shown.length)), input);
   useAction('confirm', () => choose(at), input);
   useAction('search', openSearch, input);
-  useAction('secondary', () => onPick(null), input);
   // LB RB walk the track: Search, then the categories. LB from the first category opens the search.
   useAction('prev', () => (searching ? undefined : category > 0 ? openCategory(category - 1) : openSearch()), input);
   useAction('next', () => openCategory(searching ? 0 : Math.min(CATEGORY_NAMES.length - 1, category + 1)), input);
@@ -112,8 +121,15 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
     if (typing && keyboard) field.current?.focus();
   }, [typing, keyboard]);
 
-  // The circle tries the focused emoji on, unless another singer has it.
-  const preview = typing && !keyboard ? current : focusedEmoji && !taken[focusedEmoji] ? focusedEmoji : current;
+  // The circle tries the focused tile on (No emoji shows the plain circle), unless another singer has the emoji.
+  const preview =
+    typing && !keyboard
+      ? current
+      : focusedEmoji === NONE
+        ? undefined
+        : focusedEmoji && !taken[focusedEmoji]
+          ? focusedEmoji
+          : current;
   const empty = query ? `No emoji found for “${query}”` : 'Type to find an emoji';
 
   return (
@@ -124,23 +140,10 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
       continued={continued}
     >
       <div className="enck-names enck-emojis" style={{ '--mic': micColor(color) } as CSSProperties}>
-        <div className="enck-emojis-head">
-          <h2>
-            {mic ? <MicTag mic={mic} color={color} variant="dot" size={56} emoji={preview} /> : null}
-            <span className="enck-names-label">Emoji for {name}</span>
-          </h2>
-          {typing ? null : (
-            <button
-              type="button"
-              className={cx('enc-btn enc-pill-btn enck-emojis-none', !current && 'is-current')}
-              aria-pressed={!current}
-              onClick={() => onPick(null)}
-            >
-              <Glyph action="secondary" kind="small-box" />
-              No emoji
-            </button>
-          )}
-        </div>
+        <h2>
+          {mic ? <MicTag mic={mic} color={color} variant="dot" size={56} emoji={preview} /> : null}
+          <span className="enck-names-label">Emoji for {name}</span>
+        </h2>
         <nav className="enck-emojis-tabs" aria-label="Search and categories">
           <Glyph action="prev" kind="small-box" />
           <TabTrack
@@ -276,20 +279,22 @@ function EmojiGrid({
   onChoose?: (k: number) => void;
   empty?: string;
 }) {
-  // Over a focused emoji another singer has: who has it, in a tip above the tile. The tip sits outside the grid, whose
-  // scroll and edge fade would clip it, at the tile's place in the grid less how far the grid has scrolled.
+  // Over a focused emoji another singer has: who has it, in a tip above the tile; over No emoji, its name. The tip sits
+  // outside the grid, whose scroll and edge fade would clip it, at the tile's place in the grid less how far the grid
+  // has scrolled.
   const holder = at >= 0 ? taken[results[at]] : undefined;
+  const tipText = holder ? `Already used by ${holder}` : at >= 0 && results[at] === NONE ? 'No emoji' : null;
   const [tip, setTip] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const place = () => {
     const grid = list?.current;
-    const tile = holder ? grid?.querySelector<HTMLElement>('[data-focus]') : null;
+    const tile = tipText ? grid?.querySelector<HTMLElement>('[data-focus]') : null;
     if (!grid || !tile) return setTip(null);
     const top = tile.offsetTop - grid.scrollTop;
     // On the top row the tip goes under the tile, over the next row, rather than across the tabs.
     const below = top < tile.offsetHeight;
     setTip({ left: tile.offsetLeft + tile.offsetWidth / 2, top: below ? top + tile.offsetHeight : top, below });
   };
-  useLayoutEffect(place, [holder, at, results, list]);
+  useLayoutEffect(place, [tipText, at, results, list]);
 
   if (results.length === 0) return <p className="enck-emojis-empty">{empty ?? 'No emoji found'}</p>;
   return (
@@ -307,6 +312,22 @@ function EmojiGrid({
         }}
       >
         {results.map((emoji, k) => {
+          if (emoji === NONE) {
+            // No emoji: an empty slot, Encore's mark for nothing there (a dashed outline), with a slash through it.
+            return (
+              <button
+                key="none"
+                type="button"
+                className={cx('enc-btn enck-emoji', k === at && 'is-focus', !current && 'is-current')}
+                {...(k === at ? { 'data-focus': '' } : {})}
+                aria-label="No emoji"
+                onPointerEnter={() => onHover?.(k)}
+                onClick={() => onChoose?.(k)}
+              >
+                <span className="enck-emoji-none" aria-hidden="true" />
+              </button>
+            );
+          }
           const holder = taken[emoji];
           return (
             <button
@@ -331,13 +352,13 @@ function EmojiGrid({
           );
         })}
       </div>
-      {holder && tip ? (
+      {tipText && tip ? (
         <span
           className={cx('enck-emoji-tip', tip.below && 'is-below')}
           role="tooltip"
           style={{ left: tip.left, top: tip.top }}
         >
-          Already used by {holder}
+          {tipText}
         </span>
       ) : null}
     </div>
