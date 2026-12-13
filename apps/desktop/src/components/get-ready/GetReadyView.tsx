@@ -422,9 +422,7 @@ export const GetReadyView = forwardRef<GetReadyViewHandle, GetReadyViewProps>(fu
   const duet = parts.length > 1;
   const micBy = useMemo(() => new Map(mics.map((m) => [m.number, m] as const)), [mics]);
 
-  const [focus, setFocus] = useState<Focus>(() =>
-    slots[0] ? { kind: 'slot', mic: slots[0].mic_number } : { kind: 'add', part: 0 }
-  );
+  const [focus, setFocus] = useState<Focus>({ kind: 'start' });
   const { adjusting, begin, finish, cancel } = useValueEdit<number>();
   const [held, setHeld] = useState<{ mic: number; before: GetReadySlot[] } | null>(null);
   const [extraNames, setExtraNames] = useState<string[]>([]);
