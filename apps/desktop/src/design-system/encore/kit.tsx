@@ -12,6 +12,7 @@ import {
 import { ScopeProvider, useAction, useInputDevice } from '../../input';
 import { MIC_COLORS, clamp, type GlyphAction, type MicColor, type MicNumber } from '../lib';
 import { Glyph, cx, type Hint } from './components';
+import { Emoji } from './emoji';
 import { Icon, type IconName, type IconProps } from './icons';
 import { micColor, micColorName } from './mics';
 import { stepMicColor } from './logic';
@@ -321,7 +322,7 @@ export function MicTag({
       >
         {emoji ? (
           <span className="enck-micnum-emoji" style={{ fontSize: Math.round(px * 0.56) }} aria-hidden="true">
-            {emoji}
+            <Emoji emoji={emoji} />
           </span>
         ) : (
           <Icon name="mic" size={Math.round(px * 0.5)} strokeWidth={2.4} />
@@ -347,7 +348,13 @@ export function MicTag({
           } as CSSProperties
         }
       >
-        {emoji ? <span className="enck-micnum-emoji">{emoji}</span> : mic}
+        {emoji ? (
+          <span className="enck-micnum-emoji">
+            <Emoji emoji={emoji} />
+          </span>
+        ) : (
+          mic
+        )}
       </span>
     );
   }

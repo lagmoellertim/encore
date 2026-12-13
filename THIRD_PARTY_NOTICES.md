@@ -12,6 +12,13 @@ Encore is licensed under the MIT License (see [LICENSE](LICENSE)). This file lis
   - Signalsmith Stretch: `Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.` (`crates/encore-stretch/vendor/LICENSE-signalsmith-stretch.txt`)
   - Signalsmith Linear: `Copyright (c) 2025 Signalsmith Audio` (`crates/encore-stretch/vendor/signalsmith-linear/LICENSE.txt`)
 
+### Noto 3D Emoji
+
+- **Location:** `apps/desktop/src/design-system/encore/assets/emoji/` (the emojis the player emoji picker offers, from the 128 px PNGs, converted to WebP)
+- **Source:** https://github.com/googlefonts/noto-emoji (`3D/png/128/`)
+- **License:** SIL Open Font License 1.1 (`apps/desktop/src/design-system/encore/assets/emoji/LICENSE-noto-emoji.txt`); the project names the Apache License 2.0 for its image resources
+- **Copyright:** `Copyright 2013 Google LLC`
+
 ## Rust Dependencies (Non-MIT/Apache-2.0/BSD/ISC/Zlib/Unicode/Unlicense)
 
 ### Mozilla Public License 2.0 (MPL-2.0)

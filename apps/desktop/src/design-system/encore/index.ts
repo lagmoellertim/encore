@@ -25,4 +25,5 @@ export * from './valueEdit';
 export * from './colorGrid';
 export { useInputDevice } from '../../input';
 export type { MicColor, MicNumber } from '../lib';
+export * from './emoji';
 export * from './emojiPicker';

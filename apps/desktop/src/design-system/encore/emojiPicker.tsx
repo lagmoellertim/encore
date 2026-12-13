@@ -1,23 +1,36 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAction, useInputDevice } from '../../input';
 import type { MicColor, MicNumber } from '../lib';
-import { cx } from './components';
+import { Glyph, TabTrack, cx } from './components';
+import { Emoji } from './emoji';
 import { HintBar, MicTag, Overlay } from './kit';
 import { Icon } from './icons';
 import { micColor } from './mics';
-import { moveNames } from './namesGrid';
+import { moveNames, type NamesDirection } from './namesGrid';
 import { OnScreenKeyboard } from './names';
-import { searchEmojis } from '../../lib/emojis';
+import { EMOJI_CATEGORIES, categoryOf, searchEmojis } from '../../lib/emojis';
 
 /*
- * A player's emoji (2026-12-12): Search and No emoji in a row on top, the emojis below in a grid of eight that scrolls
- * past five rows, moved through like the name picker (namesGrid.ts). Search finds the list's emojis by their words,
- * and any emoji typed or pasted into it (Win + . on a keyboard) can be picked too. An emoji another singer in the
- * round has is shown but can't be picked.
+ * A player's emoji (2026-12-13): the singer's circle and name on top with No emoji beside them, then a tab track of the
+ * categories led by Search (the Library's bar: LB RB walk it, the pill slides), then the chosen category's emojis in a
+ * grid of eight that keeps the height of five rows and scrolls past them. Search finds the list's emojis by their
+ * words, and any emoji typed or pasted into it (Win + . on a keyboard) can be picked too; its results stand in for a
+ * category until another tab is picked. An emoji another singer in the round has is shown but can't be picked.
  */
 
 const EMOJI_COLUMNS = 8;
-const ACTIONS = 2;
+/** Search's key in the tab track (no category has this name). */
+const SEARCH_TAB = '\u0000search';
+const CATEGORY_NAMES = EMOJI_CATEGORIES.map((c) => c.name);
+const CATEGORY_EMOJIS = EMOJI_CATEGORIES.map((c) => c.emojis.map(([e]) => e));
+
+/** A step in the grid from `at`; up from the top row stays (the tabs are walked with LB RB, not the stick). */
+function moveEmoji(at: number, direction: NamesDirection, count: number): number {
+  if (count === 0) return at;
+  if (at < 0) return 0;
+  if (direction === 'up' && at < EMOJI_COLUMNS) return at;
+  return moveNames(at, direction, count, 0, EMOJI_COLUMNS);
+}
 
 export interface EmojiPickerProps {
   /** Whose emoji this is. */
@@ -40,37 +53,47 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   const keyboard = glyphDevice === 'key';
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
+  const [category, setCategory] = useState(() => Math.max(0, categoryOf(current)));
   const results = useMemo(() => searchEmojis(query), [query]);
-  const [at, setAt] = useState(() => {
-    const i = current ? results.indexOf(current) : -1;
-    return i >= 0 ? ACTIONS + i : ACTIONS;
-  });
+  const searching = typing || query !== '';
+  const shown = searching ? results : CATEGORY_EMOJIS[category];
+  // The focused emoji's place in `shown`; -1 while typing a search, until the pointer or a step picks one.
+  const [at, setAt] = useState(() => Math.max(0, CATEGORY_EMOJIS[category].indexOf(current ?? '')));
   const list = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   const [more, setMore] = useState({ up: false, down: false });
   const scope = typing ? 'emoji-typing' : 'emoji-picker';
 
-  const focusedEmoji = at >= ACTIONS ? results[at - ACTIONS] : undefined;
-  const choose = (i: number) => {
-    if (i === 0) setTyping(true);
-    else if (i === 1) onPick(null);
-    else {
-      const emoji = results[i - ACTIONS];
-      if (emoji && !taken[emoji]) onPick(emoji);
-    }
+  const focusedEmoji = at >= 0 ? shown[at] : undefined;
+  const choose = (k: number) => {
+    const emoji = shown[k];
+    if (emoji && !taken[emoji]) onPick(emoji);
   };
-  // Done with the search: back to the grid, on the first emoji found (or Search when none were).
-  const searched = () => {
+  const openSearch = () => {
+    setTyping(true);
+    setAt(-1);
+  };
+  const openCategory = (i: number) => {
     setTyping(false);
-    setAt(results.length > 0 ? ACTIONS : 0);
+    setQuery('');
+    setCategory(i);
+    setAt(Math.max(0, CATEGORY_EMOJIS[i].indexOf(current ?? '')));
+  };
+  // Done with the search: back to the grid, on the first emoji found; an empty search goes back to the category.
+  const searched = () => {
+    if (!query) return openCategory(category);
+    setTyping(false);
+    setAt(0);
   };
 
-  useAction('move', (dir) => setAt((i) => moveNames(i, dir, results.length, ACTIONS, EMOJI_COLUMNS)), {
-    scope: 'emoji-picker',
-    enabled: !typing,
-  });
-  useAction('confirm', () => choose(at), { scope: 'emoji-picker', enabled: !typing });
-  useAction('search', () => setTyping(true), { scope: 'emoji-picker', enabled: !typing });
+  const input = { scope: 'emoji-picker', enabled: !typing };
+  useAction('move', (dir) => setAt((i) => moveEmoji(i, dir, shown.length)), input);
+  useAction('confirm', () => choose(at), input);
+  useAction('search', openSearch, input);
+  useAction('secondary', () => onPick(null), input);
+  // LB RB walk the track: Search, then the categories. LB from the first category opens the search.
+  useAction('prev', () => (searching ? undefined : category > 0 ? openCategory(category - 1) : openSearch()), input);
+  useAction('next', () => openCategory(searching ? 0 : Math.min(CATEGORY_NAMES.length - 1, category + 1)), input);
 
   const measure = () => {
     const el = list.current;
@@ -81,32 +104,66 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
   };
   useLayoutEffect(() => {
     if (typing && !keyboard) return;
-    if (at >= ACTIONS) list.current?.querySelector('[data-focus]')?.scrollIntoView({ block: 'nearest' });
+    if (at >= 0) list.current?.querySelector('[data-focus]')?.scrollIntoView({ block: 'nearest' });
     else list.current?.scrollTo({ top: 0 });
     measure();
-  }, [at, typing, keyboard, results.length]);
+  }, [at, typing, keyboard, shown]);
   useEffect(() => {
     if (typing && keyboard) field.current?.focus();
   }, [typing, keyboard]);
 
-  const preview = typing ? current : (focusedEmoji ?? current);
-  const note = focusedEmoji && taken[focusedEmoji] ? `${taken[focusedEmoji]} has this one` : null;
+  const preview = typing && !keyboard ? current : (focusedEmoji ?? current);
+  const note =
+    focusedEmoji && taken[focusedEmoji]
+      ? `${taken[focusedEmoji]} has this one`
+      : !typing && query
+        ? `Found for “${query}”`
+        : null;
+  const empty = query ? `No emoji found for “${query}”` : 'Type to find an emoji';
 
   return (
     <Overlay
       title={`Emoji for ${name}`}
       scope={scope}
-      onClose={typing ? () => setTyping(false) : onClose}
+      onClose={typing ? () => (query ? searched() : openCategory(category)) : onClose}
       continued={continued}
     >
       <div className="enck-names enck-emojis" style={{ '--mic': micColor(color) } as CSSProperties}>
-        <h2>
-          {mic ? <MicTag mic={mic} color={color} variant="dot" size={56} emoji={preview} /> : null}
-          <span className="enck-names-label">Emoji for {name}</span>
-        </h2>
+        <div className="enck-emojis-head">
+          <h2>
+            {mic ? <MicTag mic={mic} color={color} variant="dot" size={56} emoji={preview} /> : null}
+            <span className="enck-names-label">Emoji for {name}</span>
+          </h2>
+          {typing ? null : (
+            <button
+              type="button"
+              className={cx('enc-btn enc-pill-btn enck-emojis-none', !current && 'is-current')}
+              aria-pressed={!current}
+              onClick={() => onPick(null)}
+            >
+              <Glyph action="secondary" kind="small-box" />
+              No emoji
+            </button>
+          )}
+        </div>
+        <nav className="enck-emojis-tabs" aria-label="Search and categories">
+          <Glyph action="prev" kind="small-box" />
+          <TabTrack
+            tabs={CATEGORY_NAMES}
+            lead={{
+              key: SEARCH_TAB,
+              content: <Icon name="search" size={20} strokeWidth={2.4} />,
+              label: 'Search emojis',
+            }}
+            active={searching ? SEARCH_TAB : CATEGORY_NAMES[category]}
+            onPick={(t) => (t === SEARCH_TAB ? openSearch() : openCategory(CATEGORY_NAMES.indexOf(t)))}
+          />
+          <Glyph action="next" kind="small-box" />
+        </nav>
         {typing ? (
           <>
             <div className="enck-names-field">
+              <Icon name="search" size={28} strokeWidth={2.6} className="enck-emojis-field-icon" />
               {keyboard ? (
                 <input
                   ref={field}
@@ -114,11 +171,11 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
                   maxLength={40}
                   spellCheck={false}
                   autoComplete="off"
-                  placeholder="Search, or type an emoji (Win + .)"
+                  placeholder="Search"
                   aria-label="Search emojis"
                   onChange={(e) => {
                     setQuery(e.target.value);
-                    setAt(0);
+                    setAt(-1);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -139,13 +196,16 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
             {keyboard ? (
               // The emojis found so far, under the field: a click picks one straight away.
               <EmojiGrid
-                results={results}
+                results={query ? results : []}
                 taken={taken}
                 current={current}
-                at={at - ACTIONS}
-                onHover={(k) => setAt(ACTIONS + k)}
-                onChoose={(k) => choose(ACTIONS + k)}
-                empty={query ? `No emoji found for “${query}”` : undefined}
+                at={at}
+                list={list}
+                more={more}
+                onScroll={measure}
+                onHover={setAt}
+                onChoose={choose}
+                empty={empty}
               />
             ) : (
               <OnScreenKeyboard
@@ -169,44 +229,28 @@ export function EmojiPicker({ name, mic, color, current, taken = {}, onPick, onC
           </>
         ) : (
           <>
-            <div className="enck-names-actions">
-              {(['search', 'none'] as const).map((kind, i) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={cx('enc-btn enck-names-item is-type', i === at && 'is-focus')}
-                  {...(i === at ? { 'data-focus': '' } : {})}
-                  onPointerEnter={() => setAt(i)}
-                  onClick={() => choose(i)}
-                >
-                  {kind === 'search' ? <Icon name="search" size={20} strokeWidth={2.4} /> : null}
-                  <span className="enck-names-label">
-                    {kind === 'none' ? 'No emoji' : query ? `Search: ${query}` : 'Search'}
-                  </span>
-                </button>
-              ))}
-            </div>
             <EmojiGrid
-              results={results}
+              results={shown}
               taken={taken}
               current={current}
-              at={at - ACTIONS}
+              at={at}
               list={list}
               more={more}
               onScroll={measure}
-              onHover={(k) => setAt(ACTIONS + k)}
-              onChoose={(k) => choose(ACTIONS + k)}
-              empty={query ? `No emoji found for “${query}”` : undefined}
+              onHover={setAt}
+              onChoose={choose}
+              empty={empty}
             />
             <p className="enck-emojis-note" aria-live="polite">
-              {note ?? ' '}
+              {note ?? ' '}
             </p>
             <HintBar
               hints={[
                 { action: 'move', label: 'Move' },
                 { action: 'confirm', label: 'Choose' },
-                { action: 'search', label: 'Search' },
-                { action: 'back', label: 'Cancel' },
+                { actions: ['prev', 'next'], label: 'Categories' },
+                { action: 'search', label: 'Search', onClick: openSearch },
+                { action: 'back', label: 'Cancel', onClick: onClose },
               ]}
             />
           </>
@@ -269,7 +313,7 @@ function EmojiGrid({
             onPointerEnter={() => onHover?.(k)}
             onClick={() => onChoose?.(k)}
           >
-            {emoji}
+            <Emoji emoji={emoji} />
           </button>
         );
       })}
