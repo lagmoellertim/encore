@@ -9,6 +9,7 @@ pub mod paths;
 pub mod singing;
 pub mod state;
 pub mod stems;
+pub mod updates;
 pub mod window;
 
 pub use error::AppError;
@@ -206,7 +207,9 @@ pub fn run() {
         }
     }
 
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     let mut builder = window::configure_builder(builder, is_headless);
 
     #[cfg(debug_assertions)]
@@ -239,10 +242,18 @@ pub fn run() {
     builder = builder
         .manage(state)
         .setup(move |app| {
+            // Events first: the gamepad and update threads started below emit them right away.
+            specta_builder.mount_events(app);
+
             let gamepad_service = gamepad::GamepadService::start(app.handle().clone());
             app.manage(gamepad_service);
 
-            specta_builder.mount_events(app);
+            let install_kind = updates::detect_install_kind(&updates::InstallSignals::current());
+            tracing::info!("Install kind for updates: {:?}", install_kind);
+            let update_service =
+                updates::UpdateService::new(install_kind, app.package_info().version.to_string());
+            update_service.start_background_checks(app.handle().clone());
+            app.manage(update_service);
             reg_setup.set_app_handle(app.handle().clone());
 
             let handle = app.handle();

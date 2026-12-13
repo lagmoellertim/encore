@@ -30,7 +30,13 @@ import {
   loadSongDetails,
   singSessionStart,
   singSessionFinish,
+  updatesStatus,
+  listenUpdateStatus,
 } from '../services/api';
+import type { UpdateStatus } from '../ipc';
+
+/** Settings › About, where the Updates row is (useSettingsFocus's ABOUT_SECTION). */
+const ABOUT_SECTION_INDEX = 6;
 import { events } from '../ipc/bindings';
 import { startDownloadsStore, onDownloadFailed, getDownloadJobs, subscribeDownloads } from './downloads';
 import { micHex, meterLevel, MIC_COLORS } from '../design-system/lib';
@@ -389,6 +395,40 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       if (unlisten) unlisten();
     };
   }, [addToast, openTab, loadSongs]);
+
+  // A new version of Encore: one toast per version per launch (Rust checks at launch and every hour).
+  // During Sing it is held like every toast, and shown once the song is over.
+  const announcedUpdateRef = useRef<string | null>(null);
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let live = true;
+    const announce = (status: UpdateStatus) => {
+      if (status.state.state !== 'available') return;
+      const { version } = status.state;
+      if (announcedUpdateRef.current === version) return;
+      announcedUpdateRef.current = version;
+      const text =
+        status.install.kind === 'self_update'
+          ? `Encore ${version} is ready to install in Settings`
+          : `Encore ${version} is out. Details in Settings`;
+      addToast(text, {
+        type: 'info',
+        durationMs: 8000,
+        onClick: () => openTab('settings', { section: ABOUT_SECTION_INDEX }),
+      });
+    };
+    updatesStatus().then(announce).catch(console.warn);
+    listenUpdateStatus(announce)
+      .then((fn) => {
+        if (live) unlisten = fn;
+        else fn();
+      })
+      .catch(console.warn);
+    return () => {
+      live = false;
+      if (unlisten) unlisten();
+    };
+  }, [addToast, openTab]);
 
   // The app-wide downloads store, started once; a job that turns failed toasts and opens the Downloads shelf
   useEffect(() => {

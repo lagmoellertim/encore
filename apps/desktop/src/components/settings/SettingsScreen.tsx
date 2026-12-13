@@ -3,6 +3,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings, type SettingsPatch } from '../../hooks/useSettings';
+import { useUpdateStatus } from '../../hooks/useUpdateStatus';
 import { gameSound } from '../../audio/gameAudio';
 import { createSource, type Source } from '../../lib/source';
 import type { LibraryFolderInfo, MicColor, PluginInfo } from '../../ipc/bindings';
@@ -61,6 +62,9 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
   const lastProgressRefreshRef = useRef<number>(0);
 
   const calibration = useLatencyCalibration(configuredMics, addToast);
+  const updates = useUpdateStatus(
+    useCallback((message: string, type: 'info' | 'error') => addToast(message, { type }), [addToast])
+  );
   const chooser = useInputChooserData();
 
   const loadFolders = useCallback(async () => {
@@ -296,6 +300,8 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
         scanning={scanning}
         scanCount={scanCount}
         appVersion={appVersion}
+        updateStatus={updates.status}
+        onUpdateAction={updates.run}
         start={start}
         calibration={calibration.progress}
         inputLevels={chooser.levels}

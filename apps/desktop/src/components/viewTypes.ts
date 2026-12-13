@@ -462,6 +462,26 @@ export type BestLineInfo = {
 };
 export type RatingGrade = 'ToneDeaf' | 'Amateur' | 'Wannabe' | 'Hopeful' | 'RisingStar' | 'LeadSinger' | 'Superstar';
 
+// App updates (Settings › About): structurally the generated types in ipc/bindings.ts.
+
+export type InstallKind =
+  { kind: 'development' } | { kind: 'managed'; manager: string } | { kind: 'self_update' } | { kind: 'notify_only' };
+
+export type UpdateState =
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'up_to_date' }
+  | { state: 'available'; version: string }
+  | { state: 'downloading'; version: string; percent: number | null }
+  | { state: 'ready_to_restart'; version: string }
+  | { state: 'failed'; message: string; version: string | null };
+
+export type UpdateStatus = {
+  install: InstallKind;
+  current_version: string;
+  state: UpdateState;
+};
+
 // Plugins: structurally the generated types in ipc/bindings.ts.
 
 export type PluginValue = null | boolean | number | string | PluginValue[] | { [key in string]: PluginValue };
