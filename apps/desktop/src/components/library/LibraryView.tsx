@@ -481,7 +481,14 @@ export function LibraryView(props: LibraryViewProps) {
       if (!song || song.pending || song.download_job_id) return;
       if (k !== at) setIndex(k);
       id = song.id;
-    } else if (item.hasAttribute('data-focus')) id = focusedResult?.id;
+    } else if (item.dataset.rowKey) {
+      // A library result (source rows have no menu): focus it, as the pointer would.
+      const key = item.dataset.rowKey;
+      const row = rows.find((r) => r.key === key);
+      if (row?.kind !== 'lib') return;
+      if (focusedResult?.id !== row.song.id) setSearchFocus({ zone: 'results', key });
+      id = row.song.id;
+    }
     if (!id) return;
     e.preventDefault();
     setSongMenu({ id, cursor: { x: e.clientX, y: e.clientY } });
