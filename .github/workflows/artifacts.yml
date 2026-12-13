@@ -503,10 +503,14 @@ jobs:
           cp "$ICONS/icon.svg" "$F/icon.svg"
           mkdir -p dist
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --version
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+          # Flathub's own builder: it brings a current Flatpak, which the manifest's
+          # --device-if (Flatpak 1.17+) needs; Ubuntu's flatpak-builder is older.
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+          flatpak run org.flatpak.Builder --version
+          flatpak run org.flatpak.Builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo="$F/repo" "$F/build-dir" "$F/de.lagmoellertim.encore.yml"
-          flatpak build-bundle "$F/repo" "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" de.lagmoellertim.encore \
+          flatpak run --command=flatpak org.flatpak.Builder build-bundle "$F/repo" \
+            "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" de.lagmoellertim.encore \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - name: Explain AppStream compose failure
         if: failure()

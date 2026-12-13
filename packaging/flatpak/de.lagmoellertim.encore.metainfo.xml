@@ -7,13 +7,57 @@
     <name>Tim-Luca Lagmöller</name>
   </developer>
   <name>Encore</name>
-  <summary>Party karaoke for your TV</summary>
+  <summary>Karaoke game for singing with friends</summary>
   <description>
     <p>
-      Encore is party karaoke for a TV: a group on the couch passing microphones around and singing UltraStar songs.
-      Driven by game controller or keyboard, with the mouse as a convenience, designed for 1080p TV viewing from about 3 meters away.
+      Encore is a karaoke game for singing with friends. Pick a song from your UltraStar library,
+      grab a mic and sing. You're scored as you go, and at the end you see who sang best.
+    </p>
+    <p>
+      You can sing alone, in pairs or with the whole group, duets included. Encore works with
+      a gamepad, a keyboard or a mouse.
+    </p>
+    <p>
+      No songs are included. Encore plays the UltraStar songs you already have, or songs you get through a plugin.
     </p>
   </description>
+  <url type="homepage">https://github.com/lagmoellertim/encore</url>
+  <url type="bugtracker">https://github.com/lagmoellertim/encore/issues</url>
+  <url type="vcs-browser">https://github.com/lagmoellertim/encore</url>
+  <url type="donation">https://github.com/sponsors/lagmoellertim</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#f4efe6</color>
+    <color type="primary" scheme_preference="dark">#14110f</color>
+  </branding>
+  <recommends>
+    <control>gamepad</control>
+  </recommends>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Pick a song from your library</caption>
+      <image>https://raw.githubusercontent.com/lagmoellertim/encore/main/.github/screenshots/library.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sing a duet with friends</caption>
+      <image>https://raw.githubusercontent.com/lagmoellertim/encore/main/.github/screenshots/sing.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>See who sang best</caption>
+      <image>https://raw.githubusercontent.com/lagmoellertim/encore/main/.github/screenshots/results.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose who sings which part</caption>
+      <image>https://raw.githubusercontent.com/lagmoellertim/encore/main/.github/screenshots/get-ready.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The main menu</caption>
+      <image>https://raw.githubusercontent.com/lagmoellertim/encore/main/.github/screenshots/main-menu.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">de.lagmoellertim.encore.desktop</launchable>
   <provides>
     <binary>encore</binary>
@@ -24,6 +68,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.1" date="2026-12-12">
+      <description>
+        <p>Vocal splitting works in every package: each one now ships the graphics library it needs.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-17">
       <description>
         <p>Encore initial release.</p>
