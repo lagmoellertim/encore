@@ -78,6 +78,21 @@ for (const perDraw of [1, 2, 94]) {
   assert.ok(spans[0][1] <= 1.0 + 1e-9 && spans[1][0] >= 2.0, 'gap where nothing scored');
 }
 
+// A note sung late: once its fill reaches the end, Rust puts further credit just before the fill.
+// Those spans join the fill, so the whole credit shows (issue #2).
+{
+  const fills: NoteFills = new Map();
+  const [first] = sung(1000, 1100, 1089.3, 1100);
+  const before = (from: number, to: number): SingPitchFrame => ({
+    ...first,
+    credit: { ...first.credit!, from_ms: from, to_ms: to },
+  });
+  addCredits(fills, 1, [first, before(1078.6, 1089.3), before(1067.9, 1078.6), before(1057.2, 1067.9)]);
+  const spans = fills.get(noteKey(0, 1000))?.get(1) ?? [];
+  assert.strictEqual(spans.length, 1, 'one block');
+  assert.ok(Math.abs(filledSeconds(fills, noteKey(0, 1000), 1) - 0.0428) < 1e-6, 'all four frames show');
+}
+
 // Mics and parts keep their own fills.
 {
   const fills: NoteFills = new Map();

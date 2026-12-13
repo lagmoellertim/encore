@@ -204,6 +204,7 @@ pub fn debug_inject_pitch(
         &encore_audio::PitchHop {
             pitch: Some(pitch),
             timestamp_ms: None,
+            captured_at: None,
         },
     );
 

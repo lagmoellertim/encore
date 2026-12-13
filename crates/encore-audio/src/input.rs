@@ -351,6 +351,10 @@ pub struct PitchHop {
     pub pitch: Option<PitchResult>,
     /// Song time of the hop on clock-synchronized streams (fake mics); `None` on live devices.
     pub timestamp_ms: Option<f64>,
+    /// When the hop's last sample was captured, on live devices. A device hands over several hops
+    /// at once and their processing can lag behind, so the Sing session places each hop on the
+    /// song clock by this, not by when it got to it.
+    pub captured_at: Option<std::time::Instant>,
 }
 
 /// Input chunks handed from the cpal callback to the stream's pitch thread, and the buffers kept
@@ -668,9 +672,15 @@ impl MicProcessor {
                 let near_voice = window_rms >= near_voice_threshold;
                 let scored = if near_voice { result } else { None };
                 if let Some(ref sender) = self.pitch_sender {
+                    // The chunk ends at `captured`; the window ends this many samples before that.
+                    let after_window = self.sample_accumulator.len() - Self::WINDOW_SIZE;
+                    let captured_at = captured.checked_sub(std::time::Duration::from_secs_f64(
+                        after_window as f64 / self.sample_rate as f64,
+                    ));
                     let _ = sender.try_send(PitchHop {
                         pitch: scored.clone(),
                         timestamp_ms: hop_time_ms,
+                        captured_at,
                     });
                 }
                 self.hop_results.push(scored);
