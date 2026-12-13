@@ -18,6 +18,11 @@ on:
         description: 'Create a GitHub release draft'
         type: boolean
         default: false
+      # To build a release-please draft again (its own build failed): its tag, such as v0.2.0.
+      release_tag:
+        description: 'Add the packages to this existing release draft instead (its tag, like v0.2.0)'
+        type: string
+        default: ''
   # release-please.yml calls this once it has created a release draft and its tag; the packages are
   # added to that draft.
   workflow_call:
@@ -62,9 +67,10 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          # tauri.conf.json takes its version from apps/desktop/package.json, which release-please bumps.
+          version=$(node -p "require('./apps/desktop/package.json').version")
           if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$version" ]; then
-            echo "::error::The release is $RELEASE_TAG but tauri.conf.json says $version (release-please-config.json extra-files)"
+            echo "::error::The release is $RELEASE_TAG but apps/desktop/package.json says $version (release-please-config.json extra-files)"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

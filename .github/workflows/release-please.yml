@@ -89,7 +89,7 @@ jobs:
           # The Prettier version of pnpm-lock.yaml, and the repository's .prettierrc.json.
           prettier=$(sed -nE 's/^  prettier@([0-9.]+):$/\1/p' pnpm-lock.yaml | head -n1)
           npx --yes "prettier@$prettier" --write package.json apps/desktop/package.json \
-            tools/dev-harness/package.json apps/desktop/src-tauri/tauri.conf.json
+            tools/dev-harness/package.json
           if git diff --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -102,6 +102,8 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/artifacts.yml
+    # The updater signing key (TAURI_SIGNING_PRIVATE_KEY): a called workflow gets no secrets otherwise.
+    secrets: inherit
     with:
       macos: true
       windows: true
