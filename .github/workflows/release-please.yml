@@ -70,6 +70,7 @@ jobs:
   # - release-please bumps the workspace version in Cargo.toml but not Cargo.lock, which lists every
   #   workspace crate's version.
   # - It writes JSON files in its own layout; Prettier puts them back in the repository's.
+  # - The AppStream metainfo gets the release's entry, which software centres show as its notes.
   release-pr:
     needs: release-please
     if: ${{ needs.release-please.outputs.pr }}
@@ -83,9 +84,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Update Cargo.lock and format the version files
+      - name: Update Cargo.lock, the metainfo and format the version files
         run: |
           cargo update --workspace
+          node scripts/metainfo-release.ts "$(jq -r '.["."]' .release-please-manifest.json)"
           # The Prettier version of pnpm-lock.yaml, and the repository's .prettierrc.json.
           prettier=$(sed -nE 's/^  prettier@([0-9.]+):$/\1/p' pnpm-lock.yaml | head -n1)
           npx --yes "prettier@$prettier" --write package.json apps/desktop/package.json \
@@ -93,7 +95,7 @@ jobs:
           if git diff --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -am 'chore: update Cargo.lock and format the version files for the release'
+          git commit -am 'chore: update Cargo.lock, the metainfo and format the version files for the release'
           git push
 
   build:
