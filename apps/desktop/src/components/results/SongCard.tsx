@@ -31,7 +31,12 @@ function useCount(to: number, delay: number, still: boolean, ms = 900): number {
       if (t < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // A hidden or throttled window may never run animation frames: the count still ends on its value.
+    const end = window.setTimeout(() => setV(to), delay + ms + 50);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(end);
+    };
   }, [to, delay, still, ms]);
   return v;
 }
