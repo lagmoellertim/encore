@@ -323,7 +323,9 @@ function EmojiGrid({
               onPointerEnter={() => onHover?.(k)}
               onClick={() => onChoose?.(k)}
             >
-              <Emoji emoji={emoji} />
+              <span className="enck-emoji-glyph">
+                <Emoji emoji={emoji} />
+              </span>
             </button>
           );
         })}

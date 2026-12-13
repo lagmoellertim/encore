@@ -1033,19 +1033,32 @@
 .enck-emoji.is-focus {
   background: var(--enc-ivory);
 }
+/* Taken: the tile stays, the emoji fades. Focused, it keeps its dark tile with an ivory ring rather than the ivory
+   fill, which can't be chosen here. */
 .enck-emoji.is-taken {
-  opacity: 0.3;
   cursor: not-allowed;
 }
+.enck-emoji-glyph {
+  display: contents;
+}
+.enck-emoji.is-taken .enck-emoji-glyph {
+  display: inline-block;
+  opacity: 0.3;
+  filter: grayscale(0.5);
+}
 .enck-emoji.is-taken.is-focus {
-  opacity: 0.55;
+  background: var(--enc-raised);
+  box-shadow: inset 0 0 0 3px var(--enc-ivory);
+}
+.enck-emoji.is-taken.is-focus .enck-emoji-glyph {
+  opacity: 0.6;
 }
 .enck-emojis-empty {
   margin: 0;
   font-size: 18px;
   color: var(--enc-text-2);
 }
-/* Who has a taken emoji: an ivory tip over the focused tile, pointing down at it. It sits outside the grid (whose scroll
+/* Who has a taken emoji: a dark tip over the focused tile, pointing down at it. It sits outside the grid (whose scroll
    and fade would clip it), so on the top row it goes under the tile instead of across the tabs. */
 .enck-emojis-gridwrap {
   position: relative;
@@ -1059,24 +1072,29 @@
   transform: translate(-50%, calc(-100% - 12px));
   padding: 10px 16px;
   border-radius: var(--enc-r-m);
-  background: var(--enc-ivory);
-  color: var(--enc-ink);
+  border: 1px solid var(--enc-line);
+  background: var(--enc-raised-2);
+  color: var(--enc-ivory);
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
   animation: enck-emoji-tip-in 0.14s var(--enc-ease-out) both;
 }
+/* Its point: a square turned on its corner, half of it showing past the tip's edge with the tip's border */
 .enck-emoji-tip::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 100%;
-  margin-left: -8px;
-  border: 8px solid transparent;
-  border-top-color: var(--enc-ivory);
-  border-bottom: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--enc-raised-2);
+  border-right: 1px solid var(--enc-line);
+  border-bottom: 1px solid var(--enc-line);
+  transform: rotate(45deg);
 }
 .enck-emoji-tip.is-below {
   transform: translate(-50%, 12px);
@@ -1085,9 +1103,10 @@
 .enck-emoji-tip.is-below::after {
   top: auto;
   bottom: 100%;
-  border-top: 0;
-  border-top-color: transparent;
-  border-bottom: 8px solid var(--enc-ivory);
+  margin: 0 0 -6px -6px;
+  border: 0;
+  border-left: 1px solid var(--enc-line);
+  border-top: 1px solid var(--enc-line);
 }
 @keyframes enck-emoji-tip-in-below {
   from {
