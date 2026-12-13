@@ -438,6 +438,7 @@ export function LibraryView(props: LibraryViewProps) {
     h: number;
     flip: boolean;
     up: boolean;
+    below: boolean;
   } | null>(null);
   useLayoutEffect(() => {
     const box = leftRef.current;
@@ -446,22 +447,32 @@ export function LibraryView(props: LibraryViewProps) {
     const b = box.getBoundingClientRect();
     const scale = b.width / box.offsetWidth || 1;
     let r = { left: songMenu.cursor?.x ?? 0, top: songMenu.cursor?.y ?? 0, width: 0, height: 0 };
+    let row = false;
     if (!songMenu.cursor) {
       const item = box.querySelector<HTMLElement>('[data-tile-index][data-focus], .encl-result[data-focus]');
       if (!item) return setMenuAt(null);
       r = item.getBoundingClientRect();
+      row = item.classList.contains('encl-result');
     }
     const x = (r.left - b.left) / scale;
     const y = (r.top - b.top) / scale;
     const w = r.width / scale;
-    // At the pointer the list opens down and right, or up and left where there's no room.
+    const h = r.height / scale;
+    // Beside a tile, on the side with room. Under a search result (over it near the bottom), on its right end: beside
+    // it the list would cover the letter grid or leave the panel. At the pointer it opens down and right, or up and
+    // left.
+    const LIST_W = 280;
+    const LIST_H = 160;
+    const right = x + w + LIST_W <= box.offsetWidth;
+    const below = row || (!songMenu.cursor && !right && x - LIST_W < 0);
     setMenuAt({
       x,
       y,
       w,
-      h: r.height / scale,
-      flip: x + w + 280 > box.offsetWidth,
-      up: !!songMenu.cursor && y + 160 > box.offsetHeight,
+      h,
+      flip: !below && !right,
+      below,
+      up: songMenu.cursor ? y + LIST_H > box.offsetHeight : below && y + h + LIST_H > box.offsetHeight,
     });
   }, [songMenu]);
   const [confirmDelete, setConfirmDelete] = useState<SongSummary | null>(null);
@@ -846,6 +857,7 @@ export function LibraryView(props: LibraryViewProps) {
             'encl-song-menu-anchor',
             songMenu.cursor && 'at-pointer',
             menuAt.flip && 'is-flipped',
+            menuAt.below && 'is-below',
             menuAt.up && 'is-up'
           )}
           style={{ left: menuAt.x, top: menuAt.y, width: menuAt.w, height: menuAt.h }}

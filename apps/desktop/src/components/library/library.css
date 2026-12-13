@@ -948,3 +948,12 @@
   left: auto;
   right: 0;
 }
+.encl-song-menu-anchor.is-below > .enck-dropdown {
+  top: calc(100% + 8px);
+  left: auto;
+  right: 0;
+}
+.encl-song-menu-anchor.is-below.is-up > .enck-dropdown {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
