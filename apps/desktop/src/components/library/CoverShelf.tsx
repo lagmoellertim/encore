@@ -220,6 +220,13 @@ export function CoverShelf({
             hovered.current = k;
             onHover(k);
           }}
+          // A right-click focuses the song under the pointer as hovering does, so nothing moves under its menu. After the
+          // wheel the pointer can rest on a song that slid under it, which fires no hover.
+          onContextMenu={() => {
+            if (k === index || !onHover) return;
+            hovered.current = k;
+            onHover(k);
+          }}
         >
           <span className="enck-arriving-art">
             {s.cover ? (
