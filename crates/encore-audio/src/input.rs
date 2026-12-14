@@ -331,6 +331,9 @@ pub struct PitchHop {
     /// at once and their processing can lag behind, so the Sing session places each hop on the
     /// song clock by this, not by when it got to it.
     pub captured_at: Option<std::time::Instant>,
+    /// RMS of a hop the detector found no clear pitch in, when it passed the near-voice check
+    /// (a consonant or breath in a sung note). `None` for pitched hops and for quiet ones.
+    pub level: Option<f32>,
 }
 
 /// Input chunks handed from the cpal callback to the stream's pitch thread, and the buffers kept
@@ -646,6 +649,7 @@ impl MicProcessor {
                 // Near-voice check: only a hop clearly above the room floor goes to scoring. Bleed
                 // from the speakers sits at the floor, so it cannot earn points.
                 let near_voice = window_rms >= near_voice_threshold;
+                let level = (near_voice && result.is_none()).then_some(window_rms);
                 let scored = if near_voice { result } else { None };
                 if let Some(ref sender) = self.pitch_sender {
                     // The chunk ends at `captured`; the window ends this many samples before that.
@@ -657,6 +661,7 @@ impl MicProcessor {
                         pitch: scored.clone(),
                         timestamp_ms: hop_time_ms,
                         captured_at,
+                        level,
                     });
                 }
                 self.hop_results.push(scored);

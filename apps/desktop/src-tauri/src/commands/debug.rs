@@ -205,6 +205,7 @@ pub fn debug_inject_pitch(
             pitch: Some(pitch),
             timestamp_ms: None,
             captured_at: None,
+            level: None,
         },
     );
 

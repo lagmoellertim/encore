@@ -166,6 +166,18 @@ impl PitchPipeline {
         song_position_ms: f64,
         song: Option<&Song>,
     ) -> ProcessedPitchFrame {
+        self.process_frame_with_level(pitch, None, song_position_ms, song)
+    }
+
+    /// As `process_frame`, with the level of a hop the detector found no clear pitch in. The frame
+    /// carries it as `rms`, so scoring can tell a consonant in a sung note from silence.
+    pub fn process_frame_with_level(
+        &mut self,
+        pitch: Option<&PitchResult>,
+        level: Option<f32>,
+        song_position_ms: f64,
+        song: Option<&Song>,
+    ) -> ProcessedPitchFrame {
         let mic_local_ms = song_position_ms - self.config.mic_latency_ms;
 
         // 1. Find active note for this singer at mic_local_ms with short-note lead/tail tolerance
@@ -185,7 +197,7 @@ impl PitchPipeline {
             (0.016f32, 0.58f32)
         };
 
-        let raw_rms = pitch.map(|p| p.rms).unwrap_or(0.0);
+        let raw_rms = pitch.map(|p| p.rms).or(level).unwrap_or(0.0);
         let raw_clarity = pitch.map(|p| p.clarity).unwrap_or(0.0);
         let is_voicing = pitch.is_some() && raw_rms >= min_rms && raw_clarity >= min_clarity;
         self.was_voicing = is_voicing;

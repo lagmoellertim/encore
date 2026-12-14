@@ -226,8 +226,9 @@ impl SingSession {
             if hop.pitch.is_some() {
                 slot.received_frames = true;
             }
-            let frame = slot.pipeline.process_frame(
+            let frame = slot.pipeline.process_frame_with_level(
                 hop.pitch.as_ref(),
+                hop.level,
                 song_ms,
                 Some(&self.transposed_song),
             );
@@ -494,6 +495,7 @@ mod tests {
                         chunk_end
                             - std::time::Duration::from_secs_f64((11 - i) as f64 * HOP_MS / 1000.0),
                     ),
+                    level: None,
                 };
                 hop_song_ms(&hop, 10_000.0, now)
             })
@@ -510,12 +512,14 @@ mod tests {
             pitch: None,
             timestamp_ms: Some(1234.0),
             captured_at: Some(now),
+            level: None,
         };
         assert_eq!(hop_song_ms(&fake, 10_000.0, now), 1234.0);
         let injected = PitchHop {
             pitch: None,
             timestamp_ms: None,
             captured_at: None,
+            level: None,
         };
         assert_eq!(hop_song_ms(&injected, 10_000.0, now), 10_000.0);
     }
