@@ -68,6 +68,14 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.2" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Pitch marker keeps its octave on held notes and holds through short dropouts (#53)</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.3.2</url>
+    </release>
     <release version="0.3.1" date="2026-12-14">
       <description>
         <ul>
