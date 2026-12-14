@@ -68,6 +68,15 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.1" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Sharp installer art on scaled displays (bd-later.6)</li>
+          <li>Song menu follows the mouse</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.3.1</url>
+    </release>
     <release version="0.3.0" date="2026-12-14">
       <description>
         <ul>
