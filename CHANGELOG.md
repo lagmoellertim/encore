@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.0 (2026-12-14)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Features
+* feat: Homebrew tap and Flatpak repository by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/37
+* feat(windows): brand the NSIS installer like the DMG (bd-later.6) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/40
+* feat(library): song menu with favorite and delete, sort as one dropdown by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/46
+* feat: What's new, Credits and Licences in Settings › About by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/54
+* feat(audio): play every song at one loudness (-14 LUFS) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/55
+### 🐛 Bug fixes
+* fix(ci): sign release builds and keep tauri.conf.json out of release-please by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/33
+* fix(ci): run the Flatpak builder under a D-Bus session by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/35
+* fix: no focus outline on tab bar tabs (bd-693) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/41
+* fix: show the remove-mic question over the whole screen and dither dialog veils by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/42
+* fix: plugin selects and row clicks use the value edit mode (bd-zjv) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/43
+* fix: Get Ready song card keeps its meta line on one line and its controls inside the card (bd-81t) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/45
+* fix: keep the Library preview playing when a sort or shelf change lands on the same song (bd-sab) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/44
+* fix: emoji picker gets category tabs and the same Noto 3D emojis on every system (bd-u1t) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/48
+* fix: long lyric lines shrink to fit their lane, lead-in dots sit directly in front (bd-pfl) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/49
+* fix: previews play the song through and loop from its start (bd-3tg) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/52
+* fix: notes sung on pitch fill on the lane again, whatever their start time (bd-02n) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/51
+* fix(audio): decode loud songs without clipping (symphonia 0.6) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/36
+* fix(sing): keep lyrics fully opaque by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/57
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.2.0...v0.3.0
+
 ## 0.2.0 (2026-12-13)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
