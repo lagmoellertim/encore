@@ -48,7 +48,26 @@ pub fn get_ready_setup(
     state: State<'_, AppState>,
     song_id: String,
 ) -> Result<GetReadySetup, AppError> {
+    measure_video_bars_ahead(&state.store, &song_id);
     get_ready_setup_internal(&state.store, &state.mic_registry, &song_id)
+}
+
+/// Measures the black bars baked into the song's video while Get Ready is up, so the Sing
+/// screen has them for its first frame even on the song's first play. Kept, so later plays
+/// skip this.
+fn measure_video_bars_ahead(store: &Store, song_id: &str) {
+    let Ok(Some(song)) = store.get_song(song_id) else {
+        return;
+    };
+    let Some(video) = song.video_path.filter(|v| !v.contains("://")) else {
+        return;
+    };
+    let Some(ffmpeg_bin) = encore_audio::ffmpeg_path() else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        encore_audio::video_bars::measure_video_bars(&ffmpeg_bin, &video).await;
+    });
 }
 
 #[tauri::command]

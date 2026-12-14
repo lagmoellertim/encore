@@ -12,6 +12,7 @@ pub mod singing;
 pub mod state;
 pub mod stems;
 pub mod updates;
+pub mod video_bars;
 pub mod window;
 
 pub use error::AppError;
@@ -106,6 +107,9 @@ pub fn run() {
     let db_path = data_dir.join("encore.db");
     let store = encore_store::Store::open(&db_path).expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
+    encore_audio::video_bars::set_video_bars_cache(std::sync::Arc::new(
+        video_bars::StoreVideoBars(store.clone()),
+    ));
     // Download jobs don't outlive the app, so neither do their pending and failed rows.
     match store.clear_pending() {
         Ok(0) => {}
