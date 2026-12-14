@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 (2026-12-14)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🐛 Bug fixes
+* fix(windows): sharp installer art on scaled displays (bd-later.6) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/62
+* fix(library): song menu follows the mouse by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/64
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.3.0...v0.3.1
+
 ## 0.3.0 (2026-12-14)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
