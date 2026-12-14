@@ -488,8 +488,7 @@ jobs:
           cp "$ICONS/icon.svg" "$F/icon.svg"
           mkdir -p dist
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          # Flathub's own builder: it brings a current Flatpak, which the manifest's
-          # --device-if (Flatpak 1.17+) needs; Ubuntu's flatpak-builder is older.
+          # Flathub's own builder: it brings a current Flatpak; Ubuntu's flatpak-builder is older.
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
           flatpak run org.flatpak.Builder --version
           # The builder installs the SDK through Flatpak, which needs a session D-Bus; runners have none.
