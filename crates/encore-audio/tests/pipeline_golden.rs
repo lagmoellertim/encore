@@ -126,7 +126,8 @@ fn test_pitch_pipeline_golden_run() {
     if update_golden {
         let json =
             serde_json::to_string_pretty(&trace).expect("Failed to serialize pipeline golden json");
-        std::fs::write(&golden_json, json).expect("Failed to write pipeline golden json");
+        // Ends in a newline, as Prettier (format-check-web) wants it.
+        std::fs::write(&golden_json, json + "\n").expect("Failed to write pipeline golden json");
         println!(
             "Wrote pipeline golden trace to {:?} ({} points)",
             golden_json,
