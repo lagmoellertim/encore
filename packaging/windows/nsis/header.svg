@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 57" width="150" height="57">
-  <!-- NSIS inner-page header (150x57, right of the page title; rendered to header.bmp by make-art.sh).
+  <!-- NSIS inner-page header (150x57 at 2x, right of the page title; rendered to header.bmp by make-art.sh).
        Windows draws the header on white, so only the app icon sits at the right edge. -->
   <rect width="150" height="57" fill="#ffffff"/>
   <!-- the app icon (apps/desktop/src-tauri/icons/icon.svg) -->
