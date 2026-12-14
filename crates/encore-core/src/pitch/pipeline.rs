@@ -88,7 +88,7 @@ pub struct ProcessedPitchFrame {
     pub octave_offset: i32,
     /// Raw MIDI note from detector (after plosive filter & harmonic fold)
     pub raw_midi: f32,
-    /// Filtered MIDI note after 3-point median filter
+    /// MIDI note the marker is built from (the raw reading: there is no median filter any more)
     pub filtered_midi: f32,
     /// Detection clarity / confidence (0.0 to 1.0)
     pub clarity: f32,
@@ -101,11 +101,19 @@ pub struct ProcessedPitchFrame {
 /// How far past a tritone from the note a reading must be before the marker changes octave.
 const OCTAVE_HYSTERESIS: f32 = 1.5;
 
+/// Marker smoothing is a one-euro filter: its cutoff rises with how fast the pitch moves, so a
+/// held note stays calm while a real pitch change is followed at once. This is the cutoff at rest
+/// (Hz)...
+const SMOOTH_MIN_CUTOFF_HZ: f32 = 1.0;
+/// ...and how much each semitone per second of movement raises it.
+const SMOOTH_BETA: f32 = 0.15;
+/// The hop length the filter assumes when frames give no usable spacing (2048/512 at 48 kHz).
+const DEFAULT_HOP_S: f32 = 512.0 / 48_000.0;
+
 #[derive(Debug, Clone)]
 pub struct PitchPipeline {
     pub config: PipelineConfig,
     prev_raw_midi: Option<f32>,
-    rolling_window: Vec<f32>,
     was_voicing: bool,
     /// The octave offset the marker is projected with (`filtered_midi - offset`).
     octave_offset: Option<i32>,
@@ -113,6 +121,8 @@ pub struct PitchPipeline {
     prev_display_pitch: Option<f32>,
     prev_active_note_start_ms: Option<f64>,
     marker_alpha: f32,
+    /// Song time of the previous frame, for the smoothing time step.
+    prev_mic_local_ms: Option<f64>,
 }
 
 impl PitchPipeline {
@@ -120,25 +130,25 @@ impl PitchPipeline {
         Self {
             config,
             prev_raw_midi: None,
-            rolling_window: Vec::with_capacity(4),
             was_voicing: false,
             octave_offset: None,
             prev_smoothed: None,
             prev_display_pitch: None,
             prev_active_note_start_ms: None,
             marker_alpha: 0.0,
+            prev_mic_local_ms: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.prev_raw_midi = None;
-        self.rolling_window.clear();
         self.was_voicing = false;
         self.octave_offset = None;
         self.prev_smoothed = None;
         self.prev_display_pitch = None;
         self.prev_active_note_start_ms = None;
         self.marker_alpha = 0.0;
+        self.prev_mic_local_ms = None;
     }
 
     pub fn process(
@@ -245,34 +255,9 @@ impl PitchPipeline {
         }
         self.prev_raw_midi = Some(raw_midi);
 
-        // 5. 3-Point Rolling Median Filter
-        let is_intentional_leap = (raw_midi - prev_raw).abs() >= 2.5 && raw_clarity >= 0.85;
-        let is_new_onset =
-            (!was_voicing && is_voicing) || is_intentional_leap || self.rolling_window.is_empty();
-
-        let filtered_midi = if is_new_onset {
-            self.rolling_window.clear();
-            self.rolling_window.push(raw_midi);
-            raw_midi
-        } else {
-            self.rolling_window.push(raw_midi);
-            if self.rolling_window.len() > 3 {
-                self.rolling_window.remove(0);
-            }
-            match self.rolling_window.len() {
-                1 => self.rolling_window[0],
-                2 => (self.rolling_window[0] + self.rolling_window[1]) / 2.0,
-                _ => {
-                    let mut sorted = [
-                        self.rolling_window[0],
-                        self.rolling_window[1],
-                        self.rolling_window[2],
-                    ];
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    sorted[1]
-                }
-            }
-        };
+        // 5. No median filter: it held every pitch change back by a hop and still let a single
+        // wild reading through as a two-hop step. The smoothing in step 7 handles both.
+        let filtered_midi = raw_midi;
 
         // 6. Octave projection: with octave tolerance the sung pitch is shown in the octave
         // nearest the note it is sung against (the active note, or between notes the nearest one
@@ -309,7 +294,9 @@ impl PitchPipeline {
             filtered_midi
         };
 
-        // 7. Continuous Fluid Smoothing with Adaptive Slew Rate Limiter
+        // 7. Smoothing: a one-euro filter (see SMOOTH_MIN_CUTOFF_HZ). A slow wobble on a held note
+        // is smoothed hard; a jump moves the cutoff up, so the marker follows a new note within a
+        // hop or two instead of easing towards it.
         let last_note_start = self.prev_active_note_start_ms;
         let is_new_note_transition = active_note.is_some()
             && last_note_start.is_some()
@@ -322,18 +309,20 @@ impl PitchPipeline {
         let is_phrase_onset =
             (!was_voicing && is_voicing && was_invisible) || self.prev_smoothed.is_none();
 
-        let smoothed = if is_phrase_onset {
-            target_pitch
-        } else {
-            let prev = self.prev_smoothed.unwrap_or(target_pitch);
-            let delta = (target_pitch - prev).abs();
-            let t = ((delta - 0.4) / 1.2).clamp(0.0, 1.0);
-            let smooth_factor = t * t * (3.0 - 2.0 * t);
-            let dynamic_alpha = 0.30 + 0.55 * smooth_factor;
-            let raw_step = (target_pitch - prev) * dynamic_alpha;
-            let max_step = if delta > 1.8 { 6.0 } else { 2.5 };
-            let step = raw_step.signum() * raw_step.abs().min(max_step);
-            prev + step
+        let dt = self
+            .prev_mic_local_ms
+            .map(|prev| ((mic_local_ms - prev) / 1000.0) as f32)
+            .filter(|dt| (0.002..=0.1).contains(dt))
+            .unwrap_or(DEFAULT_HOP_S);
+        self.prev_mic_local_ms = Some(mic_local_ms);
+        let smoothed = match self.prev_smoothed {
+            Some(prev) if !is_phrase_onset => {
+                let speed = (target_pitch - prev).abs() / dt;
+                let cutoff = SMOOTH_MIN_CUTOFF_HZ + SMOOTH_BETA * speed;
+                let alpha = 1.0 / (1.0 + 1.0 / (std::f32::consts::TAU * cutoff * dt));
+                prev + alpha * (target_pitch - prev)
+            }
+            _ => target_pitch,
         };
         self.prev_smoothed = Some(smoothed);
 
@@ -868,7 +857,9 @@ mod tests {
             assert!(frame.active_note.is_some());
             assert_eq!(frame.active_note.as_ref().unwrap().pitch, 16);
             if i == 0 {
-                // Glide across visible gap from pitch 12 towards 16
+                // A big jump raises the one-euro cutoff: most of the way from 12 in one frame
+                assert!(frame.display_pitch > 15.0 && frame.display_pitch < 16.0);
+            } else if i == 1 {
                 assert!((frame.display_pitch - 16.0).abs() < 0.2);
             } else {
                 // Centerline lock once arrived

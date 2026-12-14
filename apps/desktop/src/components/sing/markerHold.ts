@@ -9,7 +9,7 @@
  */
 
 /** Dropouts up to this long, in ms of song time, keep the marker as it was (issue #53). */
-export const MARKER_HOLD_MS = 60;
+export const MARKER_HOLD_MS = 80;
 
 export interface HoldReading {
   /** Song position of the reading, in ms. */
