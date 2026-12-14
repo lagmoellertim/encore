@@ -110,7 +110,9 @@ footer {
 }
 .brand img {
   border-radius: 9px;
-  box-shadow: 0 0 0 1px rgb(244 239 230 / 0.14), 0 4px 14px rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 0 0 1px rgb(244 239 230 / 0.14),
+    0 4px 14px rgb(0 0 0 / 0.5);
 }
 .top nav {
   display: flex;
@@ -146,7 +148,9 @@ footer {
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
-  transition: background 160ms var(--ease), color 160ms var(--ease);
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease);
 }
 .eyebrow:hover {
   background: var(--raised-2);
@@ -198,7 +202,9 @@ h1 {
   padding: 14px 26px;
   border-radius: var(--r-l);
   text-decoration: none;
-  transition: transform 160ms var(--ease), background 160ms var(--ease);
+  transition:
+    transform 160ms var(--ease),
+    background 160ms var(--ease);
 }
 .btn:active {
   transform: scale(0.98);
@@ -426,7 +432,6 @@ footer span {
   }
 }
 @media (max-width: 600px) {
-
   .top nav a:not(:last-child) {
     display: none;
   }

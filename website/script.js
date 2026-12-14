@@ -14,7 +14,9 @@ function macChip() {
     const name = (info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || '';
     if (/Apple M\d/i.test(name)) return 'arm';
     if (/Intel|AMD|Radeon|NVIDIA/i.test(name)) return 'intel';
-  } catch {}
+  } catch {
+    // No WebGL: no guess.
+  }
   return '';
 }
 
@@ -24,9 +26,14 @@ async function detect() {
   let arch = '';
   try {
     arch = (await navigator.userAgentData?.getHighEntropyValues(['architecture']))?.architecture || '';
-  } catch {}
+  } catch {
+    // Not offered, or refused: the user agent decides.
+  }
   // Phones, tablets and Chromebooks get no guess. An iPad's Safari says it is a Mac; only its touch screen gives it away.
-  if (/iPhone|iPad|Android|CrOS|Chrome OS/i.test(ua + platform) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1))
+  if (
+    /iPhone|iPad|Android|CrOS|Chrome OS/i.test(ua + platform) ||
+    (/Mac/i.test(platform) && navigator.maxTouchPoints > 1)
+  )
     return null;
   if (/Mac/i.test(platform)) {
     const chip = arch === 'arm' ? 'arm' : arch === 'x86' ? 'intel' : macChip();
@@ -42,7 +49,11 @@ async function detect() {
   }
   if (/Linux|X11/i.test(platform + ua)) {
     const arm = arch === 'arm' || /aarch64|arm64/i.test(ua);
-    return { os: 'linux', file: `encore-linux-${arm ? 'aarch64' : 'x86_64'}.AppImage`, sub: arm ? 'for Linux on ARM' : 'for Linux' };
+    return {
+      os: 'linux',
+      file: `encore-linux-${arm ? 'aarch64' : 'x86_64'}.AppImage`,
+      sub: arm ? 'for Linux on ARM' : 'for Linux',
+    };
   }
   return null;
 }
@@ -77,7 +88,7 @@ fetch('version.json', { cache: 'no-cache' })
   .catch(() =>
     fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((rel) => versionText(rel.tag_name.replace(/^v/, ''), rel.published_at)),
+      .then((rel) => versionText(rel.tag_name.replace(/^v/, ''), rel.published_at))
   )
   .then((text) => {
     localStorage.setItem('encore-version-2', text);

@@ -82,5 +82,12 @@ export default tseslint.config(
     languageOptions: {
       globals: globals.node,
     },
+  },
+  {
+    // The download website's scripts run in the visitor's browser.
+    files: ['website/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
   }
 );

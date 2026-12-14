@@ -10,7 +10,10 @@
   const GLOW = ['#ff6b4a', '#ff6fb5', '#9c7bff', '#c0567a', '#ff6fb5'];
   const HOLD = 4200;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let current = 0, timer = 0, inView = false, hovered = false;
+  let current = 0,
+    timer = 0,
+    inView = false,
+    hovered = false;
 
   function show(i) {
     current = (i + shots.length) % shots.length;
