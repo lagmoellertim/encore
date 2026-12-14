@@ -454,6 +454,14 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                         }
                     }
                 }
+                SDL_EventType::GAMEPAD_REMOVED => {
+                    let id = unsafe { event.gdevice.which };
+                    if let Some(pad) = pads.remove(&id) {
+                        // SAFETY: the handle was opened by SDL_OpenGamepad and is closed once.
+                        unsafe { sdl::gamepad::SDL_CloseGamepad(pad.handle) };
+                        devices_changed = true;
+                    }
+                }
                 SDL_EventType::GAMEPAD_BUTTON_DOWN | SDL_EventType::GAMEPAD_BUTTON_UP => {
                     let b = unsafe { event.gbutton };
                     let active = pad_is_active(&pads, b.which);
