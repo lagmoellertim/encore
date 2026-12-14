@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Encore: a karaoke game for singing with friends</title>
+    <meta
+      name="description"
+      content="Encore is a free karaoke game for Mac, Windows and Linux. Pick a song from your UltraStar library, grab a mic and sing."
+    />
+    <link rel="icon" href="assets/encore-app-icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="demo.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#">
+        <img src="assets/encore-icon-tight.svg" alt="" width="40" height="40" />
+        <span>Encore</span>
+      </a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+        <a class="gh-link" href="https://github.com/lagmoellertim/encore" aria-label="Encore on GitHub"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <a class="eyebrow" href="https://github.com/lagmoellertim/encore"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Open source on GitHub</span><span class="arrow" aria-hidden="true">→</span></a>
+          <h1>A karaoke game for singing with friends</h1>
+          <p class="lede">
+            Pick a song from your UltraStar library, grab a mic and sing. You’re scored as you go, and at the end
+            you see who sang best.
+          </p>
+
+          <div class="cta">
+            <a class="btn btn-primary" id="primary-download" href="#download">
+              <span class="btn-label">Download Encore</span>
+              <span class="btn-sub" id="primary-sub">for macOS, Windows and Linux</span>
+            </a>
+            <a class="btn btn-ghost" href="#download">All downloads</a>
+          </div>
+          <p class="meta"><span id="version"></span></p>
+        </div>
+
+        <div class="show" id="demo">
+          <ol class="steps" aria-label="Screens">
+            <li><button type="button">Start</button></li>
+            <li class="is-rule" aria-hidden="true"></li>
+            <li><button type="button">Pick a song</button></li>
+            <li class="is-rule" aria-hidden="true"></li>
+            <li><button type="button">Get ready</button></li>
+            <li class="is-rule" aria-hidden="true"></li>
+            <li><button type="button">Sing</button></li>
+            <li class="is-rule" aria-hidden="true"></li>
+            <li><button type="button">Results</button></li>
+          </ol>
+          <figure class="frame">
+            <div class="frame-screen">
+              <img src="assets/shots/main-menu.webp" alt="The main menu: Sing, Event, Settings and Quit over a wall of covers" />
+              <img src="assets/shots/library.webp" alt="The library: covers on a grid, the chosen song on a card" />
+              <img src="assets/shots/get-ready.webp" alt="Get Ready: four singers, each on a mic with a difficulty" />
+              <img src="assets/shots/sing.webp" alt="Singing a duet: notes, lyrics and four scores" />
+              <img src="assets/shots/results.webp" alt="Results: who won, and the scores over the song" />
+            </div>
+          </figure>
+          <div class="captions" aria-live="polite">
+            <p>Encore starts on the main menu.</p>
+            <p>Browse your songs. You hear a bit of each one as you go.</p>
+            <p>Choose who sings on which mic, and how hard it should be.</p>
+            <p>Each note you hit fills up in the color of your mic.</p>
+            <p>At the end, you see who sang best.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="features" id="features">
+        <h2>Features</h2>
+        <div class="grid">
+          <article>
+            <h3>Turn the singer down</h3>
+            <p>Encore can take the original voice out of a song. Leave a little in to follow along, or turn it off and it’s all you.</p>
+          </article>
+          <article>
+            <h3>Sing it in your key</h3>
+            <p>Song too high or too low? Move it up or down a few steps before you start.</p>
+          </article>
+          <article>
+            <h3>Duets, both parts</h3>
+            <p>Two singers, two lines of notes and lyrics on screen at once. Everyone gets their own score.</p>
+          </article>
+          <article>
+            <h3>Any octave counts</h3>
+            <p>Sing it an octave lower if that’s where your voice is. Golden notes are worth extra.</p>
+          </article>
+        </div>
+              </section>
+
+      <section class="download" id="download">
+        <h2>Download</h2>
+        <p class="section-lede">Free on Mac, Windows and Linux.</p>
+        <div class="systems">
+          <article class="system" data-os="mac">
+            <header><h3>Mac</h3><em class="yours">Your system</em><p>macOS 13.4 or newer</p></header>
+            <ul>
+            <li>
+              <div><b>Disk image</b><span>Drag Encore into Applications. If you’re not sure which one, take Universal.</span></div>
+              <div class="gets"><a class="get" data-file="encore-macos-universal.dmg" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Universal</a><a class="get" data-file="encore-macos-arm64.dmg" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Apple Silicon</a><a class="get" data-file="encore-macos-x64.dmg" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Intel</a></div>
+            </li>
+            <li>
+              <div><b>Homebrew</b><span>For installing from the terminal</span></div>
+              <div class="gets"><button class="get copy" type="button" data-copy="brew install lagmoellertim/tap/encore"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 5.5A2.5 2.5 0 0 0 13.5 3h-7A3.5 3.5 0 0 0 3 6.5v7A2.5 2.5 0 0 0 5.5 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Copy command</span></button></div>
+            </li>
+            </ul>
+          </article>
+          <article class="system" data-os="win">
+            <header><h3>Windows</h3><em class="yours">Your system</em><p>Windows 10 or 11</p></header>
+            <ul>
+            <li>
+              <div><b>Installer</b><span>Keeps itself up to date</span></div>
+              <div class="gets"><a class="get" data-file="encore-windows-x64-setup.exe" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Intel &amp; AMD</a><a class="get" data-file="encore-windows-arm64-setup.exe" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>ARM</a></div>
+            </li>
+            </ul>
+          </article>
+          <article class="system" data-os="linux">
+            <header><h3>Linux</h3><em class="yours">Your system</em><p>Ubuntu, Fedora, SteamOS and others</p></header>
+            <ul>
+            <li>
+              <div><b>Flatpak</b><span>Installs through your app store, like Discover or GNOME Software</span></div>
+              <div class="gets"><a class="get" href="https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Install</a></div>
+            </li>
+            <li>
+              <div><b>AppImage</b><span>A single file that keeps itself up to date</span></div>
+              <div class="gets"><a class="get" data-file="encore-linux-x86_64.AppImage" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Intel &amp; AMD</a><a class="get" data-file="encore-linux-aarch64.AppImage" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>ARM</a></div>
+            </li>
+            <li>
+              <div><b>Archive</b><span>A folder to unpack and run</span></div>
+              <div class="gets"><a class="get" data-file="encore-linux-x86_64.tar.gz" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Intel &amp; AMD</a><a class="get" data-file="encore-linux-aarch64.tar.gz" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>ARM</a></div>
+            </li>
+            </ul>
+          </article>
+        </div>
+        <p class="aside">
+          Encore isn’t signed by Apple or Microsoft yet, so you have to allow it the first time you open it. On a Mac, go to
+          <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>. On Windows, click <b>More info → Run anyway</b>.
+          Older versions are on <a href="https://github.com/lagmoellertim/encore/releases">GitHub</a>.
+        </p>
+      </section>
+
+    </main>
+
+    <footer>
+      <span>© 2026 Tim-Luca Lagmöller · <a href="https://github.com/lagmoellertim/encore/blob/main/LICENSE">MIT License</a></span>
+      <a href="https://github.com/lagmoellertim/encore">Source on GitHub</a>
+      <a href="https://github.com/lagmoellertim/encore/issues">Report a problem</a>
+    </footer>
+
+    <script src="script.js"></script>
+    <script src="demo.js"></script>
+  </body>
+</html>

@@ -1,20 +1,28 @@
-name: Publish to Homebrew and Flatpak
+name: Publish to Homebrew, Flatpak and the website
 
 # Hands a published release to the two package channels that update themselves:
 # - Flatpak: a signed Flatpak repository on this repository's GitHub Pages, with both
 #   architectures; `flatpak update` and the software centres pick up new versions from it.
 # - Homebrew: the cask in lagmoellertim/homebrew-tap; `brew upgrade` picks up new versions from it.
+# - The website (website/) on the same GitHub Pages, with version.json naming the release, so the
+#   download page shows the version that its links fetch.
 #
 # Runs when a release is published, never for a draft: test a package from the draft, then publish
 # it. Only the latest release is handed on, so publishing an older one or a pre-release does nothing.
 # Nothing is rebuilt; the Flatpak repository is made from the release's own .flatpak files and the
 # cask points at its DMGs.
 #
+# A change to website/ on main publishes the site again for the latest release, Flatpak repository
+# included (Pages takes the whole site at once); the cask is left alone.
+#
 # Releases published with the workflow token start no workflows; publish them by hand (or with a
 # personal token) or run this workflow by hand.
 on:
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths: [website/**]
   workflow_dispatch:
     inputs:
       tag:
@@ -135,15 +143,17 @@ jobs:
           Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
           GPGKey=$KEY_B64
           EOF
-          # The site has no pages of its own yet; its root leads to the project.
-          cat > "$SITE/index.html" << EOF
-          <!doctype html>
-          <meta charset="utf-8">
-          <title>Encore</title>
-          <meta http-equiv="refresh" content="0; url=https://github.com/$GH_REPO">
-          <a href="https://github.com/$GH_REPO">Encore on GitHub</a>
-          EOF
           du -sh "$SITE"
+      - name: Add the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp -R website/. site/
+          # The page reads the version from here; its download links always fetch the latest release.
+          date=$(gh release view "$TAG" --json publishedAt -q '.publishedAt[0:10]')
+          jq -n --arg version "$VERSION" --arg date "$date" '{version: $version, date: $date}' > site/version.json
+          cat site/version.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
@@ -156,7 +166,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}flatpak/encore.flatpakref
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
@@ -165,7 +175,7 @@ jobs:
   # checksums change per release. The tap is pushed with a deploy key that can write only to it.
   homebrew:
     needs: release
-    if: ${{ needs.release.outputs.publish == 'true' }}
+    if: ${{ needs.release.outputs.publish == 'true' && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     env:
       TAG: ${{ needs.release.outputs.tag }}
