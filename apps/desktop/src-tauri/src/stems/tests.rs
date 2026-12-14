@@ -2420,15 +2420,12 @@ fn the_least_recently_written_partial_work_goes_over_the_cap() {
         }),
         "cap-b must be splitting, past 20 %"
     );
-    assert!(
-        service.resume_covered_s("cap-a").is_some(),
-        "cap-a's entry is saved"
-    );
-    assert!(partial_folder(temp.path(), "cap-a").exists());
 
     // Sing comes on screen and cap-b stops: its entry needs room, so the older cap-a entry goes.
     // Nothing splits while Sing is on screen, so neither song goes on and uses up its entry before
     // the checks (cap-a interrupting cap-b raced that way: cap-a finished, cap-b resumed and ended).
+    // cap-b stops before any read: a read waits for cap-a's save, and on a slow disk a fast split
+    // of cap-b would finish meanwhile and leave nothing to keep.
     service.set_sing_on_screen(true, Some("cap-b".to_string()));
     assert!(
         wait_until(Duration::from_secs(20), || service
