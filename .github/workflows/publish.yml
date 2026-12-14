@@ -102,9 +102,9 @@ jobs:
         run: |
           gh release download "$TAG" -p "encore-$VERSION-linux-*.flatpak" -D bundles
           ls -la bundles
-          SITE=site
-          REPO=$SITE/flatpak/repo
-          mkdir -p "$SITE/flatpak"
+          OUT=out
+          REPO=$OUT/flatpak/repo
+          mkdir -p "$OUT/flatpak"
           ostree --repo="$REPO" init --mode=archive-z2
           for bundle in bundles/*.flatpak; do
             flatpak build-import-bundle --gpg-sign="$GPG_KEY" "$REPO" "$bundle"
@@ -119,9 +119,9 @@ jobs:
           # What users add: the app (.flatpakref, which also adds the repository) or only the
           # repository (.flatpakrepo). The runtime comes from Flathub.
           URL="$BASE_URL/flatpak/repo/"
-          gpg --export "$GPG_KEY" > "$SITE/flatpak/encore.gpg"
-          KEY_B64=$(base64 -w0 "$SITE/flatpak/encore.gpg")
-          cat > "$SITE/flatpak/encore.flatpakref" << EOF
+          gpg --export "$GPG_KEY" > "$OUT/flatpak/encore.gpg"
+          KEY_B64=$(base64 -w0 "$OUT/flatpak/encore.gpg")
+          cat > "$OUT/flatpak/encore.flatpakref" << EOF
           [Flatpak Ref]
           Name=$APP_ID
           Branch=master
@@ -134,7 +134,7 @@ jobs:
           IsRuntime=false
           GPGKey=$KEY_B64
           EOF
-          cat > "$SITE/flatpak/encore.flatpakrepo" << EOF
+          cat > "$OUT/flatpak/encore.flatpakrepo" << EOF
           [Flatpak Repo]
           Title=Encore
           Url=$URL
@@ -143,23 +143,18 @@ jobs:
           Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
           GPGKey=$KEY_B64
           EOF
-          du -sh "$SITE"
-      - name: Add the website
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          cp -R website/. site/
-          # The page reads the version from here; its download links always fetch the latest release.
-          date=$(gh release view "$TAG" --json publishedAt -q '.publishedAt[0:10]')
-          jq -n --arg version "$VERSION" --arg date "$date" '{version: $version, date: $date}' > site/version.json
-          cat site/version.json
-      - uses: actions/upload-pages-artifact@v5
+          du -sh "$OUT"
+          tar -C "$OUT" -cf flatpak.tar flatpak
+      - uses: actions/upload-artifact@v7
         with:
-          path: site
+          name: flatpak-repo
+          path: flatpak.tar
+          retention-days: 1
 
-  deploy-pages:
-    needs: flatpak
+  # The Pages site: the website from website/, version.json, and the Flatpak repository from the
+  # flatpak job under flatpak/. Pages takes the whole site at once, so every deploy carries both.
+  pages:
+    needs: [release, flatpak]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -167,7 +162,30 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak-repo
+      - name: Assemble the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir site
+          cp -R website/. site/
+          tar -C site -xf flatpak.tar
+          # The page reads the version from here; its download links always fetch the latest release.
+          date=$(gh release view "$TAG" --json publishedAt -q '.publishedAt[0:10]')
+          jq -n --arg version "$VERSION" --arg date "$date" '{version: $version, date: $date}' > site/version.json
+          cat site/version.json
+          du -sh site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v5
 
