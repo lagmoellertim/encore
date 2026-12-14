@@ -357,6 +357,9 @@ export function HighwayCanvas({
   const hitsRef = useRef<NoteFills>(new Map());
   const trailsRef = useRef<Map<number, PitchTrail>>(new Map());
   const markerHoldRef = useRef(new MarkerHold<SingPitchFrame>());
+  // Per mic: how far behind the song clock its readings are (the mic latency scoring corrects for).
+  // The marker and trail are drawn that far behind the now-line, where the voice belongs.
+  const micLagSecRef = useRef(new Map<number, number>());
   const xOffsetsRef = useRef<Map<number, number>>(new Map());
   const windows = useMemo(() => songWindows(song, keyShift), [song, keyShift]);
   const particlesRef = useRef<Particle[]>([]);
@@ -425,6 +428,7 @@ export function HighwayCanvas({
         const micNum = Number(micStr);
         const shown = markerHoldRef.current.shown(micNum, latest);
         if (shown) frames[micNum] = shown;
+        if (latest) micLagSecRef.current.set(micNum, Math.max(0, (latest.song_ms - latest.mic_local_ms) / 1000));
       }
 
       // Note fills: exactly what the score credited, from every frame, in song time
@@ -601,7 +605,7 @@ export function HighwayCanvas({
             if (runs.length === 0) return;
             const color = resolveColor(m.color);
             const xOff = xOffsetsRef.current.get(m.micNumber) ?? 0;
-            const headX = lane.nowX + xOff;
+            const headX = lane.nowX + xOff - (micLagSecRef.current.get(m.micNumber) ?? 0) * lane.pps;
             const frame = frames[m.micNumber];
 
             // Each run is one path stroked once, faded by a gradient along time, so a
@@ -674,6 +678,10 @@ export function HighwayCanvas({
             const isHit = frame?.is_hit ?? false;
             const color = resolveColor(m.color);
             const xOff = xOffsetsRef.current.get(m.micNumber) ?? 0;
+            const markerX = Math.max(
+              lane.x + R * 2,
+              lane.nowX + xOff - (micLagSecRef.current.get(m.micNumber) ?? 0) * lane.pps
+            );
             const rawY = yOf(pitch, win, lane.y, lane.h);
             const py = Math.min(lane.y + lane.h - R - 5, Math.max(lane.y + R + 5, rawY));
 
@@ -687,7 +695,7 @@ export function HighwayCanvas({
                   laneX: lane.x,
                   laneY: lane.y,
                   c: isGoldUnderNeedle ? GOLD : IVORY,
-                  x: lane.nowX + xOff + 22,
+                  x: markerX + 22,
                   y: py,
                   vx: 30 + Math.random() * 120,
                   vy: (Math.random() - 0.5) * 180,
@@ -696,7 +704,7 @@ export function HighwayCanvas({
               }
             }
 
-            drawPointer(ctx, lane.nowX + xOff, py, R, color, isHit, !isVoicing, m.emoji);
+            drawPointer(ctx, markerX, py, R, color, isHit, !isVoicing, m.emoji);
           });
         }
 
