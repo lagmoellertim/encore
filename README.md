@@ -11,7 +11,7 @@ _<p align="center">A karaoke game for singing with friends</p>_
   <a href="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/lagmoellertim/encore/actions/workflows/ci.yml/badge.svg" alt="CI Badge"/></a>
   <a href="https://github.com/lagmoellertim/encore/releases/latest" target="_blank"><img src="https://img.shields.io/github/v/release/lagmoellertim/encore?style=flat" alt="Latest Release Badge"/></a>
   <a href="https://github.com/lagmoellertim/homebrew-tap" target="_blank"><img src="https://img.shields.io/badge/brew-lagmoellertim%2Ftap%2Fencore-orange?style=flat&logo=homebrew&logoColor=white" alt="Homebrew Badge"/></a>
-  <a href="https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref" target="_blank"><img src="https://img.shields.io/badge/flatpak-install-4a90d9?style=flat&logo=flatpak&logoColor=white" alt="Flatpak Badge"/></a>
+  <a href="https://encore.lagmoellertim.de/flatpak/encore.flatpakref" target="_blank"><img src="https://img.shields.io/badge/flatpak-install-4a90d9?style=flat&logo=flatpak&logoColor=white" alt="Flatpak Badge"/></a>
 </p>
 
 ---
@@ -92,7 +92,7 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   ```
 - **Flatpak** (e.g. SteamOS; recommended, since updates come through `flatpak update` and the software centre):
   ```sh
-  flatpak install --user https://lagmoellertim.github.io/encore/flatpak/encore.flatpakref
+  flatpak install --user https://encore.lagmoellertim.de/flatpak/encore.flatpakref
   ```
   Or open that link in your software centre. A single `.flatpak` file is on the release page too, but it doesn't update.
 - **Tarball**: `encore-<version>-linux-<arch>.tar.gz` unpacks to a folder with `./encore`, FFmpeg and uv. It needs
