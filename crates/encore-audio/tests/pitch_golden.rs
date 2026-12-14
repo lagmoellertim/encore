@@ -146,7 +146,8 @@ fn pitch_golden() {
     if update_golden {
         let json =
             serde_json::to_string_pretty(&run_frames).expect("Failed to serialize golden json");
-        std::fs::write(&synth_golden, json).expect("Failed to write golden json");
+        // Ends in a newline, as Prettier (format-check-web) wants it.
+        std::fs::write(&synth_golden, json + "\n").expect("Failed to write golden json");
         println!(
             "Wrote updated golden baseline to {:?} ({} frames)",
             synth_golden,
