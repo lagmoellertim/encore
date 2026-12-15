@@ -26,5 +26,11 @@ cute-dsp = "0.0.41"
 num-traits = "0.2"
 rustfft = "6.4"
 
+# Linux: PipeWire, PulseAudio, then ALSA, the first that works (src/host.rs). PipeWire is linked, so libpipewire-0.3
+# has to be installed to build and to start the app.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pipewire", "pulseaudio"] }
+pipewire = { version = "0.10", features = ["v0_3_53"] }
+
 [dev-dependencies]
 log = "0.4"

@@ -36,6 +36,8 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             libasound2-dev \
+            libpipewire-0.3-dev \
+            libclang-dev \
             libudev-dev \
             libfuse2
       # scripts/onnxruntime.ts runs on Node's TypeScript support.

@@ -96,7 +96,7 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   ```
   Or open that link in your software centre. A single `.flatpak` file is on the release page too, but it doesn't update.
 - **Tarball**: `encore-<version>-linux-<arch>.tar.gz` unpacks to a folder with `./encore`, FFmpeg and uv. It needs
-  WebKitGTK 4.1 and ALSA from your distribution; its `README.txt` says how to add it to the app menu.
+  WebKitGTK 4.1, PipeWire and ALSA from your distribution; its `README.txt` says how to add it to the app menu.
 
 ## Building from Source
 
@@ -111,7 +111,7 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   - **Windows**: Visual Studio C++ Build Tools and WebView2
   - **Linux (Debian/Ubuntu)**:
     ```sh
-    sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
+    sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
     ```
 
 ### Build and run

@@ -337,7 +337,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
           # No GStreamer plugins: the webview plays no media (video comes over a WebSocket
           # from FFmpeg, audio from Rust), so the AppImage doesn't bundle them.
           sudo apt-get install -y --no-install-recommends patchelf
@@ -425,7 +425,8 @@ jobs:
             - uv (for plugins written in Python) is bundled next to the executable too.
             - libwebgpu_dawn.so lets vocal splitting use the graphics card; keep it next to
               the executable. Its licence and ONNX Runtime's are in licenses/.
-            - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
+            - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1), PipeWire (libpipewire-0.3)
+              and ALSA (libasound2).
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
               and icon.png to ~/.local/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png.
