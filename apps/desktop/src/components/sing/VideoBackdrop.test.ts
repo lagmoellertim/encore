@@ -64,6 +64,24 @@ function runTests() {
     assert.strictEqual(geo.maskStyle.maskImage, 'none', 'no mask fading when exactly fitted');
   }
 
+  // 4b. Close to the screen's shape (a 16:9 video with its thin baked-in frame cut off, or a
+  // 1.85:1 film): fills the screen, cut a little at the edges, with no blur bands.
+  {
+    for (const [vw, vh] of [
+      [1860, 1005],
+      [185, 100],
+    ]) {
+      const geo = computeFittedVideoGeometry(1920, 1080, vw, vh);
+      assert.strictEqual(geo.h, 1080, `${vw}x${vh} fills the height`);
+      assert(geo.w >= 1920, `${vw}x${vh} covers the width`);
+      assert.strictEqual(geo.x, Math.round((1920 - geo.w) / 2), `${vw}x${vh} is centred`);
+      assert.strictEqual(geo.isLetterbox, false, `${vw}x${vh} is not letterboxed`);
+      assert.strictEqual(geo.maskStyle.maskImage, 'none', `${vw}x${vh} has no edge fade`);
+    }
+    // 2:1 is too far from 16:9 to cut: it stays whole, letterboxed.
+    assert.strictEqual(computeFittedVideoGeometry(1920, 1080, 2, 1).isLetterbox, true);
+  }
+
   // 5. Responsive window sizes: 2560x1080 and 1280x720
   {
     // 2560x1080 with 16:9 video:
@@ -165,5 +183,38 @@ import { detectFrameBars, frameCrop, mergeFrameBars } from './videoBackdropUtils
   assert.deepStrictEqual(mergeFrameBars({ y: 0.2, x: null }, { y: 0.1, x: 0 }), { y: 0.1, x: 0 });
   assert.deepStrictEqual(mergeFrameBars({ y: 0.1, x: 0 }, null), { y: 0.1, x: 0 });
   // Thin edges are left alone.
-  assert.deepStrictEqual(frameCrop({ y: 0.01, x: null }, 1920, 1080), { x: 0, y: 0, w: 1920, h: 1080 });
+  assert.deepStrictEqual(frameCrop({ y: 0.005, x: null }, 1920, 1080), { x: 0, y: 0, w: 1920, h: 1080 });
+}
+
+// A thin black frame on every side of a 16:9 video (about 26 px left and right, 30 px top and
+// bottom), measured on the 256 px copy: cut on both axes, and what is left fills the screen.
+{
+  const w = 256;
+  const h = 144;
+  const d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dark = y < 4 || y >= h - 4 || x < 3 || x >= w - 3;
+      const v = dark ? 8 : 120;
+      const i = (y * w + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+  }
+  const bars = detectFrameBars(d, w, h)!;
+  const crop = frameCrop(bars, 1920, 1080);
+  assert(crop.x > 0 && crop.y > 0, 'the frame is cut on both axes');
+  const geo = computeFittedVideoGeometry(1920, 1080, crop.w, crop.h);
+  assert.strictEqual(geo.isLetterbox || geo.isPillarbox, false, 'the cut picture fills the screen');
+  assert(geo.w >= 1920 && geo.h >= 1080, 'no band of blur is left');
+}
+
+// The bars message from the app's video stream.
+{
+  const { parseBarsMessage } = await import('./videoBackdropUtils.ts');
+  assert.deepStrictEqual(parseBarsMessage('{"bars":{"x":0.0117,"y":0.0278}}'), { x: 0.0117, y: 0.0278 });
+  assert.strictEqual(parseBarsMessage('{"bars":null}'), null, 'not measured: measure live');
+  assert.strictEqual(parseBarsMessage('{"bars":{"x":"a","y":1}}'), null);
+  assert.strictEqual(parseBarsMessage('{"other":1}'), undefined, 'not a bars message');
+  assert.strictEqual(parseBarsMessage('not json'), undefined);
 }

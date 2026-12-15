@@ -7,10 +7,11 @@ use std::sync::{Arc, RwLock};
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::process::Command;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::playback::AudioClock;
+use crate::video_bars::{cached_video_bars, measure_video_bars, FrameBars, VideoFileKey};
 
 #[cfg(target_os = "windows")]
 pub const FFMPEG_BIN_NAME: &str = "ffmpeg.exe";
@@ -187,7 +188,16 @@ pub struct VideoEngine {
     ffmpeg_killer: Arc<tokio::sync::Mutex<Option<tokio::process::Child>>>,
     frame_tx: broadcast::Sender<Arc<Vec<u8>>>,
     latest_frame: Arc<RwLock<Option<Arc<Vec<u8>>>>>,
+    /// The bars baked into the video, as the text message the screen gets (`bars_message`);
+    /// `None` while they are still being measured.
+    bars_tx: Arc<watch::Sender<Option<Arc<str>>>>,
     clock: AudioClock,
+}
+
+/// The bars message on the video stream: `{"bars":{"x":…,"y":…}}`, or `{"bars":null}` when they
+/// could not be measured and the screen measures them from the frames as they play.
+fn bars_message(bars: Option<FrameBars>) -> Arc<str> {
+    serde_json::json!({ "bars": bars }).to_string().into()
 }
 
 impl VideoEngine {
@@ -213,6 +223,8 @@ impl VideoEngine {
         let running = Arc::new(AtomicBool::new(true));
         let generation = Arc::new(AtomicUsize::new(0));
         let latest_frame: Arc<RwLock<Option<Arc<Vec<u8>>>>> = Arc::new(RwLock::new(None));
+        let (bars_tx, _) = watch::channel::<Option<Arc<str>>>(None);
+        let bars_tx = Arc::new(bars_tx);
 
         // Bind to a free dynamic port on localhost
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -226,14 +238,24 @@ impl VideoEngine {
         let running_srv = Arc::clone(&running);
         let tx_srv = frame_tx.clone();
         let latest_srv = Arc::clone(&latest_frame);
+        let bars_srv = Arc::clone(&bars_tx);
 
         tokio::spawn(async move {
             while running_srv.load(Ordering::Relaxed) {
                 if let Ok((socket, _)) = listener.accept().await {
                     let mut rx = tx_srv.subscribe();
                     let latest = Arc::clone(&latest_srv);
+                    let mut bars_rx = bars_srv.subscribe();
                     tokio::spawn(async move {
                         if let Ok(mut ws_stream) = tokio_tungstenite::accept_async(socket).await {
+                            // The bars first, when known, so the first frame is already cut right
+                            let known_bars = bars_rx.borrow_and_update().clone();
+                            if let Some(text) = known_bars {
+                                if ws_stream.send(Message::Text((*text).into())).await.is_err() {
+                                    return;
+                                }
+                            }
+
                             // Send the latest cached frame immediately so the video doesn't show blank
                             let cached_frame = latest.read().ok().and_then(|g| g.clone());
                             if let Some(frame) = cached_frame {
@@ -243,9 +265,27 @@ impl VideoEngine {
                                 }
                             }
 
-                            // Stream paced frames in real time over WebSocket
-                            while let Ok(frame) = rx.recv().await {
-                                let msg = Message::Binary((*frame).clone().into());
+                            // Stream paced frames in real time over WebSocket, and the bars when
+                            // their measurement comes in
+                            let mut bars_open = true;
+                            loop {
+                                let msg = tokio::select! {
+                                    frame = rx.recv() => match frame {
+                                        Ok(frame) => Message::Binary((*frame).clone().into()),
+                                        Err(_) => break,
+                                    },
+                                    changed = bars_rx.changed(), if bars_open => {
+                                        if changed.is_err() {
+                                            bars_open = false;
+                                            continue;
+                                        }
+                                        let text = bars_rx.borrow_and_update().clone();
+                                        match text {
+                                            Some(text) => Message::Text((*text).into()),
+                                            None => continue,
+                                        }
+                                    }
+                                };
                                 if ws_stream.send(msg).await.is_err() {
                                     break;
                                 }
@@ -279,12 +319,35 @@ impl VideoEngine {
             ffmpeg_killer,
             frame_tx,
             latest_frame,
+            bars_tx,
             clock,
         };
 
+        engine.measure_bars(is_file);
         engine.spawn_ffmpeg(start_ms).await?;
 
         Ok(Some(engine))
+    }
+
+    /// The bars baked into the video: kept from an earlier play of the same file, or measured
+    /// from its keyframes now (and kept). A stream isn't measured: the screen measures it live.
+    fn measure_bars(&self, is_file: bool) {
+        let key = is_file.then(|| VideoFileKey::of(&self.source)).flatten();
+        let Some(key) = key else {
+            self.bars_tx.send_replace(Some(bars_message(None)));
+            return;
+        };
+        if let Some(bars) = cached_video_bars(&key) {
+            self.bars_tx.send_replace(Some(bars_message(Some(bars))));
+            return;
+        }
+        // Not kept yet: measure now, or wait for the scan Get Ready started.
+        let ffmpeg_bin = self.ffmpeg_bin.clone();
+        let bars_tx = Arc::clone(&self.bars_tx);
+        tokio::spawn(async move {
+            let bars = measure_video_bars(&ffmpeg_bin, &key.path).await;
+            bars_tx.send_replace(Some(bars_message(bars)));
+        });
     }
 
     pub fn stream_url(&self) -> String {

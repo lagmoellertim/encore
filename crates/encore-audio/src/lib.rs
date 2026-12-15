@@ -9,6 +9,7 @@ pub mod rt_drop;
 #[cfg(any(debug_assertions, test))]
 pub mod sim_room;
 pub mod video;
+pub mod video_bars;
 pub mod voice;
 
 pub use dsp::*;
