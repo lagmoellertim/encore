@@ -318,10 +318,10 @@ mod tests {
     fn a_fade_in_does_not_outweigh_the_rest_of_the_video() {
         // A fade-in frame with wide dark sides, then the real picture with a thin frame all round.
         let fade = frame(SCAN_W, SCAN_H, |x, y| {
-            x < 54 || x >= SCAN_W - 54 || y < 8 || y >= SCAN_H - 8
+            !(54..SCAN_W - 54).contains(&x) || !(8..SCAN_H - 8).contains(&y)
         });
         let picture = frame(SCAN_W, SCAN_H, |x, y| {
-            x < 3 || x >= SCAN_W - 3 || y < 4 || y >= SCAN_H - 4
+            !(3..SCAN_W - 3).contains(&x) || !(4..SCAN_H - 4).contains(&y)
         });
         let black = frame(SCAN_W, SCAN_H, |_, _| true);
         let bars = bars_of_frames([black.as_slice(), fade.as_slice(), picture.as_slice()]).unwrap();
