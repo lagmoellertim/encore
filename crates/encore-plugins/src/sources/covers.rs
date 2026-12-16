@@ -80,7 +80,11 @@ impl CoverManager {
         Self {
             cache_dir,
             sample_dir,
-            client: client_or_warn(reqwest::Client::builder().build()),
+            client: client_or_warn(
+                reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(12))
+                    .build(),
+            ),
             memory_cache: Arc::new(Mutex::new(HashMap::new())),
             fetch_count: Arc::new(AtomicUsize::new(0)),
         }
@@ -180,15 +184,19 @@ impl CoverManager {
             set.spawn(async move { this.get_or_fetch_cover(&key, &url).await });
         }
 
-        let mut covers = Vec::new();
+        // Flush completed covers together, without waiting for the slowest URL on the page.
         while let Some(res) = set.join_next().await {
-            if let Ok(Some(cover)) = res {
-                covers.push(cover);
+            let mut covers = Vec::new();
+            let mut next = Some(res);
+            while let Some(result) = next {
+                if let Ok(Some(cover)) = result {
+                    covers.push(cover);
+                }
+                next = set.try_join_next();
             }
-        }
-
-        if !covers.is_empty() {
-            callback(covers);
+            if !covers.is_empty() {
+                callback(covers);
+            }
         }
     }
 

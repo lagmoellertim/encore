@@ -73,6 +73,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   const [searchResults, setSearchResults] = useState<StoreSong[] | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState<boolean>(false);
 
+  const [covers, setCovers] = useState(new Map<string, { cover: string; color: string }>());
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewPlayingRef = useRef<boolean>(false);
   const shelfCursorsRef = useRef<Record<string, string | null>>({});
@@ -108,32 +109,17 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       })
       .catch(console.warn);
 
+    let gone = false;
     listenStoreCovers((e) => {
-      const coverMap = new Map(e.covers.map((c) => [c.key, { cover: c.cover, color: c.color }]));
-      setShelves((prev) =>
-        prev.map((sh) => ({
-          ...sh,
-          songs: applyCovers(sh.songs, coverMap),
-        }))
-      );
-      setSearchResults((prev) => (prev ? applyCovers(prev, coverMap) : null));
-      setJobs((prev) =>
-        prev.map((j) => {
-          if (j.song) {
-            const c = coverMap.get(j.song.key);
-            if (c) {
-              const resolved = getMediaUrlSync(c.cover) ?? c.cover;
-              if (j.song.cover !== resolved || j.song.color !== c.color) {
-                return { ...j, song: { ...j.song, cover: resolved, color: c.color } };
-              }
-            }
-          }
-          return j;
-        })
-      );
+      setCovers((prev) => {
+        const next = new Map(prev);
+        for (const c of e.covers) next.set(c.key, c);
+        return next;
+      });
     })
       .then((fn) => {
-        unlistenCovers = fn;
+        if (gone) fn();
+        else unlistenCovers = fn;
       })
       .catch(console.warn);
 
@@ -146,6 +132,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       .catch(console.warn);
 
     return () => {
+      gone = true;
       if (unlistenSources) unlistenSources();
       if (unlistenCovers) unlistenCovers();
       if (unlistenDownloads) unlistenDownloads();
@@ -228,7 +215,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
             const newSongs = (res.songs as StoreSong[]).filter((s) => !existingKeys.has(s.key));
             return {
               ...sh,
-              songs: [...sh.songs, ...newSongs],
+              songs: [...sh.songs, ...newSongs.map(mapSong)],
               total: res.total != null ? res.total : sh.total,
               more: res.more,
               loading: false,
@@ -276,14 +263,25 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
         if (currentQueryRef.current.trim() !== query) return;
         searchCursorRef.current = res.nextCursor ?? null;
         setSearchResults((prev) => {
-          if (!prev) return res.songs as StoreSong[];
+          if (!prev) return (res.songs as StoreSong[]).map(mapSong);
           const existingKeys = new Set(prev.map((s) => s.key));
           const newSongs = (res.songs as StoreSong[]).filter((s) => !existingKeys.has(s.key));
-          return [...prev, ...newSongs];
+          return [...prev, ...newSongs.map(mapSong)];
         });
       })
       .catch((err) => console.warn('Failed to load more search results:', err));
   }, []);
+
+  // A cached cover can arrive before the page, or before a download replaces its job.
+  const coveredShelves = useMemo(
+    () => shelves.map((sh) => ({ ...sh, songs: applyCovers(sh.songs, covers) })),
+    [shelves, covers]
+  );
+  const coveredResults = useMemo(() => searchResults && applyCovers(searchResults, covers), [searchResults, covers]);
+  const coveredJobs = useMemo(
+    () => jobs.map((j) => (j.song ? { ...j, song: applyCovers([j.song], covers)[0] } : j)),
+    [jobs, covers]
+  );
 
   // 6. Preview audio management (150ms debounce)
   const handleFocusSong = useCallback((song: StoreSong | null) => {
@@ -391,9 +389,9 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   return (
     <GetSongsView
       sources={sources}
-      shelves={shelves}
-      searchResults={searchResults}
-      jobs={jobs}
+      shelves={coveredShelves}
+      searchResults={coveredResults}
+      jobs={coveredJobs}
       previewPlaying={previewPlaying}
       reduceMotion={settings.reduce_motion}
       start={initialTab === 'downloads' ? { view: 'downloads' } : { view: 'discover' }}

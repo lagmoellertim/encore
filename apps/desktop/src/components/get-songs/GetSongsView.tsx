@@ -1079,7 +1079,7 @@ function VersionsInner({
   return (
     <div className="gs-versions" style={{ '--song': cardColor(r.color) } as CSSProperties}>
       <div className="gs-versions-head">
-        {r.cover ? <img src={r.cover} alt="" /> : null}
+        <RowCover cover={r.cover} title={r.title} />
         <div>
           <span className="encl-overline">{list.length} versions</span>
           <h2>{r.title}</h2>

@@ -18,7 +18,7 @@ export function RowCover({ cover, title, className }: { cover?: string | null; t
   if (cover && failedCover !== cover) {
     return <img src={cover} alt="" onError={() => setFailedCover(cover)} className={className} />;
   }
-  return <NoCover title={title} className={cx('encl-result-nocover', className)} />;
+  return <NoCover title={title} className={className ?? 'encl-result-nocover'} />;
 }
 
 /** Five stars from a 0–1 rating. */
@@ -170,7 +170,7 @@ export function StoreTile(props: StoreTileProps) {
       onMouseEnter={props.onHover}
     >
       <span className="enck-art-wrap gs-art-wrap">
-        {cover ? <img className="encl-art" src={cover} alt="" /> : <NoCover title={title} className="encl-art" />}
+        <RowCover className="encl-art" cover={cover} title={title} />
         <StateBadge state={rawState} />
         {isGetting ? (
           <span
