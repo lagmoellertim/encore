@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { shelfColumn } from '../../design-system/encore/storeScroll';
 import { useAction, useInputDevice, useScope } from '../../input';
 import {
   Button,
@@ -381,8 +382,23 @@ export function GetSongsView(props: GetSongsViewProps) {
         const k = focusRows.indexOf(rowAt) + (dir === 'up' ? -1 : 1);
         if (k < 0 || k >= focusRows.length) return;
         const to = focusRows[k];
+        const source = rowRefs.current[rowAt]?.querySelector('.gs-row-track')?.children[col];
+        const target = rowRefs.current[to]?.querySelector('.gs-row-track');
+        const center = (tile: Element) => {
+          const rect = tile.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        };
+        const index =
+          source && target && target.children.length > 1
+            ? shelfColumn(
+                center(source),
+                center(target.children[0]),
+                center(target.children[1]),
+                rows[to].results.length
+              )
+            : 0;
         setRowAt(to);
-        setCol(to, Math.min(rows[to].results.length, col));
+        setCol(to, index);
       }
     },
     enabled
@@ -452,6 +468,7 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   /* ---- Scrolling: keep focused tile in view without scrolling on hover ---- */
   const hoveredRef = useRef(false);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
   const homeRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -466,17 +483,6 @@ export function GetSongsView(props: GetSongsViewProps) {
     if (!box || !rowEl) return;
     const behavior: ScrollBehavior = still ? 'instant' : 'smooth';
     box.scrollTo({ top: rowAt === 0 ? 0 : rowEl.offsetTop - HOME_PAD, behavior });
-    const track = rowEl.querySelector<HTMLDivElement>('.gs-row-track');
-    const tile = track?.children[col] as HTMLElement | undefined;
-    if (track && tile) {
-      const left = tile.offsetLeft - track.offsetLeft;
-      const right = left + tile.offsetWidth;
-      const w = track.clientWidth;
-      const pitch = tile.offsetWidth + 20;
-      if (right > track.scrollLeft + w - pitch * 0.5) track.scrollTo({ left: right - w + pitch * 0.5, behavior });
-      else if (left < track.scrollLeft + pitch * 0.5)
-        track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
-    }
   }, [tab, view.kind, rowAt, col, still]);
 
   const catRef = useRef<HTMLDivElement | null>(null);
@@ -834,6 +840,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                   setView({ kind: 'category', shelfId: s.id });
                 }}
                 onHoverSeeAll={() => {
+                  if (isRowCurrent && col === s.results.length) return;
                   hoveredRef.current = true;
                   setRowAt(i);
                   setCol(i, s.results.length);
@@ -857,6 +864,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                           source={sourceOnTiles ? sourceName(r.sourceId) : undefined}
                           onClick={() => (isSelected ? get(r) : (setRowAt(i), setCol(i, k)))}
                           onHover={() => {
+                            if (isSelected) return;
                             hoveredRef.current = true;
                             setRowAt(i);
                             setCol(i, k);
@@ -993,6 +1001,13 @@ export function GetSongsView(props: GetSongsViewProps) {
     <div
       className={cx('enc encl gs', still && 'is-still')}
       data-screen="get-songs"
+      onMouseMoveCapture={(event) => {
+        // WebKit can dispatch mouse moves when scrolling content underneath
+        // a stationary pointer. Only real movement should take over from the pad.
+        const { clientX: x, clientY: y } = event;
+        if (pointer.current?.x === x && pointer.current.y === y) event.stopPropagation();
+        else pointer.current = { x, y };
+      }}
       style={{ '--song': focused ? cardColor(focused.color) : '#211D1A', '--gs-cols': cols } as CSSProperties}
     >
       {top}
