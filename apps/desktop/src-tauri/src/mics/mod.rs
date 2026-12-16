@@ -433,6 +433,7 @@ struct RegistryInner {
     configured: Vec<MicRecord>,
     devices: Vec<AudioDeviceInfo>,
     leases: HashMap<String, Lease>,
+    lease_generation: u64,
     streams: HashMap<(String, u32), ActiveStream>,
     levels_active: Arc<AtomicBool>,
 }
@@ -442,6 +443,8 @@ pub type PitchCallback = Arc<dyn Fn(u32, &encore_audio::PitchHop) + Send + Sync>
 type DesiredInputSpec = (Option<u32>, f32, MicListenMode, bool);
 
 pub struct MicRegistry {
+    configuration_write: parking_lot::Mutex<()>,
+    stream_sync: parking_lot::Mutex<()>,
     store: Store,
     audio_engine: parking_lot::RwLock<Option<Arc<encore_audio::AudioEngine>>>,
     app_handle: Arc<parking_lot::RwLock<Option<AppHandle>>>,
@@ -455,6 +458,8 @@ impl MicRegistry {
         let initial_devices = encore_audio::list_input_devices().unwrap_or_default();
 
         let registry = Arc::new(Self {
+            configuration_write: parking_lot::Mutex::new(()),
+            stream_sync: parking_lot::Mutex::new(()),
             store,
             audio_engine: parking_lot::RwLock::new(audio_engine),
             app_handle: Arc::new(parking_lot::RwLock::new(None)),
@@ -462,6 +467,7 @@ impl MicRegistry {
                 configured: initial_configured,
                 devices: initial_devices,
                 leases: HashMap::new(),
+                lease_generation: 0,
                 streams: HashMap::new(),
                 levels_active: Arc::new(AtomicBool::new(false)),
             })),
@@ -581,6 +587,7 @@ impl MicRegistry {
             .find(|d| d.id == device_id)
             .ok_or_else(|| AppError::device(format!("Device '{}' not found", device_id)))?;
 
+        let write = self.configuration_write.lock();
         let (number, mic_color) = {
             let inner = self.inner.lock();
             // Invariant: Two configured mics never bind to the same device + channel
@@ -635,12 +642,14 @@ impl MicRegistry {
             inner.configured.push(record);
             inner.devices = devs;
         }
+        drop(write);
 
         self.refresh_matching()?;
         Ok(number)
     }
 
     pub fn remove_mic(&self, number: u32) -> Result<(), AppError> {
+        let write = self.configuration_write.lock();
         self.store
             .delete_mic(number)
             .map_err(|e| AppError::internal(e.to_string()))?;
@@ -649,6 +658,7 @@ impl MicRegistry {
             let mut inner = self.inner.lock();
             inner.configured.retain(|m| m.number != number);
         }
+        drop(write);
 
         self.refresh_matching()?;
         Ok(())
@@ -668,6 +678,7 @@ impl MicRegistry {
             .find(|d| d.id == device_id)
             .ok_or_else(|| AppError::device(format!("Device '{}' not found", device_id)))?;
 
+        let write = self.configuration_write.lock();
         {
             let inner = self.inner.lock();
             if !inner.configured.iter().any(|m| m.number == number) {
@@ -698,6 +709,7 @@ impl MicRegistry {
             }
             inner.devices = devs;
         }
+        drop(write);
 
         self.refresh_matching()?;
         Ok(())
@@ -710,6 +722,7 @@ impl MicRegistry {
                 "Gain out of range ({min}..={max}): {gain}"
             )));
         }
+        let write = self.configuration_write.lock();
         self.store
             .update_mic_gain(number, gain)
             .map_err(|e| AppError::internal(e.to_string()))?;
@@ -725,13 +738,14 @@ impl MicRegistry {
                 }
             }
         }
+        drop(write);
 
-        self.sync_streams();
         self.emit_mics_changed();
         Ok(())
     }
 
     pub fn set_color(&self, number: u32, color: MicColor) -> Result<(), AppError> {
+        let write = self.configuration_write.lock();
         {
             let inner = self.inner.lock();
             if !inner.configured.iter().any(|m| m.number == number) {
@@ -757,6 +771,7 @@ impl MicRegistry {
                 m.color = Some(color.as_str().to_string());
             }
         }
+        drop(write);
 
         self.emit_mics_changed();
         Ok(())
@@ -784,30 +799,38 @@ impl MicRegistry {
     }
 
     pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), AppError> {
+        let write = self.configuration_write.lock();
         self.store
             .swap_mics(a, b)
             .map_err(|e| AppError::internal(e.to_string()))?;
 
-        let updated = self.store.list_mics().unwrap_or_default();
+        let updated = self
+            .store
+            .list_mics()
+            .map_err(|e| AppError::internal(e.to_string()))?;
         {
             let mut inner = self.inner.lock();
             inner.configured = updated;
-            // Stop streams temporarily so sync_streams can rebind them to the new mic numbers
-            for (_, s) in inner.streams.drain() {
-                if let Some(slot) = s.voice_slot {
-                    if let Some(ref engine) = *self.audio_engine.read() {
-                        engine.detach_voice(slot);
-                    }
-                }
-                s.stream.stop();
-            }
         }
+        drop(write);
 
         self.refresh_matching()?;
         Ok(())
     }
 
     pub fn listen(&self, request: MicListenRequest) -> Result<String, AppError> {
+        self.listen_for_generation(request, self.lease_generation())
+    }
+
+    pub fn lease_generation(&self) -> u64 {
+        self.inner.lock().lease_generation
+    }
+
+    pub fn listen_for_generation(
+        &self,
+        request: MicListenRequest,
+        generation: u64,
+    ) -> Result<String, AppError> {
         let lease_id = uuid::Uuid::new_v4().to_string();
         let lease = Lease {
             id: lease_id.clone(),
@@ -819,6 +842,11 @@ impl MicRegistry {
 
         {
             let mut inner = self.inner.lock();
+            if inner.lease_generation != generation {
+                return Err(AppError::device(
+                    "Microphone listen request canceled by page load",
+                ));
+            }
             inner.leases.insert(lease_id.clone(), lease);
         }
 
@@ -840,6 +868,7 @@ impl MicRegistry {
     pub fn release_all(&self) {
         {
             let mut inner = self.inner.lock();
+            inner.lease_generation += 1;
             inner.leases.clear();
         }
         self.sync_streams();
@@ -927,6 +956,7 @@ impl MicRegistry {
     }
 
     fn refresh_matching(&self) -> Result<Vec<Mic>, AppError> {
+        let write = self.configuration_write.lock();
         let (rebinds, current_mics) = {
             let inner = self.inner.lock();
             let (resolved, rebinds) = match_mics_to_devices(&inner.configured, &inner.devices);
@@ -962,9 +992,9 @@ impl MicRegistry {
                 rb.new_device_id,
                 rb.new_device_name
             );
-            let _ = self
-                .store
-                .rebind_mic(rb.number, &rb.new_device_id, &rb.new_device_name);
+            self.store
+                .rebind_mic(rb.number, &rb.new_device_id, &rb.new_device_name)
+                .map_err(|e| AppError::internal(e.to_string()))?;
             let _ = self
                 .store
                 .rebind_device_latency(&rb.old_device_id, &rb.new_device_id);
@@ -975,6 +1005,7 @@ impl MicRegistry {
                 m.device_name = rb.new_device_name;
             }
         }
+        drop(write);
 
         self.sync_streams();
         self.emit_mics_changed();
@@ -982,6 +1013,7 @@ impl MicRegistry {
     }
 
     fn sync_streams(&self) {
+        let _sync = self.stream_sync.lock();
         let (mics, leases) = {
             let inner = self.inner.lock();
             let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
@@ -1063,13 +1095,15 @@ impl MicRegistry {
         let mut to_stop = Vec::new();
 
         {
-            let mut inner = self.inner.lock();
+            let inner = self.inner.lock();
 
-            // Check existing streams: stop unneeded ones or if mode or voice changed
-            for (key, active) in inner.streams.iter_mut() {
+            for (key, active) in &inner.streams {
                 if let Some(&(mic_num, _, desired_mode, desired_voice)) = desired.get(key) {
-                    active.mic_number = mic_num;
-                    if active.mode != desired_mode || active.voice_active != desired_voice {
+                    if active.mic_number != mic_num
+                        || active.mode != desired_mode
+                        || active.voice_active != desired_voice
+                        || !active.stream.is_running()
+                    {
                         to_stop.push(key.clone());
                     }
                 } else {
@@ -1163,6 +1197,13 @@ impl MicRegistry {
                     }
 
                     let mut inner = self.inner.lock();
+                    if let Some(mic) = inner
+                        .configured
+                        .iter()
+                        .find(|m| Some(m.number) == mic_num_opt)
+                    {
+                        stream.set_gain(mic.gain as f32);
+                    }
                     inner.streams.insert(
                         (device_id.clone(), channel),
                         ActiveStream {
@@ -1582,8 +1623,18 @@ mod tests {
         assert!(registry.set_gain(1, 0.05).is_err());
         assert!(registry.set_gain(1, 2.5).is_err());
 
-        // 0.1 and 2.0 stored
-        assert!(registry.set_gain(1, 0.1).is_ok());
+        let opening = registry.stream_sync.lock();
+        let (sent, received) = std::sync::mpsc::channel();
+        let updating = registry.clone();
+        let worker = std::thread::spawn(move || {
+            sent.send(updating.set_gain(1, 0.1)).unwrap();
+        });
+        let result = received.recv_timeout(std::time::Duration::from_secs(2));
+        drop(opening);
+        worker.join().unwrap();
+        result
+            .expect("gain update waited for the device to open")
+            .unwrap();
         let mics = registry.list_mics().unwrap();
         assert_eq!(mics[0].gain, 0.1);
 
@@ -1643,6 +1694,54 @@ mod tests {
         assert!(registry.set_color(1, MicColor::Green).is_ok());
         let mics = registry.list_mics().unwrap();
         assert_eq!(mics[0].color, MicColor::Green);
+    }
+
+    #[test]
+    fn concurrent_mic_changes_keep_inputs_unique_and_persisted() {
+        let registry = MicRegistry::new(Store::open_in_memory().unwrap(), None);
+        registry.update_devices(vec![AudioDeviceInfo {
+            id: "usb".into(),
+            name: "USB".into(),
+            display_name: "USB".into(),
+            default: true,
+            max_channels: 3,
+        }]);
+        let registry = &registry;
+        let start = &std::sync::Barrier::new(4);
+        let mut numbers = std::thread::scope(|scope| {
+            let adds = [1, 2, 1, 2].map(|channel| {
+                scope.spawn(move || {
+                    start.wait();
+                    registry.add_mic("usb".into(), channel, None)
+                })
+            });
+            adds.into_iter()
+                .filter_map(|add| add.join().unwrap().ok())
+                .collect::<Vec<_>>()
+        });
+        numbers.sort_unstable();
+        assert_eq!(numbers, [1, 2]);
+
+        let start = &std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let moves = [1, 2].map(|number| {
+                scope.spawn(move || {
+                    start.wait();
+                    registry.set_input(number, "usb".into(), 3)
+                })
+            });
+            let results = moves.map(|task| task.join().unwrap());
+            assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        });
+        let stored = registry.store.list_mics().unwrap();
+        let inner = registry.inner.lock();
+        assert_eq!(stored.len(), 2);
+        assert_eq!(inner.configured.len(), 2);
+        for mic in stored {
+            assert!(inner.configured.iter().any(|m| m.number == mic.number
+                && m.channel == mic.channel
+                && m.color == mic.color));
+        }
     }
 
     #[test]
@@ -1783,6 +1882,28 @@ mod tests {
         assert!(target_free.covers_input("dev-b", 2, Some(1)));
         assert!(!target_free.covers_input("dev-a", 2, None));
         assert!(!target_free.covers_input("dev-c", 1, None));
+    }
+
+    #[test]
+    fn page_load_rejects_pending_listen_requests() {
+        let registry = MicRegistry::new(Store::open_in_memory().unwrap(), None);
+        let request = || MicListenRequest {
+            mics: MicListenTarget::Numbers(vec![]),
+            mode: MicListenMode::Level,
+            voice: false,
+        };
+        let old_generation = registry.lease_generation();
+        registry.listen(request()).unwrap();
+
+        registry.release_all();
+
+        assert!(registry
+            .listen_for_generation(request(), old_generation)
+            .is_err());
+        assert!(registry.inner.lock().leases.is_empty());
+        let lease = registry.listen(request()).unwrap();
+        assert!(registry.inner.lock().leases.contains_key(&lease));
+        registry.release(&lease).unwrap();
     }
 
     #[test]

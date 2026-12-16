@@ -42,7 +42,7 @@ pub fn get_ready_setup_internal(
     ))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn get_ready_setup(
     state: State<'_, AppState>,
