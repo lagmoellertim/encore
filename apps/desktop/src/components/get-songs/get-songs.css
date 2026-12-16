@@ -17,6 +17,7 @@
 /* The box is positioned so the rows' offsetTop is measured from it. The shelf below the focused one fades out at the
    bottom instead of ending in a hard cut, and the bottom padding lets the last shelf scroll up to the top. */
 .gs-home {
+  overflow-anchor: none;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -80,6 +81,7 @@
 }
 /* A row scrolls sideways under the pad; the padding keeps the focused cover's outline inside the clip */
 .gs-row-track {
+  overflow-anchor: none;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: calc((100% - (var(--gs-cols) - 1) * 20px) / var(--gs-cols));
@@ -169,6 +171,7 @@
 
 /* See all: the whole category as a grid */
 .gs-cat {
+  overflow-anchor: none;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -180,6 +183,7 @@
 }
 .gs-cat-grid {
   display: grid;
+  padding-bottom: 100px;
   grid-template-columns: repeat(var(--gs-cols), minmax(0, 1fr));
   column-gap: 20px;
   row-gap: 26px;
