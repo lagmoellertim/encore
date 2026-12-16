@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { clearFilters, type Filters, filterChoices, matches, sourceFilters } from './filters';
 import { useAction, useInputDevice, useScope } from '../../input';
 import {
   Button,
@@ -183,7 +184,75 @@ export function GetSongsView(props: GetSongsViewProps) {
   /* ---- Discover: shelves ---- */
   const blocked = usable.length === 0;
 
+  const [filters, setFilters] = useState(clearFilters);
+  const [tool, setTool] = useState<number | null>(null);
+  const catalog = useMemo(
+    () => Array.from(byKey.values()).filter((song) => usableIds.has(song.sourceId)),
+    [byKey, usableIds]
+  );
+  const choices = useMemo(() => filterChoices(catalog), [catalog]);
+  const filtering = Object.values(filters).some(Boolean);
+  const request = useMemo(() => sourceFilters(filters), [filters]);
+  const { loadFilteredPage } = props;
+  const [extra, setExtra] = useState<StoreSong[]>([]);
+  const [more, setMore] = useState(false);
+  const next = useRef<ReturnType<NonNullable<typeof loadFilteredPage>> | null>(null);
+  const seenCursors = useRef(new Set<string>());
+  const append = useCallback(async () => {
+    const page = next.current;
+    if (!page || !loadFilteredPage || !request) return;
+    setMore(false);
+    try {
+      const { songs, nextCursor } = await page;
+      if (next.current !== page) return;
+      setExtra((prev) => prev.concat(songs));
+      next.current = null;
+      if (nextCursor && !seenCursors.current.has(nextCursor)) {
+        seenCursors.current.add(nextCursor);
+        next.current = loadFilteredPage(request, nextCursor);
+      }
+      void next.current?.catch(console.warn);
+      setMore(!!next.current);
+    } catch (error) {
+      if (next.current === page) next.current = null;
+      console.warn('Could not load filtered songs:', error);
+    }
+  }, [request, loadFilteredPage]);
+  useEffect(() => {
+    setExtra([]);
+    setMore(false);
+    seenCursors.current.clear();
+    if (!request || !loadFilteredPage) return;
+    const timer = window.setTimeout(() => {
+      next.current = loadFilteredPage(request);
+      void append();
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      next.current = null;
+    };
+  }, [append, request, loadFilteredPage]);
   const shown = useMemo(() => {
+    if (filtering) {
+      const results = [
+        ...new Map(
+          [...catalog, ...extra].filter((song) => matches(song, filters)).map((song) => [song.key, song])
+        ).values(),
+      ];
+      return [
+        {
+          id: 'matches',
+          name: 'Matching songs',
+          why: '',
+          sort: 'views' as const,
+          results,
+          from: [...usableIds],
+          more,
+          loading: false,
+          total: results.length,
+        },
+      ];
+    }
     return (shelves as LegacyShelf[]).map((s) => {
       const rawSongs: StoreSong[] = s.songs ?? s.results ?? [];
       const fromSources: string[] = s.from
@@ -197,7 +266,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         results: rawSongs.filter((r) => usableIds.has(r.sourceId)),
       };
     });
-  }, [shelves, usable, usableIds]);
+  }, [shelves, usable, usableIds, filters, filtering, catalog, extra, more]);
 
   const rows = shown.filter((s) => loading || s.results.length);
   const focusRows = loading ? [] : rows.map((s, i) => (s.results.length ? i : -1)).filter((i) => i >= 0);
@@ -218,10 +287,14 @@ export function GetSongsView(props: GetSongsViewProps) {
     view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
   const catResults = useMemo(() => {
     if (!catShelf) return [];
-    return catShelf.results.slice(0, 40);
-  }, [catShelf]);
+    return filtering ? catShelf.results : catShelf.results.slice(0, 40);
+  }, [catShelf, filtering]);
   const [catAt, setCatAt] = useState(0);
 
+  useEffect(() => {
+    if (!filtering || !more || tab !== 'discover' || view.kind === 'search') return;
+    if (catShelf ? catAt >= catResults.length - cols : !rows.length && seenCursors.current.size < 7) void append();
+  }, [filtering, more, catShelf, catAt, catResults.length, cols, rows.length, append, tab, view.kind]);
   /* ---- Search ---- */
   const [query, setQuery] = useState(start?.view === 'search' ? start.query : '');
   const [searchZone, setSearchZone] = useState<'keys' | 'results'>(
@@ -231,16 +304,16 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   const results = useMemo(() => {
     if (searchResults !== undefined && searchResults !== null) {
-      return searchResults;
+      return searchResults.filter((song) => matches(song, filters));
     }
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const all = Array.from(byKey.values());
+    const all = Array.from(byKey.values()).filter((song) => matches(song, filters));
     return all
       .filter((r) => usableIds.has(r.sourceId))
       .filter((r) => r.title.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q))
       .slice(0, 30);
-  }, [searchResults, query, byKey, usableIds]);
+  }, [searchResults, query, byKey, usableIds, filters]);
 
   const searching = tab === 'discover' && view.kind === 'search';
   useScope('gs-keys', searching && !typing && searchZone === 'keys');
@@ -320,13 +393,76 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   const openSearch = () => {
     if (blocked) return;
+    setTool(null);
     setTab('discover');
     setView({ kind: 'search' });
     setSearchZone(typing ? 'results' : 'keys');
     setSearchRow(0);
   };
 
-  const goHome = () => setView({ kind: 'home' });
+  const goHome = () => {
+    setTool(null);
+    setView({ kind: 'home' });
+  };
+
+  const changeFilters = (next: Filters) => {
+    setFilters(next);
+    if (query.trim()) onSearch?.(query, sourceFilters(next));
+    setRowAt(0);
+    setColAt([]);
+    setSearchRow(0);
+    if (searching && typing && tool === null) searchInput.current?.focus();
+  };
+  const searchInput = useRef<HTMLInputElement>(null);
+  const surprise = () => {
+    const pool = rows.flatMap((s, row) => s.results.map((song, index) => ({ song, row, index })));
+    const others = Array.from(
+      new Map(pool.filter((p) => p.song.key !== focused?.key).map((p) => [p.song.key, p])).values()
+    );
+    const pick = others[Math.floor(Math.random() * others.length)] ?? pool[0];
+    if (!pick) return;
+    hoveredRef.current = false;
+    setTool(null);
+    setRowAt(pick.row);
+    setCol(pick.row, pick.index);
+  };
+  const tools = [
+    { label: 'All songs', active: !filtering, run: () => changeFilters(clearFilters) },
+    { label: 'Duets', active: filters.duet, run: () => changeFilters({ ...filters, duet: !filters.duet }) },
+    {
+      label: 'Not in library',
+      active: filters.missing,
+      run: () => changeFilters({ ...filters, missing: !filters.missing }),
+    },
+    ...(['language', 'decade', 'genre'] as const).flatMap((key) => {
+      const values = ['', ...choices[key]];
+      if (values.length === 1 && !filters[key]) return [];
+      return [
+        {
+          label: filters[key] || key[0].toUpperCase() + key.slice(1),
+          active: !!filters[key],
+          run: () => changeFilters({ ...filters, [key]: values[(values.indexOf(filters[key]) + 1) % values.length] }),
+        },
+      ];
+    }),
+  ];
+  const toolbar = (
+    <div className="gs-tools" aria-label="Song filters" role="group">
+      {tools.map(({ label, active, run }, index) => (
+        <button
+          type="button"
+          className="enc-btn"
+          key={index}
+          aria-pressed={active}
+          title={label}
+          {...(tool === index ? { 'data-focus': '' } : {})}
+          onClick={run}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 
   const openVersions = (r: StoreSong | undefined) => {
     if (!r) return;
@@ -348,6 +484,20 @@ export function GetSongsView(props: GetSongsViewProps) {
         if (dir === 'down') setJobAt(Math.min(jobList.length - 1, jobFocus + 1));
         return;
       }
+      if (tool !== null) {
+        if (dir === 'left') setTool(Math.max(0, tool - 1));
+        if (dir === 'right') setTool(Math.min(tools.length - 1, tool + 1));
+        if (dir === 'down') {
+          setTool(null);
+          if (searching && typing) searchInput.current?.focus();
+        }
+        return;
+      }
+      if (!blocked && dir === 'up' && (searching ? !searchRow : view.kind === 'home' && !rowAt)) {
+        searchInput.current?.blur();
+        setTool(0);
+        return;
+      }
       if (view.kind === 'search') {
         if (dir === 'up') setSearchRow((r) => Math.max(0, r - 1));
         else if (dir === 'down') {
@@ -367,7 +517,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         if (dir === 'down') {
           setCatAt((i) => {
             const next = i + cols < n ? i + cols : i;
-            if (next >= n - cols && catShelf) onLoadMore?.(catShelf.sort);
+            if (next >= n - cols && catShelf && !filtering) onLoadMore?.(catShelf.sort);
             return next;
           });
         }
@@ -404,6 +554,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         else if (j.state === 'done') onSing(j.songId ?? r.inLibrary ?? j.resultId);
         return;
       }
+      if (tool !== null) return tools[tool]?.run();
       if (view.kind === 'home' && rows[rowAt] && col === rows[rowAt].results.length) {
         setCatAt(0);
         setView({ kind: 'category', shelfId: rows[rowAt].id });
@@ -434,13 +585,33 @@ export function GetSongsView(props: GetSongsViewProps) {
   useAction('search', openSearch, enabled);
   useAction('menu', onOpenSettings, enabled);
   useAction('prev', () => (tab === 'discover' ? onBack() : setTab('discover')), enabled);
-  useAction('next', () => setTab('downloads'), enabled);
-  useAction('options', () => tab === 'downloads' && onClearFinished(), enabled);
+  useAction(
+    'next',
+    () => {
+      setTool(null);
+      setTab('downloads');
+    },
+    enabled
+  );
+  useAction('random', () => tab === 'discover' && view.kind === 'home' && surprise(), enabled);
+  useAction(
+    'options',
+    () => {
+      if (tab === 'downloads') onClearFinished();
+      else if (view.kind !== 'category' && !blocked) setTool(tool === null ? 0 : null);
+    },
+    enabled
+  );
   useAction(
     'back',
     () => {
       hoveredRef.current = false;
       if (tab === 'downloads') return setTab('discover');
+      if (tool !== null) {
+        setTool(null);
+        searchInput.current?.focus();
+        return;
+      }
       if (view.kind === 'search' && !typing && searchZone === 'results') return setSearchZone('keys');
       if (view.kind !== 'home') return goHome();
       onBack();
@@ -532,22 +703,12 @@ export function GetSongsView(props: GetSongsViewProps) {
         Library
       </button>
       <nav aria-label="Get songs">
-        <button
-          type="button"
-          className={cx('enc-btn enc-pill-btn', searching && 'is-on', blocked && 'is-disabled')}
-          aria-label="Search online"
-          disabled={blocked}
-          onClick={openSearch}
-        >
-          <SearchIcon />
-          Search
-        </button>
-        <span className="enc-divider-v" aria-hidden="true" />
         <Glyph action="prev" kind="small-box" />
         <TabTrack
           tabs={tabs}
-          active={searching ? null : activeTab}
+          active={activeTab}
           onPick={(t) => {
+            setTool(null);
             setTab(t === tabs[0] ? 'discover' : 'downloads');
             if (t === tabs[0] && view.kind === 'search') goHome();
           }}
@@ -632,6 +793,7 @@ export function GetSongsView(props: GetSongsViewProps) {
             <SearchIcon size={28} color="#F4EFE6" />
             {typing ? (
               <input
+                ref={searchInput}
                 autoFocus
                 className="encl-query encl-query-input"
                 value={query}
@@ -644,7 +806,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                   const val = e.target.value;
                   setQuery(val);
                   setSearchRow(0);
-                  onSearch?.(val);
+                  onSearch?.(val, request);
                 }}
               />
             ) : (
@@ -662,6 +824,7 @@ export function GetSongsView(props: GetSongsViewProps) {
               Close
             </button>
           </div>
+          {toolbar}
           <div className={cx('encl-search-body', typing && 'is-typing')}>
             {typing ? null : (
               <div className={cx('gs-osk', searchZone !== 'keys' && 'is-idle')} onClick={() => setSearchZone('keys')}>
@@ -671,12 +834,12 @@ export function GetSongsView(props: GetSongsViewProps) {
                     const next = (query + ch.toLowerCase()).slice(0, 24);
                     setQuery(next);
                     setSearchRow(0);
-                    onSearch?.(next);
+                    onSearch?.(next, request);
                   }}
                   onDelete={() => {
                     const next = query.slice(0, -1);
                     setQuery(next);
-                    onSearch?.(next);
+                    onSearch?.(next, request);
                   }}
                   onDone={() => results.length && setSearchZone('results')}
                 />
@@ -809,7 +972,17 @@ export function GetSongsView(props: GetSongsViewProps) {
   } else {
     body = (
       <section className="encl-left gs-left" aria-label="Discover">
+        <div className="gs-find">
+          <button type="button" className="enc-btn" onClick={openSearch} aria-label="Search online">
+            <SearchIcon size={28} /> Search songs or artists <Glyph action="search" />
+          </button>
+          <button type="button" className="enc-btn" onClick={surprise} disabled={!rows.length}>
+            <Glyph action="random" /> Surprise me
+          </button>
+        </div>
+        {toolbar}
         <div className="gs-home" ref={homeRef}>
+          {!rows.length && filtering && <div className="encl-no-results">No matching songs.</div>}
           {rows.map((s, i) => {
             const isRowCurrent = i === rowAt;
             return (
@@ -941,6 +1114,8 @@ export function GetSongsView(props: GetSongsViewProps) {
           </>
         ) : blocked && view.kind === 'home' ? (
           <Hint action="confirm" label="Open Settings" main />
+        ) : tool !== null ? (
+          <Hint action="confirm" label="Change filter" main />
         ) : searching && !typing && searchZone === 'keys' ? (
           <>
             <Hint action="confirm" label="Type" main />
@@ -965,6 +1140,8 @@ export function GetSongsView(props: GetSongsViewProps) {
               : (((focused as LegacySong).versions as number | undefined) ?? 1)) > 1 ? (
               <Hint action="secondary" label="Versions" />
             ) : null}
+            {view.kind === 'home' && <Hint action="random" label="Surprise me" />}
+            {view.kind !== 'category' && <Hint action="options" label="Filters" />}
             {!searching ? <Hint action="search" label="Search" /> : null}
           </>
         )}
