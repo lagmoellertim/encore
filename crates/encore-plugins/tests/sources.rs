@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
 
+use encore_plugins::sources::StoreFilters;
 use encore_plugins::{PluginHost, PluginPaths, SourceManager, StoreCover};
 use encore_store::{SongRecord, SongStatus, Store};
 
@@ -125,6 +126,49 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
     );
 
     let cursor = page1.next_cursor.as_deref().unwrap();
+    let shelf = source_mgr
+        .shelf("newest", None, None::<fn(Vec<StoreCover>)>)
+        .await
+        .unwrap();
+    assert_eq!(shelf.next_cursor, page1.next_cursor);
+    let decade = source_mgr
+        .filtered_page(
+            &StoreFilters {
+                decade: Some(1970),
+                ..Default::default()
+            },
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
+        .await
+        .unwrap();
+    assert!(!decade.more, "fallback scan reached the end of the catalog");
+    let rock = source_mgr
+        .filtered_page(
+            &StoreFilters {
+                language: Some("en".into()),
+                genre: Some("Rock".into()),
+                ..Default::default()
+            },
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
+        .await
+        .unwrap();
+    assert!(!rock.more, "fallback scan should finish in one page");
+    assert!(!rock.songs.is_empty());
+    assert!(rock
+        .songs
+        .iter()
+        .all(|song| song.genre.as_deref() == Some("Rock")));
+    assert!(decade
+        .songs
+        .iter()
+        .any(|song| song.title == "Dancing Queen"));
+    assert!(decade
+        .songs
+        .iter()
+        .all(|song| song.year.is_some_and(|year| (1970..1980).contains(&year))));
     let page2 = source_mgr
         .search(
             None,
@@ -521,7 +565,14 @@ async fn test_search_excluding_in_library_keeps_paging() {
 
     // Put the first song of the first page in the library.
     let plain = source_mgr
-        .search_excluding(None, None, Some(10), false, None::<fn(Vec<StoreCover>)>)
+        .search_excluding(
+            None,
+            None,
+            Some(10),
+            false,
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .expect("search");
     assert!(plain.more, "the fake source has more than one page");
@@ -531,13 +582,27 @@ async fn test_search_excluding_in_library_keeps_paging() {
     store.insert_song(&record).expect("insert library song");
 
     let with = source_mgr
-        .search_excluding(None, None, Some(10), false, None::<fn(Vec<StoreCover>)>)
+        .search_excluding(
+            None,
+            None,
+            Some(10),
+            false,
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .unwrap();
     assert_eq!(with.songs[0].in_library.as_deref(), Some("lib-1"));
 
     let without = source_mgr
-        .search_excluding(None, None, Some(10), true, None::<fn(Vec<StoreCover>)>)
+        .search_excluding(
+            None,
+            None,
+            Some(10),
+            true,
+            None,
+            None::<fn(Vec<StoreCover>)>,
+        )
         .await
         .unwrap();
     assert!(
@@ -553,6 +618,7 @@ async fn test_search_excluding_in_library_keeps_paging() {
             Some(&cursor),
             Some(10),
             true,
+            None,
             None::<fn(Vec<StoreCover>)>,
         )
         .await

@@ -636,6 +636,8 @@ export type StoreSong = {
   inLibrary: string | null;
 };
 
+export type StoreFilters = { decade?: number; language?: string; genre?: string };
+
 export type StoreShelfData = {
   sort: StoreSort;
   songs: StoreSong[];
@@ -682,7 +684,11 @@ export interface GetSongsViewProps {
   loading?: boolean;
   toasts?: { id: number | string; message: string }[];
   onLoadMore?: (sort: StoreSort) => void;
-  onSearch?: (query: string) => void;
+  onSearch?: (query: string, filters?: StoreFilters) => void;
+  loadFilteredPage?: (
+    filters: StoreFilters,
+    cursor?: string
+  ) => Promise<{ songs: StoreSong[]; nextCursor?: string | null }>;
   onLoadMoreResults?: () => void;
   onFocusSong?: (song: StoreSong | null) => void;
   onGet: (song: StoreSong, resultId?: string) => void;

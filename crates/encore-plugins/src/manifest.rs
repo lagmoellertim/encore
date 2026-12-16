@@ -95,6 +95,10 @@ pub struct PluginMeta {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct SourceSpec {
     #[serde(default)]
+    pub metadata_filters: bool,
+    #[serde(default)]
+    pub decade_filter: bool,
+    #[serde(default)]
     pub sorts: Vec<String>,
 }
 
@@ -125,6 +129,10 @@ struct RawManifest {
 
 #[derive(Debug, Deserialize)]
 struct RawSourceSpec {
+    #[serde(default)]
+    metadata_filters: bool,
+    #[serde(default)]
+    decade_filter: bool,
     #[serde(default)]
     sorts: Option<Vec<String>>,
 }
@@ -273,7 +281,11 @@ impl Manifest {
                     ));
                 }
             }
-            Some(SourceSpec { sorts })
+            Some(SourceSpec {
+                sorts,
+                decade_filter: raw_source.decade_filter,
+                metadata_filters: raw_source.metadata_filters,
+            })
         } else {
             None
         };
