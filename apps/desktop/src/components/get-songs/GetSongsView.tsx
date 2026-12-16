@@ -199,7 +199,10 @@ export function GetSongsView(props: GetSongsViewProps) {
     });
   }, [shelves, usable, usableIds]);
 
-  const rows = shown.filter((s) => loading || s.results.length);
+  // Keep the home preview bounded when returning from a long See all list.
+  const rows = shown
+    .filter((s) => loading || s.results.length)
+    .map((s) => ({ ...s, results: s.results.slice(0, cols * 5) }));
   const focusRows = loading ? [] : rows.map((s, i) => (s.results.length ? i : -1)).filter((i) => i >= 0);
   const [rowAt, setRowAt] = useState(() => focusRows[0] ?? 0);
   const [colAt, setColAt] = useState<number[]>(() => rows.map(() => 0));
@@ -216,10 +219,7 @@ export function GetSongsView(props: GetSongsViewProps) {
   /* ---- Category: See all full list ---- */
   const catShelf =
     view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
-  const catResults = useMemo(() => {
-    if (!catShelf) return [];
-    return catShelf.results.slice(0, 40);
-  }, [catShelf]);
+  const catResults = catShelf?.results ?? [];
   const [catAt, setCatAt] = useState(0);
 
   /* ---- Search ---- */
@@ -364,13 +364,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         if (dir === 'left') setCatAt((i) => Math.max(0, i - 1));
         if (dir === 'right') setCatAt((i) => Math.min(n - 1, i + 1));
         if (dir === 'up') setCatAt((i) => (i - cols >= 0 ? i - cols : i));
-        if (dir === 'down') {
-          setCatAt((i) => {
-            const next = i + cols < n ? i + cols : i;
-            if (next >= n - cols && catShelf) onLoadMore?.(catShelf.sort);
-            return next;
-          });
-        }
+        if (dir === 'down') setCatAt((i) => (i + cols < n ? i + cols : i));
         return;
       }
       if (!focusRows.length) return;
@@ -520,6 +514,12 @@ export function GetSongsView(props: GetSongsViewProps) {
     const rowTop = (tile.offsetParent === box ? tile.offsetTop : 0) - HOME_PAD;
     box.scrollTo({ top: Math.max(0, rowTop - tile.offsetHeight - 26), behavior: still ? 'instant' : 'smooth' });
   }, [catAt, still, view.kind]);
+
+  const nearEnd = catAt >= catResults.length - cols;
+  const nextShelf = catShelf?.more && nearEnd ? catShelf.sort : null;
+  useEffect(() => {
+    if (nextShelf) onLoadMore?.(nextShelf);
+  }, [nextShelf, catResults.length, onLoadMore]);
 
   /* ---- Drawing ---- */
   const tabs = ['Discover', activeJobs ? `Downloads · ${activeJobs}` : 'Downloads'];
@@ -912,7 +912,10 @@ export function GetSongsView(props: GetSongsViewProps) {
         <button
           type="button"
           className="enc-btn encl-sing"
-          onClick={() => setView({ kind: 'category', shelfId: rows[rowAt].id })}
+          onClick={() => {
+            setCatAt(0);
+            setView({ kind: 'category', shelfId: rows[rowAt].id });
+          }}
         >
           <Glyph action="confirm" className="encl-sing-badge" />
           <span>See all</span>
