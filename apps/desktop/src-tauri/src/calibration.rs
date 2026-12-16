@@ -180,38 +180,22 @@ impl MicTracker {
     }
 }
 
+#[derive(Default)]
 pub struct CalibrationManager {
     cancel_flag: Arc<AtomicBool>,
-    active_lease_id: Arc<parking_lot::Mutex<Option<String>>>,
-    active_worker: Arc<parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>>,
+    active_lease_id: Option<String>,
+    active_worker: Option<std::thread::JoinHandle<()>>,
 }
 
-static INSTANCE: parking_lot::RwLock<Option<Arc<CalibrationManager>>> =
-    parking_lot::RwLock::new(None);
-
-pub fn manager() -> Arc<CalibrationManager> {
-    let read = INSTANCE.read();
-    if let Some(ref m) = *read {
-        return Arc::clone(m);
-    }
-    drop(read);
-
-    let mut write = INSTANCE.write();
-    if let Some(ref m) = *write {
-        return Arc::clone(m);
-    }
-    let m = Arc::new(CalibrationManager {
-        cancel_flag: Arc::new(AtomicBool::new(false)),
-        active_lease_id: Arc::new(parking_lot::Mutex::new(None)),
-        active_worker: Arc::new(parking_lot::Mutex::new(None)),
-    });
-    *write = Some(Arc::clone(&m));
-    m
+pub fn manager() -> parking_lot::MutexGuard<'static, CalibrationManager> {
+    static INSTANCE: std::sync::LazyLock<parking_lot::Mutex<CalibrationManager>> =
+        std::sync::LazyLock::new(Default::default);
+    INSTANCE.lock()
 }
 
 impl CalibrationManager {
     pub fn start_calibration(
-        &self,
+        &mut self,
         state: &AppState,
         app: AppHandle,
         device_ids: Vec<String>,
@@ -241,7 +225,7 @@ impl CalibrationManager {
             voice: false,
         })?;
 
-        *self.active_lease_id.lock() = Some(lease_id.clone());
+        self.active_lease_id = Some(lease_id.clone());
 
         // Setup trackers: Map (device_id, channel) -> Arc<Mutex<MicTracker>>
         let mut trackers: HashMap<(String, u32), Arc<parking_lot::Mutex<MicTracker>>> =
@@ -392,18 +376,18 @@ impl CalibrationManager {
             let _ = (LatencyCalibrationResultEvent { results }).emit(&app);
         });
 
-        *self.active_worker.lock() = Some(handle);
+        self.active_worker = Some(handle);
         Ok(())
     }
 
-    pub fn cancel_calibration(&self, state: &AppState) -> Result<(), AppError> {
+    pub fn cancel_calibration(&mut self, state: &AppState) -> Result<(), AppError> {
         self.cancel_flag.store(true, Ordering::SeqCst);
         state.audio_engine.cancel_calibration_clicks();
         state.mic_registry.clear_all_sample_taps();
-        if let Some(lease_id) = self.active_lease_id.lock().take() {
+        if let Some(lease_id) = self.active_lease_id.take() {
             let _ = state.mic_registry.release(&lease_id);
         }
-        if let Some(h) = self.active_worker.lock().take() {
+        if let Some(h) = self.active_worker.take() {
             let _ = h.join();
         }
         Ok(())

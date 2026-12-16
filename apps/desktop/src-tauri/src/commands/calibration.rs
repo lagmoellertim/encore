@@ -2,7 +2,7 @@ use crate::error::AppError;
 use crate::state::AppState;
 use tauri::{AppHandle, State};
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn latency_calibrate_start(
     state: State<'_, AppState>,
@@ -12,7 +12,7 @@ pub fn latency_calibrate_start(
     crate::calibration::manager().start_calibration(&state, app, device_ids)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn latency_calibrate_cancel(state: State<'_, AppState>) -> Result<(), AppError> {
     crate::calibration::manager().cancel_calibration(&state)
