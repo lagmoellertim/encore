@@ -14,8 +14,6 @@ import {
   getMediaUrlSync,
   listenStoreCovers,
   listenStoreSourcesChanged,
-  previewStop,
-  storePreviewPlay,
   storeSearch,
   storeSources,
   eventActive,
@@ -25,6 +23,7 @@ import {
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
+import { useStorePreview } from '../../hooks/useStorePreview';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { DOWNLOADS_SHELF, LibraryView, type LibraryViewData } from './LibraryView';
@@ -71,8 +70,6 @@ const PAGE_SIZE = 100;
 const SOURCE_DEBOUNCE_MS = 250;
 /** Empty pages (every song on them already yours) skipped in a row before giving up on a page. */
 const MAX_EMPTY_PAGES = 20;
-/** How long focus rests on a source song before its preview starts, as in Get Songs. */
-const PREVIEW_DEBOUNCE_MS = 150;
 
 interface LibrarySessionMemory {
   activeShelf: string;
@@ -854,28 +851,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
 
   // The chorus preview of the focused source song, as Get Songs played it, while the Library is the screen.
   const [sourceCardSong, setSourceCardSong] = useState<ViewStoreSong | null>(null);
-  const [sourcePreviewPlaying, setSourcePreviewPlaying] = useState(false);
-  useEffect(() => {
-    const song = active !== false ? sourceCardSong : null;
-    setSourcePreviewPlaying(false);
-    if (!song?.hasPreview) return;
-    let gone = false;
-    let started = false;
-    const timer = window.setTimeout(() => {
-      started = true;
-      storePreviewPlay(song.sourceId, song.versions[0]?.resultId ?? song.key)
-        .then(() => {
-          if (gone) previewStop().catch(() => {});
-          else setSourcePreviewPlaying(true);
-        })
-        .catch((e) => console.warn('Failed to play store preview:', e));
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => {
-      gone = true;
-      window.clearTimeout(timer);
-      if (started) previewStop().catch(() => {});
-    };
-  }, [sourceCardSong, active]);
+  const sourcePreviewPlaying = useStorePreview(active !== false ? sourceCardSong : null) === 'playing';
 
   const getSource = useCallback((song: ViewStoreSong, resultId?: string) => {
     downloadsStart(song.sourceId, resultId ?? song.versions[0]?.resultId ?? song.key).catch(console.warn);
