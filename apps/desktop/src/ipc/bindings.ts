@@ -1141,6 +1141,7 @@ export type StoreSearchResult = {
 	songs: StoreSong[],
 	more: boolean,
 	nextCursor?: string | null,
+	total?: number | null,
 };
 
 export type StoreShelfData = {
@@ -1148,6 +1149,7 @@ export type StoreShelfData = {
 	songs: StoreSong[],
 	total?: number | null,
 	more: boolean,
+	nextCursor?: string | null,
 	loading: boolean,
 };
 

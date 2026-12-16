@@ -231,6 +231,47 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
 }
 
 #[tokio::test]
+async fn shelf_resumes_each_source_without_skipping_songs() {
+    let temp = tempdir().unwrap();
+    let store = Store::open(temp.path().join("encore.db")).unwrap();
+    let paths = PluginPaths {
+        plugins_root: temp.path().join("plugins"),
+        data_root: temp.path().join("data"),
+        cache_root: temp.path().join("cache"),
+        logs_root: temp.path().join("logs"),
+    };
+    fs::create_dir_all(&paths.plugins_root).unwrap();
+    let host = PluginHost::new(paths.clone(), store.clone());
+    let manager = SourceManager::new(host.clone(), store, &paths.cache_root);
+    for id in ["first", "second"] {
+        let zip = temp.path().join(format!("{id}.zip"));
+        package_fake_source(&zip, id, id, 0, "ready");
+        host.install_zip(&zip).await.unwrap();
+        host.set_enabled(id, true).await.unwrap();
+    }
+    let first = manager
+        .shelf("newest", None, None::<fn(Vec<StoreCover>)>)
+        .await
+        .unwrap();
+    assert_eq!(first.songs.len(), 60);
+    assert_eq!(first.total, Some(80));
+    let second = manager
+        .shelf(
+            "newest",
+            first.next_cursor.as_deref(),
+            None::<fn(Vec<StoreCover>)>,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.songs.len(), 18);
+    assert!(!second.more);
+    assert!(second
+        .songs
+        .iter()
+        .all(|s| !first.songs.iter().any(|a| a.key == s.key)));
+}
+
+#[tokio::test]
 async fn test_in_library_matching() {
     let temp = tempdir().unwrap();
     let db_path = temp.path().join("encore.db");
