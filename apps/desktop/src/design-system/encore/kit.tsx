@@ -828,6 +828,7 @@ export function InputGrid({
   className?: string;
 }) {
   const usedMap: Record<number, MicColor> = used instanceof Map ? Object.fromEntries(used.entries()) : used;
+  const expanded = inputs <= 4;
   const cells = [];
   for (let c = 1; c <= inputs; c++) {
     const mic = usedMap[c];
@@ -851,7 +852,13 @@ export function InputGrid({
         onClick={() => !mic && onSelect?.(c)}
       >
         {mic ? <i className="enck-cell-dot" style={{ background: micColor(mic) }} aria-hidden="true" /> : null}
-        <span>{c}</span>
+        <span>{expanded ? `Input ${c}` : c}</span>
+        {expanded &&
+          (mic ? (
+            <small>In use</small>
+          ) : (
+            <span className="enck-cell-choice">{on && <Icon name="check" size={20} strokeWidth={3} />}</span>
+          ))}
         <span className="enck-cell-level" aria-hidden="true">
           <b style={{ width: `${Math.round(clamp(levels[c] ?? 0, 0, 1) * 100)}%` }} />
         </span>
@@ -859,7 +866,7 @@ export function InputGrid({
     );
   }
   return (
-    <div className={cx('enck-grid', className)} role="grid" aria-label="Audio inputs">
+    <div className={cx('enck-grid', expanded && 'is-expanded', className)} role="grid" aria-label="Audio inputs">
       {cells}
     </div>
   );

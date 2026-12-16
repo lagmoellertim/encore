@@ -5,6 +5,10 @@ import {
   InputGrid,
   Button,
   Icon,
+  HintBar,
+  adjustHints,
+  useInputDevice,
+  type Hint,
   moveInputGrid,
   useValueEdit,
   type MicColor,
@@ -37,6 +41,18 @@ export interface InputChooserViewProps {
   onClose: () => void;
 }
 
+function useStableInputs(targets: FreeInputTarget[]) {
+  const [previous, setPrevious] = useState(targets);
+  if (
+    targets.length === previous.length &&
+    targets.every((target, i) => target.device_id === previous[i].device_id && target.channel === previous[i].channel)
+  ) {
+    return previous;
+  }
+  setPrevious(targets);
+  return targets;
+}
+
 export function InputChooserView({
   isOpen,
   targetMic,
@@ -52,14 +68,15 @@ export function InputChooserView({
   onClose,
 }: InputChooserViewProps) {
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
-  const [selectedDeviceIndex, setSelectedDeviceIndex] = useState(0);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>();
   const [selectedChannel, setSelectedChannel] = useState(1);
   const [zone, setZone] = useState<'iface' | 'grid' | 'buttons'>('grid');
   const [buttonIndex, setButtonIndex] = useState(1); // default 1 = Add mic / Use this input
   const [isListening, setIsListening] = useState(false);
   const [foundText, setFoundText] = useState<string | null>(null);
   const [litChannel, setLitChannel] = useState<number | null>(null);
-  const { adjusting, begin, finish, cancel } = useValueEdit<number>();
+  const { device } = useInputDevice();
+  const { adjusting, begin, finish, cancel } = useValueEdit<{ deviceId: string; channel: number }>();
   const isAdjusting = zone === 'iface' && adjusting?.id === 'interface';
   const isAdjustingRef = useRef(false);
   isAdjustingRef.current = isAdjusting;
@@ -69,20 +86,23 @@ export function InputChooserView({
     if (zone !== 'iface' || !isOpen) finish();
   }, [zone, isOpen, finish]);
 
-  const isListeningRef = useRef(false);
-  isListeningRef.current = isListening;
+  const search = useRef<symbol | null>(null);
 
   // Fetch audio input devices when opened
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
     loadDevices()
       .then((devs) => {
-        setDevices(devs || []);
+        if (!cancelled) setDevices(devs || []);
       })
       .catch(console.warn);
-    // loadDevices is stable for the container's lifetime
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+    return () => {
+      cancelled = true;
+      setDevices([]);
+      setSelectedDeviceId(undefined);
+    };
+  }, [isOpen, loadDevices]);
 
   // Compute taken channels map for each device
   // A channel is taken if another mic is assigned to (device_id, channel)
@@ -108,19 +128,16 @@ export function InputChooserView({
     });
   }, [devices, isTaken, targetMic]);
 
-  // Initialize selected device and channel when eligibleDevices change or isOpen
+  const selectedDeviceIndex = eligibleDevices.findIndex((device) => device.id === selectedDeviceId);
+  const currentDevice = eligibleDevices[selectedDeviceIndex];
+
   useEffect(() => {
     if (!isOpen || eligibleDevices.length === 0) return;
-
-    let initDevIdx = 0;
-    if (targetMic) {
-      const idx = eligibleDevices.findIndex((d) => d.id === targetMic.device_id);
-      if (idx >= 0) initDevIdx = idx;
-    }
-    setSelectedDeviceIndex(initDevIdx);
-
-    const dev = eligibleDevices[initDevIdx];
+    if (currentDevice && selectedChannel <= currentDevice.max_channels && !isTaken(currentDevice.id, selectedChannel))
+      return;
+    const dev = currentDevice ?? eligibleDevices.find((d) => d.id === targetMic?.device_id) ?? eligibleDevices[0];
     if (dev) {
+      setSelectedDeviceId(dev.id);
       if (targetMic && targetMic.device_id === dev.id) {
         setSelectedChannel(targetMic.channel);
       } else {
@@ -139,9 +156,8 @@ export function InputChooserView({
     setButtonIndex(1);
     setFoundText(null);
     setLitChannel(null);
-  }, [isOpen, eligibleDevices, targetMic, isTaken]);
+  }, [isOpen, eligibleDevices, targetMic, isTaken, currentDevice, selectedChannel]);
 
-  const currentDevice = eligibleDevices[selectedDeviceIndex] as AudioDeviceInfo | undefined;
   const currentTotalInputs = currentDevice ? Math.max(1, currentDevice.max_channels) : 1;
 
   // Levels of the interface on screen
@@ -163,10 +179,7 @@ export function InputChooserView({
     return currentTotalInputs - Object.keys(usedMap).length;
   }, [currentTotalInputs, usedMap]);
 
-  // Start listening to every free input on open
-  useEffect(() => {
-    if (!isOpen || eligibleDevices.length === 0) return;
-
+  const freeInputs = useMemo(() => {
     const freeTargets: FreeInputTarget[] = [];
     devices.forEach((d) => {
       const total = Math.max(1, d.max_channels);
@@ -177,18 +190,26 @@ export function InputChooserView({
       }
     });
 
-    if (freeTargets.length === 0) return;
-    return listenFreeInputs(freeTargets);
-    // listenFreeInputs is stable for the container's lifetime
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, devices, eligibleDevices.length, isTaken]);
+    return freeTargets;
+  }, [devices, isTaken]);
+  const listenTargets = useStableInputs(freeInputs);
+
+  useEffect(() => {
+    if (!isOpen || !listenTargets.length) return;
+    const stop = listenFreeInputs(listenTargets);
+    return () => {
+      search.current = null;
+      setIsListening(false);
+      stop();
+    };
+  }, [isOpen, listenTargets, listenFreeInputs]);
 
   // Stepping device
   const handleDeviceChange = useCallback(
     (idx: number) => {
-      setSelectedDeviceIndex(idx);
       const nextDev = eligibleDevices[idx];
       if (nextDev) {
+        setSelectedDeviceId(nextDev.id);
         const total = Math.max(1, nextDev.max_channels);
         let firstFree = 1;
         for (let c = 1; c <= total; c++) {
@@ -199,10 +220,18 @@ export function InputChooserView({
         }
         setSelectedChannel(firstFree);
       }
+      setLitChannel(null);
       setFoundText(null);
     },
     [eligibleDevices, isTaken]
   );
+
+  function selectChannel(channel: number) {
+    setSelectedChannel(channel);
+    setLitChannel(null);
+    setFoundText(null);
+    setZone('grid');
+  }
 
   // Saving: Add mic or Change input
   const handleSaveInput = useCallback(async () => {
@@ -224,11 +253,15 @@ export function InputChooserView({
   // Voice detection ("Find by singing")
   const handleToggleFindVoice = useCallback(async () => {
     if (isListening) {
+      search.current = null;
       setIsListening(false);
       return;
     }
 
+    const request = Symbol();
+    search.current = request;
     setIsListening(true);
+    setLitChannel(null);
     setFoundText(null);
 
     let res: { device_id: string; channel: number } | null;
@@ -236,30 +269,28 @@ export function InputChooserView({
       res = await findVoice();
     } catch {
       // Timed out with no voice, or the lease was released
-      if (isListeningRef.current) {
+      if (search.current === request) {
         setIsListening(false);
         setFoundText('No voice heard. Sing a little louder, or choose the input.');
       }
       return;
     }
 
+    if (search.current !== request) return;
     if (!res) {
       setIsListening(false);
       setFoundText("Can't listen to the inputs right now. Choose the input instead.");
       return;
     }
 
-    if (!isListeningRef.current) return; // User stopped listening in the meantime
-
     setIsListening(false);
     // Find the device in eligibleDevices
     const devIdx = eligibleDevices.findIndex((d) => d.id === res.device_id);
     if (devIdx >= 0) {
-      setSelectedDeviceIndex(devIdx);
+      setSelectedDeviceId(res.device_id);
       setSelectedChannel(res.channel);
       setLitChannel(res.channel);
-      const devName = eligibleDevices[devIdx].display_name || eligibleDevices[devIdx].name;
-      setFoundText(`Found ${devName} · Input ${res.channel}`);
+      setFoundText(`Found your voice on input ${res.channel}.`);
       setZone('buttons');
       setButtonIndex(1); // Focus primary button
     }
@@ -294,7 +325,7 @@ export function InputChooserView({
           setZone('buttons');
           setButtonIndex(0);
         } else if (res.next !== selectedChannel) {
-          setSelectedChannel(res.next);
+          selectChannel(res.next);
         }
       } else if (zone === 'buttons') {
         if (dir === 'left') {
@@ -310,6 +341,14 @@ export function InputChooserView({
   );
 
   useAction(
+    'secondary',
+    () => {
+      if (currentDevice && !isAdjusting) void handleToggleFindVoice();
+    },
+    { scope: 'input-chooser' }
+  );
+
+  useAction(
     'confirm',
     () => {
       if (eligibleDevices.length === 0) {
@@ -319,8 +358,8 @@ export function InputChooserView({
       if (zone === 'iface') {
         if (isAdjusting) {
           finish();
-        } else {
-          begin('interface', selectedDeviceIndex);
+        } else if (currentDevice) {
+          begin('interface', { deviceId: currentDevice.id, channel: selectedChannel });
         }
       } else if (zone === 'grid') {
         void handleSaveInput();
@@ -339,16 +378,29 @@ export function InputChooserView({
     if (isAdjustingRef.current) {
       const was = cancel();
       if (was !== undefined) {
-        handleDeviceChange(was);
+        setSelectedDeviceId(was.deviceId);
+        setSelectedChannel(was.channel);
       }
       return;
     }
     onClose();
-  }, [cancel, handleDeviceChange, onClose]);
+  }, [cancel, onClose]);
 
   if (!isOpen) return null;
 
   const title = targetMic ? 'Change input' : 'Add a mic';
+  const saveLabel = targetMic ? 'Use this input' : 'Add mic';
+  const findLabel = isListening ? 'Stop listening' : 'Find by singing';
+  const onFind = zone === 'buttons' && buttonIndex === 0;
+  const hints: Hint[] = isAdjusting ? adjustHints() : [];
+  if (!isAdjusting) {
+    if (eligibleDevices.length) {
+      hints.push({ action: 'move', label: 'Navigate' });
+      hints.push({ action: 'confirm', label: zone === 'iface' ? 'Change device' : onFind ? findLabel : saveLabel });
+      if (!onFind) hints.push({ action: 'secondary', label: findLabel });
+    }
+    hints.push({ action: 'back', label: 'Close' });
+  }
 
   return (
     <Overlay title={title} scope="input-chooser" onClose={handleBack}>
@@ -361,11 +413,20 @@ export function InputChooserView({
         }}
       >
         <div className="flex flex-col gap-2">
-          <h2 className="enck-h2">{title}</h2>
-          <p className="text-[var(--enc-text-3)] text-[22px] font-medium m-0">
+          <div className="flex items-center justify-between h-[52px]">
+            <h2 className="enck-h2">{title}</h2>
+            {device === 'mouse' && (
+              <button type="button" className="enc-btn enck-iconbtn is-m" aria-label="Close" onClick={onClose}>
+                <Icon name="close" size={26} />
+              </button>
+            )}
+          </div>
+          <p role="status" className="text-[var(--enc-text-2)] text-[22px] font-medium m-0">
             {eligibleDevices.length === 0
               ? 'No free inputs. Plug in a mic, then try again.'
-              : 'Choose the interface and input your mic is plugged into.'}
+              : isListening
+                ? 'Listening… Sing a steady note into your mic.'
+                : foundText || 'Choose a device and input, or sing to find your mic.'}
           </p>
         </div>
 
@@ -383,11 +444,12 @@ export function InputChooserView({
               onClick={() => {
                 // A click on the row focuses it and starts adjusting (doc-5 §5 rule 3).
                 setZone('iface');
-                if (!isAdjusting) begin('interface', selectedDeviceIndex);
+                if (!isAdjusting && currentDevice)
+                  begin('interface', { deviceId: currentDevice.id, channel: selectedChannel });
               }}
             >
-              <span className="text-[24px] font-bold text-[var(--enc-ivory)]">Interface</span>
               <Picker
+                className="enck-input-picker"
                 options={eligibleDevices.map((d) => d.display_name || d.name)}
                 value={selectedDeviceIndex}
                 onChange={handleDeviceChange}
@@ -395,13 +457,16 @@ export function InputChooserView({
                 adjusting={isAdjusting}
                 label="Interface"
               />
-              <span className="text-[21px] text-[var(--enc-text-3)] font-medium">
-                {freeCount} of {currentTotalInputs} free
-              </span>
             </div>
 
             {/* InputGrid */}
             <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <b className="text-[24px]">{currentTotalInputs === 1 ? 'Input level' : 'Input levels'}</b>
+                <span className="text-[21px] text-[var(--enc-text-2)] font-medium">
+                  {currentTotalInputs > 1 && `${freeCount} available`}
+                </span>
+              </div>
               <InputGrid
                 inputs={currentTotalInputs}
                 selected={selectedChannel}
@@ -409,31 +474,25 @@ export function InputChooserView({
                 litChannel={litChannel}
                 levels={levels}
                 focused={zone === 'grid'}
-                onSelect={(ch) => {
-                  setSelectedChannel(ch);
-                  setZone('grid');
-                }}
+                onSelect={selectChannel}
               />
 
               {/* Selected input level meter */}
-              <div className="flex items-center gap-6 text-[24px] font-extrabold text-[var(--enc-ivory)]">
-                <span className="min-w-[120px]">Input {selectedChannel}</span>
-                <div className="flex-1 h-3 rounded-full bg-[var(--enc-raised-2)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-75"
-                    style={{
-                      width: `${Math.round((levels[selectedChannel] ?? 0) * 100)}%`,
-                      background: 'var(--enc-ivory)',
-                    }}
-                  />
+              {currentTotalInputs > 4 && (
+                <div className="flex items-center gap-6 text-[24px] font-extrabold text-[var(--enc-ivory)]">
+                  <span className="min-w-[120px]">Input {selectedChannel}</span>
+                  <div className="flex-1 h-3 rounded-full bg-[var(--enc-raised-2)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-75"
+                      style={{
+                        width: `${Math.round((levels[selectedChannel] ?? 0) * 100)}%`,
+                        background: 'var(--enc-ivory)',
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-
-            {/* Status / feedback line */}
-            <p className="m-0 text-[21px] font-bold text-[var(--enc-text-2)] min-h-[28px]">
-              {foundText ? foundText : isListening ? 'Sing into the mic you want to add.' : ' '}
-            </p>
 
             {/* Buttons Row */}
             <div className="flex items-center justify-between pt-2">
@@ -445,7 +504,7 @@ export function InputChooserView({
                 }}
               >
                 <Icon name="mic" size={28} />
-                <span>{isListening ? 'Listening… sing into the mic' : 'Find by singing'}</span>
+                <span>{findLabel}</span>
               </button>
 
               <button
@@ -455,12 +514,17 @@ export function InputChooserView({
                   void handleSaveInput();
                 }}
               >
-                {targetMic ? 'Use this input' : 'Add mic'}
+                {saveLabel}
               </button>
             </div>
           </div>
         )}
       </div>
+      {device !== 'mouse' && (
+        <div className="absolute inset-x-[96px] bottom-[44px] pointer-events-none">
+          <HintBar hints={hints} />
+        </div>
+      )}
     </Overlay>
   );
 }

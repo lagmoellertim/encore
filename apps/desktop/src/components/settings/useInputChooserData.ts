@@ -59,13 +59,15 @@ export function useInputChooserData(): InputChooserData {
             levels.set(map);
           })
           .then((fn) => {
-            unlisten = fn;
+            if (cancelled) fn();
+            else unlisten = fn;
           })
           .catch(console.warn);
 
         return () => {
           if (unlisten) unlisten();
           cancelled = true;
+          levels.set({});
           leaseReadyRef.current = null;
           if (leaseIdRef.current) {
             micsRelease(leaseIdRef.current).catch(console.warn);

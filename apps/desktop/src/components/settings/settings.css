@@ -55,6 +55,25 @@
   cursor: default;
 }
 
+.enck-input-picker,
+.enck-input-picker .enck-picker-value {
+  flex: 1;
+  min-width: 0;
+}
+.enck-input-picker .enck-picker-value b {
+  font-size: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.enck-input-picker .enck-step {
+  width: 48px;
+  height: 48px;
+}
+.enck-input-picker .enck-picker-dots i:not(.is-on) {
+  background: var(--enc-line);
+}
+
 /* Library folders */
 .enck-folder-tile {
   width: 52px;
@@ -118,8 +137,11 @@
   color: var(--enc-ivory);
 }
 .enck-button.is-listening {
-  background: var(--enc-ivory);
-  color: var(--enc-ink);
+  background: #19332c;
+  color: var(--enc-ivory);
+}
+.enck-button.is-listening svg {
+  color: #2fbf8f;
 }
 
 /* Plugins: the list's gap before its actions, and a plugin's page */

@@ -541,6 +541,63 @@
 .enck-cell.is-selected .enck-cell-level {
   background: rgba(20, 17, 15, 0.15);
 }
+.enck-grid.is-expanded {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 20px;
+}
+.enck-grid.is-expanded .enck-cell {
+  height: 116px;
+  border-radius: var(--enc-r-l);
+  justify-content: space-between;
+  padding: 0 24px 36px;
+  font-size: 28px;
+  background: var(--enc-raised-2);
+}
+.enck-grid.is-expanded .enck-cell.is-selected {
+  background: #19332c;
+  box-shadow: inset 0 0 0 2px #2fbf8f;
+  color: var(--enc-ivory);
+}
+html[data-input-device='mouse'] .enck-grid.is-expanded .enck-cell:hover:not(:disabled, .is-selected) {
+  box-shadow: inset 0 0 0 2px var(--enc-line);
+}
+.enck-grid.is-expanded .enck-cell.is-used {
+  opacity: 1;
+  background: var(--enc-raised);
+  color: var(--enc-text-3);
+}
+.enck-grid.is-expanded .enck-cell-dot {
+  position: static;
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 10px;
+}
+.enck-grid.is-expanded small {
+  margin-inline-start: auto;
+  font: 500 18px var(--enc-body);
+}
+.enck-cell-choice {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--enc-line);
+}
+.is-selected .enck-cell-choice {
+  box-shadow: none;
+  background: #2fbf8f;
+  color: var(--enc-ink);
+}
+.enck-grid.is-expanded .enck-cell-level {
+  inset-inline: 24px;
+  bottom: 24px;
+  height: 20px;
+  background: rgba(244, 239, 230, 0.2);
+  mask-image: repeating-linear-gradient(to right, black 0 7px, transparent 7px 11px);
+}
 
 /* ---------------------------------------------------------------- mics */
 .enck-micnum {
