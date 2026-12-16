@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
+import { mergeSearchPages } from '../../lib/searchPages';
 import { useSettings } from '../../hooks/useSettings';
 import { GetSongsView } from './GetSongsView';
 import type { DownloadJob, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
@@ -275,12 +276,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       .then((res) => {
         if (currentQueryRef.current.trim() !== query) return;
         searchCursorRef.current = res.nextCursor ?? null;
-        setSearchResults((prev) => {
-          if (!prev) return res.songs as StoreSong[];
-          const existingKeys = new Set(prev.map((s) => s.key));
-          const newSongs = (res.songs as StoreSong[]).filter((s) => !existingKeys.has(s.key));
-          return [...prev, ...newSongs];
-        });
+        const page = (res.songs as StoreSong[]).map(mapSong);
+        setSearchResults((prev) => mergeSearchPages(prev ?? [], page));
       })
       .catch((err) => console.warn('Failed to load more search results:', err));
   }, []);

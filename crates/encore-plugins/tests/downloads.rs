@@ -82,6 +82,7 @@ fn make_store_song(
     artist: &str,
 ) -> StoreSong {
     StoreSong {
+        search_rank: None,
         key: format!("{source_id}:{artist}:{title}"),
         source_id: source_id.to_string(),
         source_name: source_name.to_string(),

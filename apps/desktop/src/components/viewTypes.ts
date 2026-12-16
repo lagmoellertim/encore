@@ -614,6 +614,7 @@ export type StoreVersion = {
 
 export type StoreSong = {
   key: string;
+  searchRank?: [number, number] | null;
   sourceId: string;
   sourceName: string;
   title: string;

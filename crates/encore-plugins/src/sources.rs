@@ -146,15 +146,20 @@ impl SourceManager {
             });
         }
 
-        let search_params = crate::protocol::SearchParams {
-            query: query.map(|q| q.to_string()),
-            sort: sort.map(|s| s.to_string()),
-            cursor: cursor.map(|c| c.to_string()),
-            limit: limit.unwrap_or(30),
-        };
-
+        let searching = query.is_some_and(|q| !q.trim().is_empty());
         let mut set = tokio::task::JoinSet::new();
         for source in target_sources {
+            // Ask for popular matches before pagination. A global sort would
+            // exclude sources that support search but don't report views.
+            let source_sort = sort.or_else(|| {
+                (searching && source.sorts.iter().any(|s| s == "views")).then_some("views")
+            });
+            let search_params = crate::protocol::SearchParams {
+                query: query.map(str::to_owned),
+                sort: source_sort.map(str::to_owned),
+                cursor: cursor.map(str::to_owned),
+                limit: limit.unwrap_or(30),
+            };
             let host = self.host.clone();
             let src_id = source.id.clone();
             let src_name = source.name.clone();
@@ -239,6 +244,10 @@ impl SourceManager {
         } else {
             interleave_turns(per_source_songs)
         };
+
+        if let Some(query) = query {
+            merge::rank_search_results(&mut merged_songs, query);
+        }
 
         // Match against existing library songs
         let library_songs = self.store.get_all_songs().unwrap_or_default();
