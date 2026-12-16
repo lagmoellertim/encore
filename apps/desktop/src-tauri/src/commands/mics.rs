@@ -4,13 +4,13 @@ use crate::state::AppState;
 use encore_audio::AudioDeviceInfo;
 use tauri::State;
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mics_list(state: State<'_, AppState>) -> Result<Vec<Mic>, AppError> {
     state.mic_registry.list_mics()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mic_add(
     state: State<'_, AppState>,
@@ -21,7 +21,7 @@ pub fn mic_add(
     state.mic_registry.add_mic(device_id, channel, color)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mic_remove(state: State<'_, AppState>, number: u32) -> Result<(), AppError> {
     state.mic_registry.remove_mic(number)
@@ -43,7 +43,7 @@ pub fn mic_set_color(
     state.mic_registry.set_color(number, color)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mic_set_input(
     state: State<'_, AppState>,
@@ -54,7 +54,7 @@ pub fn mic_set_input(
     state.mic_registry.set_input(number, device_id, channel)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn device_set_latency(
     state: State<'_, AppState>,
@@ -73,7 +73,7 @@ pub fn device_get_latency(state: State<'_, AppState>, device_id: String) -> Resu
     state.mic_registry.get_device_latency(&device_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mic_swap(state: State<'_, AppState>, a: u32, b: u32) -> Result<(), AppError> {
     state.mic_registry.swap_mics(a, b)
@@ -81,23 +81,36 @@ pub fn mic_swap(state: State<'_, AppState>, a: u32, b: u32) -> Result<(), AppErr
 
 #[tauri::command]
 #[specta::specta]
-pub fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
-    encore_audio::list_input_devices().map_err(|e| AppError::device(e.to_string()))
+pub async fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
+    tauri::async_runtime::spawn_blocking(encore_audio::list_input_devices)
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
+        .map_err(|e| AppError::device(e.to_string()))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn mics_listen(
+pub async fn mics_listen(
     state: State<'_, AppState>,
     request: MicListenRequest,
 ) -> Result<String, AppError> {
-    state.mic_registry.listen(request)
+    let registry = state.mic_registry.clone();
+    // Capture the page's lease generation before queuing the blocking work.
+    let generation = registry.lease_generation();
+    tauri::async_runtime::spawn_blocking(move || {
+        registry.listen_for_generation(request, generation)
+    })
+    .await
+    .map_err(|e| AppError::internal(e.to_string()))?
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn mics_release(state: State<'_, AppState>, lease_id: String) -> Result<(), AppError> {
-    state.mic_registry.release(&lease_id)
+pub async fn mics_release(state: State<'_, AppState>, lease_id: String) -> Result<(), AppError> {
+    let registry = state.mic_registry.clone();
+    tauri::async_runtime::spawn_blocking(move || registry.release(&lease_id))
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
 }
 
 #[tauri::command]
