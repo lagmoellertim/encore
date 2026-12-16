@@ -43,7 +43,7 @@ import './library.css';
  * it never loads data, calls IPC, opens a tab or plays audio. The shelves of covers on the left, the focused song's
  * card on the right in its colour, search built in (it replaced the Search overlay). Songs on their way sit in the
  * shelves where they will be, dimmed with a ring, and the Downloads shelf (last, while anything waits, comes in or
- * failed) holds them and the failed ones (doc-33 part 9). No Get songs for now.
+ * failed) holds them and the failed ones (doc-33 part 9).
  *
  * The songs are paged: `totalSongs` tiles, `songMap` holds the ones loaded so far, and the shelf reports which
  * indices it draws (`onVisibleChange`) so the container loads them. Focus is an index; the container moves it with
@@ -129,7 +129,7 @@ export interface LibraryViewCallbacks {
   onRandom: (currentSongId: string | null) => Promise<number | null>;
   /** Kept for the earlier overlay; search opens inside the View. */
   onOpenSearch?: () => void;
-  /** Kept for the earlier top line; Get songs has no pill or button in the Library for now. */
+  /** Browse the online catalog from the shelf bar. */
   onOpenGetSongs?: () => void;
   /** Cancel, retry or remove a download job (a pending or failed tile). */
   onCancelJob?: (jobId: string) => void;
@@ -617,11 +617,14 @@ export function LibraryView(props: LibraryViewProps) {
     },
     input
   );
-  // LB RB walk the bar: Search, then the shelves (Downloads last). LB from the first shelf opens search.
+  // LB/RB walk the bar: Discover, Search, then the shelves.
   useAction(
     'prev',
     () => {
-      if (mode === 'search') return;
+      if (mode === 'search') {
+        if (!typing) props.onOpenGetSongs?.();
+        return;
+      }
       const i = shelves.indexOf(activeShelf);
       if (i > 0) props.onSelectShelf(shelves[i - 1]);
       else openSearch();
@@ -711,6 +714,12 @@ export function LibraryView(props: LibraryViewProps) {
   const top = (
     <header className="encl-top">
       <nav aria-label="Search and shelves">
+        {props.onOpenGetSongs ? (
+          <button type="button" className="enc-btn enc-pill-btn" onClick={props.onOpenGetSongs}>
+            {mode === 'search' && !typing ? <Glyph action="prev" kind="small-box" /> : null}
+            Discover
+          </button>
+        ) : null}
         <Glyph action="prev" kind="small-box" />
         <div className="encl-bar">
           {/* Search is the bar's first stop: the same pill slides to it from the shelf, as between shelves. */}

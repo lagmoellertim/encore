@@ -8,9 +8,9 @@ export function Shell() {
 
   // Root Back action handler
   useAction('back', () => {
-    // The Library handles its own Back (closing search first, then the main menu), and every handler in a scope
-    // runs, so here it would also leave the Library while search closes.
-    if (route.screen === 'library' && !topOverlay) return;
+    // Both browsers handle Back locally. Running the shell handler too would leave the
+    // screen while closing search, a category or the filter bar.
+    if ((route.screen === 'library' || route.screen === 'get-songs') && !topOverlay) return;
     back();
   });
 
