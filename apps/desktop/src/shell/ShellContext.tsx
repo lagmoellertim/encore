@@ -105,6 +105,8 @@ export interface ShellContextValue {
   mics: MicConfig[];
   setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
   songs: SongSummary[];
+  /** The library has been read once. Until then `songs` is empty because it is still loading, not because there are none. */
+  songsLoaded: boolean;
   loadSongs: () => Promise<void>;
 }
 
@@ -127,6 +129,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Songs library state
   const [songs, setSongs] = useState<SongSummary[]>([]);
+  const [songsLoaded, setSongsLoaded] = useState(false);
 
   const loadSongs = useCallback(async () => {
     try {
@@ -134,6 +137,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       setSongs(list);
     } catch (e) {
       console.error('Failed to load songs:', e);
+    } finally {
+      setSongsLoaded(true);
     }
   }, []);
 
@@ -408,7 +413,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       if (announcedUpdateRef.current === version) return;
       announcedUpdateRef.current = version;
       const text =
-        status.install.kind === 'self_update'
+        status.install.kind === 'self_update' || status.install.kind === 'managed'
           ? `Encore ${version} is ready to install in Settings`
           : `Encore ${version} is out. Details in Settings`;
       addToast(text, {
@@ -547,6 +552,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     mics,
     setMics,
     songs,
+    songsLoaded,
     loadSongs,
   };
 

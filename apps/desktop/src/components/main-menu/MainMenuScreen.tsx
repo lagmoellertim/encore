@@ -14,7 +14,7 @@ let lastFocus: MainMenuEntry | undefined;
  * The shell opens here on launch.
  */
 export function MainMenuScreen() {
-  const { songs, openTab, addToast } = useShell();
+  const { songs, songsLoaded, openTab, addToast } = useShell();
   const { settings } = useSettings();
   const phase = useRoutePhase();
   const [appVersion, setAppVersion] = useState('');
@@ -37,7 +37,7 @@ export function MainMenuScreen() {
     <MainMenuView
       covers={covers}
       appVersion={appVersion}
-      emptyLibrary={songs.length === 0}
+      emptyLibrary={songsLoaded && songs.length === 0}
       initialFocus={lastFocus}
       still={settings.reduce_motion}
       phase={phase}

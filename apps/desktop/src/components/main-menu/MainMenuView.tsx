@@ -26,7 +26,7 @@ export interface MainMenuViewProps {
   /** Cover image URLs of the library's songs for the background. Empty: no wall. They repeat when there are few. */
   covers: string[];
   appVersion: string;
-  /** Nothing to sing yet: focus starts on Settings. */
+  /** Nothing to sing yet: focus starts on Settings. Followed while the user has not moved focus (the library loads after the menu). */
   emptyLibrary?: boolean;
   /** The button focus starts on (kept by the container across screens). Overrides the empty-library start. */
   initialFocus?: MainMenuEntry;
@@ -106,17 +106,24 @@ export function MainMenuView({
   onQuit,
 }: MainMenuViewProps) {
   const scope = 'main-menu';
-  const [at, setAt] = useState(() => {
-    const start = initialFocus ?? (emptyLibrary ? 'settings' : 'sing');
-    return Math.max(
+  const startAt = () =>
+    Math.max(
       0,
-      ENTRIES.findIndex((e) => e.id === start)
+      ENTRIES.findIndex((e) => e.id === (initialFocus ?? (emptyLibrary ? 'settings' : 'sing')))
     );
-  });
+  const [at, setAt] = useState(startAt);
+  // Until the user moves focus (or it was kept from before), the start follows the library: it is still loading when the menu
+  // first draws, and a scan can fill an empty one.
+  const moved = useRef(initialFocus !== undefined);
+  useEffect(() => {
+    if (!moved.current) setAt(startAt());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyLibrary]);
 
   const focusAt = (i: number) => {
     const next = Math.max(0, Math.min(ENTRIES.length - 1, i));
     if (next === at) return;
+    moved.current = true;
     setAt(next);
     onFocusChange?.(ENTRIES[next].id);
   };
