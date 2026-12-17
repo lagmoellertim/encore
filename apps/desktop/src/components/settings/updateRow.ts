@@ -24,8 +24,8 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
   const manager = install.kind === 'managed' ? install.manager : null;
   const installs = install.kind === 'self_update' || manager !== null;
   const installHelp = manager
-    ? `${manager} downloads the new version and installs it. Restart Encore when it is done.`
-    : 'Download the new version and install it. Encore restarts when it is done.';
+    ? `See what's in the new version, then ${manager} installs it. Restart Encore when it is done.`
+    : "See what's in the new version, then install it. Encore restarts when it is done.";
   const checkHelp = 'Ask for the newest version now. Encore also looks when it starts and every hour.';
 
   switch (state.state) {
@@ -44,14 +44,14 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
       return installs
         ? {
             label: `Update to ${state.version}`,
-            detail: `You have ${status.current_version}`,
+            detail: '',
             help: installHelp,
             action: 'install',
             busy: false,
           }
         : {
             label: `Encore ${state.version} is out`,
-            detail: `You have ${status.current_version}`,
+            detail: '',
             help: 'Open the download page in your browser, then install the new version the way you installed this one.',
             action: 'open-release',
             busy: false,
@@ -71,14 +71,14 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
       return state.relaunch
         ? {
             label: 'Restart to finish',
-            detail: `Encore ${state.version} is installed`,
+            detail: `${state.version} is installed`,
             help: 'Restart Encore to use the new version.',
             action: 'restart',
             busy: false,
           }
         : {
             label: 'Quit to finish',
-            detail: `Encore ${state.version} is installed`,
+            detail: `${state.version} is installed`,
             help: 'Quit Encore, then open it again to use the new version.',
             action: 'restart',
             busy: false,

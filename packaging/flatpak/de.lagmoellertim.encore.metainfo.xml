@@ -68,6 +68,48 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.2" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Pitch marker keeps its octave on held notes and holds through short dropouts (#53)</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.3.2</url>
+    </release>
+    <release version="0.3.1" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Sharp installer art on scaled displays (bd-later.6)</li>
+          <li>Song menu follows the mouse</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.3.1</url>
+    </release>
+    <release version="0.3.0" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Homebrew tap and Flatpak repository</li>
+          <li>Brand the NSIS installer like the DMG (bd-later.6)</li>
+          <li>Song menu with favorite and delete, sort as one dropdown</li>
+          <li>What's new, Credits and Licences in Settings › About</li>
+          <li>Play every song at one loudness (-14 LUFS)</li>
+          <li>Sign release builds and keep tauri.conf.json out of release-please</li>
+          <li>Run the Flatpak builder under a D-Bus session</li>
+          <li>No focus outline on tab bar tabs (bd-693)</li>
+          <li>Show the remove-mic question over the whole screen and dither dialog veils</li>
+          <li>Plugin selects and row clicks use the value edit mode (bd-zjv)</li>
+          <li>Get Ready song card keeps its meta line on one line and its controls inside the card (bd-81t)</li>
+          <li>Keep the Library preview playing when a sort or shelf change lands on the same song (bd-sab)</li>
+          <li>Emoji picker gets category tabs and the same Noto 3D emojis on every system (bd-u1t)</li>
+          <li>Long lyric lines shrink to fit their lane, lead-in dots sit directly in front (bd-pfl)</li>
+          <li>Previews play the song through and loop from its start (bd-3tg)</li>
+          <li>Notes sung on pitch fill on the lane again, whatever their start time (bd-02n)</li>
+          <li>Decode loud songs without clipping (symphonia 0.6)</li>
+          <li>Keep lyrics fully opaque</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.3.0</url>
+    </release>
     <release version="0.2.0" date="2026-12-13">
       <description>
         <ul>

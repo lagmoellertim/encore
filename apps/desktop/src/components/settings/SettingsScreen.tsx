@@ -4,10 +4,14 @@ import { getVersion } from '@tauri-apps/api/app';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings, type SettingsPatch } from '../../hooks/useSettings';
 import { useUpdateStatus } from '../../hooks/useUpdateStatus';
+import type { AboutInfo, Credits } from '../../ipc/bindings';
 import { gameSound } from '../../audio/gameAudio';
 import { createSource, type Source } from '../../lib/source';
 import type { LibraryFolderInfo, MicColor, PluginInfo } from '../../ipc/bindings';
 import {
+  aboutCredits,
+  aboutInfo,
+  aboutLicences,
   micsListen,
   micsRelease,
   micSetColor,
@@ -66,6 +70,18 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
     useCallback((message: string, type: 'info' | 'error') => addToast(message, { type }), [addToast])
   );
   const chooser = useInputChooserData();
+
+  // About's What's new and Credits: small, read once. The licences are read when Licences opens.
+  const [about, setAbout] = useState<{ info: AboutInfo; credits: Credits } | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    Promise.all([aboutInfo(), aboutCredits()])
+      .then(([info, credits]) => live && setAbout({ info, credits }))
+      .catch((e) => console.warn("Failed to read About's notes and credits:", e));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const loadFolders = useCallback(async () => {
     try {
@@ -302,6 +318,8 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
         appVersion={appVersion}
         updateStatus={updates.status}
         onUpdateAction={updates.run}
+        about={about}
+        onLoadLicences={aboutLicences}
         start={start}
         calibration={calibration.progress}
         inputLevels={chooser.levels}

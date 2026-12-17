@@ -1,5 +1,7 @@
+use sdl3_sys as sdl;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::ffi::CStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -119,45 +121,49 @@ pub fn detect_pad_family(vendor_id: Option<u16>, name: &str) -> PadFamily {
     }
 }
 
-pub fn get_gamepad_vendor_id(gamepad: &gilrs::Gamepad) -> Option<u16> {
-    let uuid = gamepad.uuid();
-    // SDL / gilrs UUID format: bytes 4-5 are the 16-bit Vendor ID in little endian
-    let vid = u16::from_le_bytes([uuid[4], uuid[5]]);
-    if vid != 0 {
-        Some(vid)
-    } else {
-        None
+/// SDL reports the controller type itself, including the pad behind a Steam Input virtual
+/// controller. Vendor ID and name are only the fallback for pads it calls standard or unknown.
+fn family_from_sdl_type(
+    pad_type: sdl::gamepad::SDL_GamepadType,
+    vendor_id: Option<u16>,
+    name: &str,
+) -> PadFamily {
+    use sdl::gamepad::SDL_GamepadType as T;
+    match pad_type {
+        T::XBOX360 | T::XBOXONE => PadFamily::Xbox,
+        T::PS3 | T::PS4 | T::PS5 => PadFamily::Playstation,
+        T::NINTENDO_SWITCH_PRO
+        | T::NINTENDO_SWITCH_JOYCON_LEFT
+        | T::NINTENDO_SWITCH_JOYCON_RIGHT
+        | T::NINTENDO_SWITCH_JOYCON_PAIR
+        | T::GAMECUBE => PadFamily::Nintendo,
+        T::STEAM => PadFamily::Steam,
+        _ => detect_pad_family(vendor_id, name),
     }
 }
 
-fn pad_family(gamepad: &gilrs::Gamepad) -> PadFamily {
-    detect_pad_family(get_gamepad_vendor_id(gamepad), gamepad.name())
-}
-
-fn map_gilrs_button(button: gilrs::Button) -> Option<PadButton> {
-    match button {
-        gilrs::Button::South => Some(PadButton::South),
-        gilrs::Button::East => Some(PadButton::East),
-        gilrs::Button::West => Some(PadButton::West),
-        gilrs::Button::North => Some(PadButton::North),
-        gilrs::Button::LeftTrigger => Some(PadButton::Lb),
-        gilrs::Button::RightTrigger => Some(PadButton::Rb),
-        gilrs::Button::LeftTrigger2 => Some(PadButton::Lt),
-        gilrs::Button::RightTrigger2 => Some(PadButton::Rt),
-        gilrs::Button::Select => Some(PadButton::View),
-        gilrs::Button::Start => Some(PadButton::Menu),
-        gilrs::Button::DPadUp => Some(PadButton::Up),
-        gilrs::Button::DPadDown => Some(PadButton::Down),
-        gilrs::Button::DPadLeft => Some(PadButton::Left),
-        gilrs::Button::DPadRight => Some(PadButton::Right),
+fn map_sdl_button(button: u8) -> Option<PadButton> {
+    use sdl::gamepad::SDL_GamepadButton as B;
+    match B(button as std::ffi::c_int) {
+        B::SOUTH => Some(PadButton::South),
+        B::EAST => Some(PadButton::East),
+        B::WEST => Some(PadButton::West),
+        B::NORTH => Some(PadButton::North),
+        B::LEFT_SHOULDER => Some(PadButton::Lb),
+        B::RIGHT_SHOULDER => Some(PadButton::Rb),
+        B::BACK => Some(PadButton::View),
+        B::START => Some(PadButton::Menu),
+        B::DPAD_UP => Some(PadButton::Up),
+        B::DPAD_DOWN => Some(PadButton::Down),
+        B::DPAD_LEFT => Some(PadButton::Left),
+        B::DPAD_RIGHT => Some(PadButton::Right),
         _ => None,
     }
 }
 
-/// Turns gilrs button events into one press and one release per physical press.
+/// Turns button events into one press and one release per physical press.
 ///
-/// gilrs doesn't guarantee that: its macOS backend reports a press for every non-zero value
-/// callback, whether or not the button is already held, and worn switches bounce.
+/// SDL already reports state changes only; this stays because worn switches bounce.
 #[derive(Default)]
 struct ButtonEdges {
     held: HashSet<PadButton>,
@@ -200,6 +206,11 @@ fn axis_is_pressed(was_pressed: bool, magnitude: f32) -> bool {
     magnitude > threshold
 }
 
+/// SDL axes are -32768..=32767 (triggers 0..=32767); the edge logic works in -1.0..=1.0.
+fn normalize_axis(value: i16) -> f32 {
+    (value as f32 / 32767.0).clamp(-1.0, 1.0)
+}
+
 #[derive(Default)]
 struct PadState {
     buttons: ButtonEdges,
@@ -209,6 +220,8 @@ struct PadState {
     left_y_neg: bool,
     right_y_pos: bool,
     right_y_neg: bool,
+    left_trigger: bool,
+    right_trigger: bool,
 }
 
 /// Emits a stick direction when it crosses its threshold. `magnitude` is how far the stick is
@@ -264,15 +277,107 @@ impl GamepadService {
     }
 }
 
-fn collect_connected_devices(gilrs: &gilrs::Gilrs) -> Vec<PadDeviceInfo> {
-    gilrs
-        .gamepads()
-        .map(|(id, gp)| PadDeviceInfo {
-            id: id.to_string(),
-            family: pad_family(&gp),
-            name: gp.name().to_string(),
+/// An open SDL gamepad. Every SDL call happens on the gamepad thread.
+struct OpenPad {
+    handle: *mut sdl::gamepad::SDL_Gamepad,
+    name: String,
+    family: PadFamily,
+    pad_type: sdl::gamepad::SDL_GamepadType,
+    /// Steam Input's virtual pad. Under Steam the real pad is read too, for its touchpads and
+    /// gyro; the virtual one then only counts while no real pad of its type is open.
+    steam_virtual: bool,
+    state: PadState,
+}
+
+/// Whether a pad's input is used: a Steam virtual pad is shadowed by a real pad of its type.
+fn pad_is_active(
+    pads: &HashMap<sdl::joystick::SDL_JoystickID, OpenPad>,
+    id: sdl::joystick::SDL_JoystickID,
+) -> bool {
+    let Some(pad) = pads.get(&id) else {
+        return false;
+    };
+    !pad.steam_virtual
+        || !pads
+            .values()
+            .any(|other| !other.steam_virtual && other.pad_type == pad.pad_type)
+}
+
+fn sdl_error() -> String {
+    // SAFETY: SDL_GetError returns a valid, NUL-terminated string owned by SDL.
+    unsafe { CStr::from_ptr(sdl::error::SDL_GetError()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn open_pad(id: sdl::joystick::SDL_JoystickID) -> Option<OpenPad> {
+    use sdl::gamepad::*;
+    // SAFETY: called on the thread that initialised SDL; the handle is checked before use.
+    unsafe {
+        let handle = SDL_OpenGamepad(id);
+        if handle.is_null() {
+            tracing::warn!(id = id.0, error = %sdl_error(), "couldn't open gamepad");
+            return None;
+        }
+        let name_ptr = SDL_GetGamepadName(handle);
+        let name = if name_ptr.is_null() {
+            String::from("Gamepad")
+        } else {
+            CStr::from_ptr(name_ptr).to_string_lossy().into_owned()
+        };
+        let vendor = SDL_GetGamepadVendor(handle);
+        let product = SDL_GetGamepadProduct(handle);
+        let pad_type = SDL_GetGamepadType(handle);
+        let real_type = SDL_GetRealGamepadType(handle);
+        let family = family_from_sdl_type(pad_type, (vendor != 0).then_some(vendor), &name);
+
+        // What SDL can reach on this pad, for support logs. Encore uses none of it yet.
+        let steam_handle = SDL_GetGamepadSteamHandle(handle);
+        let props = SDL_GetGamepadProperties(handle);
+        let cap = |key| sdl::properties::SDL_GetBooleanProperty(props, key, false);
+        tracing::info!(
+            id = id.0,
+            %name,
+            vendor = format_args!("{vendor:04x}"),
+            product = format_args!("{product:04x}"),
+            pad_type = pad_type.0,
+            real_type = real_type.0,
+            ?family,
+            touchpads = SDL_GetNumGamepadTouchpads(handle),
+            gyro = SDL_GamepadHasSensor(handle, sdl::sensor::SDL_SENSOR_GYRO),
+            accel = SDL_GamepadHasSensor(handle, sdl::sensor::SDL_SENSOR_ACCEL),
+            rumble = cap(SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN),
+            trigger_rumble = cap(SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN),
+            rgb_led = cap(SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN),
+            steam_handle,
+            "gamepad opened"
+        );
+
+        Some(OpenPad {
+            handle,
+            name,
+            family,
+            pad_type,
+            steam_virtual: steam_handle != 0,
+            state: PadState::default(),
         })
-        .collect()
+    }
+}
+
+fn collect_connected_devices(
+    pads: &HashMap<sdl::joystick::SDL_JoystickID, OpenPad>,
+) -> Vec<PadDeviceInfo> {
+    let mut devices: Vec<_> = pads
+        .iter()
+        .filter(|(id, _)| pad_is_active(pads, **id))
+        .map(|(id, pad)| PadDeviceInfo {
+            id: id.0.to_string(),
+            family: pad.family,
+            name: pad.name.clone(),
+        })
+        .collect();
+    devices.sort_by(|a, b| a.id.cmp(&b.id));
+    devices
 }
 
 fn is_window_focused(app: &AppHandle, is_headless: bool) -> bool {
@@ -286,73 +391,111 @@ fn is_window_focused(app: &AppHandle, is_headless: bool) -> bool {
     }
 }
 
+fn set_hint(name: *const std::ffi::c_char, value: &CStr) {
+    // SAFETY: both are valid NUL-terminated strings; SDL copies the value.
+    unsafe {
+        sdl::hints::SDL_SetHint(name, value.as_ptr());
+    }
+}
+
+fn init_sdl() -> bool {
+    use sdl::hints::*;
+    // Encore gates on its own window focus; SDL has no window and must not do it too.
+    set_hint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1");
+    // Read the Steam Controller directly. Off by default in SDL because it fights Steam for it.
+    set_hint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"1");
+    // Steam lists every pad it handles here so games only see its virtual pads. Encore reads
+    // the real ones too (touchpads, gyro), and drops a virtual pad while its real one is open.
+    // OVERRIDE, because Steam passes the list as an environment variable, which beats hints.
+    for hint in [
+        SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES,
+        SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT,
+    ] {
+        // SAFETY: valid NUL-terminated strings; SDL copies the value.
+        unsafe { SDL_SetHintWithPriority(hint, c"".as_ptr(), SDL_HINT_OVERRIDE) };
+    }
+    // SAFETY: SDL is initialised once, here, on the thread that makes every later SDL call.
+    let ok = unsafe { sdl::init::SDL_Init(sdl::init::SDL_INIT_GAMEPAD) };
+    if !ok {
+        tracing::warn!(error = %sdl_error(), "failed to initialise SDL gamepads");
+    }
+    ok
+}
+
 fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
-    let gilrs = gilrs::GilrsBuilder::new()
-        .set_axis_to_btn(AXIS_PRESS_THRESHOLD, AXIS_RELEASE_THRESHOLD)
-        .build();
-    let mut gilrs = match gilrs {
-        Ok(g) => g,
-        Err(e) => {
-            tracing::warn!("Failed to initialize gilrs gamepad service: {}", e);
-            return;
-        }
-    };
+    use sdl::events::*;
+
+    if !init_sdl() {
+        return;
+    }
 
     let is_headless = crate::window::is_headless();
-
-    // Emit initial connected devices
-    let initial_devices = collect_connected_devices(&gilrs);
-    tracing::info!(devices = ?initial_devices, "gamepads at startup");
-    let _ = (PadDevicesEvent {
-        connected: initial_devices,
-    })
-    .emit(&app);
-
-    let mut pad_states: HashMap<gilrs::GamepadId, PadState> = HashMap::new();
+    let mut pads: HashMap<sdl::joystick::SDL_JoystickID, OpenPad> = HashMap::new();
+    let mut first_pass = true;
 
     while running.load(Ordering::Relaxed) {
-        let mut devices_changed = false;
+        let mut devices_changed = first_pass;
+        let mut event = std::mem::MaybeUninit::<SDL_Event>::uninit();
 
-        while let Some(event) = gilrs.next_event() {
+        // SAFETY: SDL_PollEvent fills the event when it returns true; the union field read
+        // matches the event type checked first.
+        while unsafe { SDL_PollEvent(event.as_mut_ptr()) } {
+            let event = unsafe { event.assume_init_ref() };
+            let kind = SDL_EventType(unsafe { event.r#type });
             let focused = is_window_focused(&app, is_headless);
-            let pad_id = event.id;
 
-            match event.event {
-                gilrs::EventType::Connected => {
-                    devices_changed = true;
+            match kind {
+                SDL_EventType::GAMEPAD_ADDED => {
+                    let id = unsafe { event.gdevice.which };
+                    if let std::collections::hash_map::Entry::Vacant(slot) = pads.entry(id) {
+                        if let Some(pad) = open_pad(id) {
+                            slot.insert(pad);
+                            devices_changed = true;
+                        }
+                    }
                 }
-                gilrs::EventType::Disconnected => {
-                    pad_states.remove(&pad_id);
-                    devices_changed = true;
+                SDL_EventType::GAMEPAD_REMOVED => {
+                    let id = unsafe { event.gdevice.which };
+                    if let Some(pad) = pads.remove(&id) {
+                        // SAFETY: the handle was opened by SDL_OpenGamepad and is closed once.
+                        unsafe { sdl::gamepad::SDL_CloseGamepad(pad.handle) };
+                        devices_changed = true;
+                    }
                 }
-                // ButtonChanged is ignored on purpose: gilrs follows every press and release with
-                // one, and reports analog triggers as presses using the thresholds set above.
-                gilrs::EventType::ButtonPressed(btn, _)
-                | gilrs::EventType::ButtonReleased(btn, _) => {
-                    if let Some(button) = map_gilrs_button(btn) {
-                        let pressed = matches!(event.event, gilrs::EventType::ButtonPressed(..));
+                SDL_EventType::GAMEPAD_BUTTON_DOWN | SDL_EventType::GAMEPAD_BUTTON_UP => {
+                    let b = unsafe { event.gbutton };
+                    let active = pad_is_active(&pads, b.which);
+                    let Some(pad) = pads.get_mut(&b.which) else {
+                        continue;
+                    };
+                    if let Some(button) = map_sdl_button(b.button) {
                         // Track while unfocused too, or a release we missed would swallow the next press.
-                        let changed = pad_states.entry(pad_id).or_default().buttons.update(
-                            button,
-                            pressed,
-                            Instant::now(),
-                        );
-                        if changed && focused {
+                        let changed = pad.state.buttons.update(button, b.down, Instant::now());
+                        if changed && focused && active {
                             let _ = (PadInputEvent {
                                 button,
-                                pressed,
-                                value: if pressed { 1.0 } else { 0.0 },
-                                family: pad_family(&gilrs.gamepad(pad_id)),
+                                pressed: b.down,
+                                value: if b.down { 1.0 } else { 0.0 },
+                                family: pad.family,
                             })
                             .emit(&app);
                         }
                     }
                 }
-                gilrs::EventType::AxisChanged(axis, val, _) if focused => {
-                    let family = pad_family(&gilrs.gamepad(pad_id));
-                    let state = pad_states.entry(pad_id).or_default();
-                    match axis {
-                        gilrs::Axis::LeftStickX => {
+                SDL_EventType::GAMEPAD_AXIS_MOTION if focused => {
+                    let a = unsafe { event.gaxis };
+                    if !pad_is_active(&pads, a.which) {
+                        continue;
+                    }
+                    let Some(pad) = pads.get_mut(&a.which) else {
+                        continue;
+                    };
+                    let family = pad.family;
+                    let state = &mut pad.state;
+                    let val = normalize_axis(a.value);
+                    use sdl::gamepad::SDL_GamepadAxis as A;
+                    match A(a.axis as std::ffi::c_int) {
+                        A::LEFTX => {
                             emit_stick_edge(
                                 &app,
                                 &mut state.left_x_pos,
@@ -368,37 +511,56 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
                                 family,
                             );
                         }
-                        gilrs::Axis::LeftStickY => {
-                            // In gilrs, positive is Up, negative is Down
+                        A::LEFTY => {
+                            // In SDL, positive is Down
                             emit_stick_edge(
                                 &app,
                                 &mut state.left_y_pos,
-                                val,
+                                -val,
                                 PadButton::Up,
                                 family,
                             );
                             emit_stick_edge(
                                 &app,
                                 &mut state.left_y_neg,
-                                -val,
+                                val,
                                 PadButton::Down,
                                 family,
                             );
                         }
-                        gilrs::Axis::RightStickY => {
+                        A::RIGHTY => {
                             // Right stick up / down (for fast scrolling)
                             emit_stick_edge(
                                 &app,
                                 &mut state.right_y_pos,
-                                val,
+                                -val,
                                 PadButton::RStickUp,
                                 family,
                             );
                             emit_stick_edge(
                                 &app,
                                 &mut state.right_y_neg,
-                                -val,
+                                val,
                                 PadButton::RStickDown,
+                                family,
+                            );
+                        }
+                        // Triggers are axes in SDL; they become presses past the same thresholds.
+                        A::LEFT_TRIGGER => {
+                            emit_stick_edge(
+                                &app,
+                                &mut state.left_trigger,
+                                val,
+                                PadButton::Lt,
+                                family,
+                            );
+                        }
+                        A::RIGHT_TRIGGER => {
+                            emit_stick_edge(
+                                &app,
+                                &mut state.right_trigger,
+                                val,
+                                PadButton::Rt,
                                 family,
                             );
                         }
@@ -410,14 +572,25 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
         }
 
         if devices_changed {
-            let connected = collect_connected_devices(&gilrs);
-            tracing::info!(devices = ?connected, "gamepads changed");
+            let connected = collect_connected_devices(&pads);
+            if first_pass {
+                tracing::info!(devices = ?connected, "gamepads at startup");
+            } else {
+                tracing::info!(devices = ?connected, "gamepads changed");
+            }
             let _ = (PadDevicesEvent { connected }).emit(&app);
         }
+        first_pass = false;
 
         // ~250 Hz polling rate (4ms interval)
         thread::sleep(Duration::from_millis(4));
     }
+
+    for (_, pad) in pads.drain() {
+        // SAFETY: each handle was opened by SDL_OpenGamepad and is closed once.
+        unsafe { sdl::gamepad::SDL_CloseGamepad(pad.handle) };
+    }
+    unsafe { sdl::init::SDL_Quit() };
 }
 
 #[cfg(test)]
@@ -488,6 +661,57 @@ mod tests {
             detect_pad_family(Some(0x1234), "Unknown"),
             PadFamily::Generic
         );
+    }
+
+    #[test]
+    fn test_sdl_type_wins_over_vendor_id() {
+        use sdl::gamepad::SDL_GamepadType as T;
+        // A pad behind Steam Input has Valve's vendor ID but reports the real type.
+        assert_eq!(
+            family_from_sdl_type(T::PS4, Some(0x28de), "Steam Virtual Gamepad"),
+            PadFamily::Playstation
+        );
+        assert_eq!(
+            family_from_sdl_type(T::STANDARD, Some(0x057e), "Unknown"),
+            PadFamily::Nintendo
+        );
+    }
+
+    fn test_pad(pad_type: sdl::gamepad::SDL_GamepadType, steam_virtual: bool) -> OpenPad {
+        OpenPad {
+            handle: std::ptr::null_mut(),
+            name: String::from("Test pad"),
+            family: PadFamily::Generic,
+            pad_type,
+            steam_virtual,
+            state: PadState::default(),
+        }
+    }
+
+    #[test]
+    fn test_steam_virtual_pad_is_shadowed_by_real_pad_of_its_type() {
+        use sdl::gamepad::SDL_GamepadType as T;
+        use sdl::joystick::SDL_JoystickID as Id;
+        let mut pads = HashMap::new();
+        pads.insert(Id(1), test_pad(T::STEAM, true));
+        // Alone, Steam's virtual pad is used.
+        assert!(pad_is_active(&pads, Id(1)));
+        // A real pad of another type doesn't hide it.
+        pads.insert(Id(2), test_pad(T::PS4, false));
+        assert!(pad_is_active(&pads, Id(1)));
+        // The real Steam Controller does; the real pads themselves always count.
+        pads.insert(Id(3), test_pad(T::STEAM, false));
+        assert!(!pad_is_active(&pads, Id(1)));
+        assert!(pad_is_active(&pads, Id(2)));
+        assert!(pad_is_active(&pads, Id(3)));
+        assert!(!pad_is_active(&pads, Id(9)));
+    }
+
+    #[test]
+    fn test_normalize_axis_covers_full_range() {
+        assert_eq!(normalize_axis(i16::MAX), 1.0);
+        assert_eq!(normalize_axis(i16::MIN), -1.0);
+        assert_eq!(normalize_axis(0), 0.0);
     }
 
     #[test]

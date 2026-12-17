@@ -31,6 +31,7 @@ import {
   singSessionStart,
   singSessionFinish,
   updatesStatus,
+  aboutInfo,
   listenUpdateStatus,
 } from '../services/api';
 import type { UpdateStatus } from '../ipc';
@@ -105,6 +106,8 @@ export interface ShellContextValue {
   mics: MicConfig[];
   setMics: React.Dispatch<React.SetStateAction<MicConfig[]>>;
   songs: SongSummary[];
+  /** The library has been read once. Until then `songs` is empty because it is still loading, not because there are none. */
+  songsLoaded: boolean;
   loadSongs: () => Promise<void>;
 }
 
@@ -127,6 +130,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   // Songs library state
   const [songs, setSongs] = useState<SongSummary[]>([]);
+  const [songsLoaded, setSongsLoaded] = useState(false);
 
   const loadSongs = useCallback(async () => {
     try {
@@ -134,6 +138,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       setSongs(list);
     } catch (e) {
       console.error('Failed to load songs:', e);
+    } finally {
+      setSongsLoaded(true);
     }
   }, []);
 
@@ -430,6 +436,24 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     };
   }, [addToast, openTab]);
 
+  // Encore was just updated: once per launch, a toast that opens What's new (Settings › About) on a click.
+  useEffect(() => {
+    let live = true;
+    aboutInfo()
+      .then((info) => {
+        if (!live || !info.updated_from) return;
+        addToast(`Encore is updated to ${info.version}. See what's new`, {
+          type: 'info',
+          durationMs: 8000,
+          onClick: () => openTab('settings', { section: 'whats-new' }),
+        });
+      })
+      .catch(console.warn);
+    return () => {
+      live = false;
+    };
+  }, [addToast, openTab]);
+
   // The app-wide downloads store, started once; a job that turns failed toasts and opens the Downloads shelf
   useEffect(() => {
     void startDownloadsStore();
@@ -547,6 +571,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     mics,
     setMics,
     songs,
+    songsLoaded,
     loadSongs,
   };
 

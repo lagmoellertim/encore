@@ -14,7 +14,7 @@ have in mind, so no work gets lost.
    through (for example `brew install just`, `cargo install just` or `winget install Casey.Just`).
 4. On Linux, install the system packages required by Tauri and audio/udev:
    ```sh
-   sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
+   sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
    ```
 5. Install JavaScript dependencies:
    ```sh

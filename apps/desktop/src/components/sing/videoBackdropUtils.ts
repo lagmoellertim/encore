@@ -11,6 +11,12 @@ export interface FittedVideoGeometry {
   };
 }
 
+/**
+ * How far a picture's shape may be from the screen's and still fill it, cut at its edges.
+ * 6 % takes a 1.85:1 film (4 % off the sides on a 16:9 screen) and leaves a 2:1 one fitted.
+ */
+const FILL_TOLERANCE = 0.06;
+
 export function computeFittedVideoGeometry(
   containerW: number,
   containerH: number,
@@ -32,7 +38,13 @@ export function computeFittedVideoGeometry(
     };
   }
 
-  const scale = Math.min(containerW / videoW, containerH / videoH);
+  // A picture close to the screen's shape fills it, its edges cut a little, instead of leaving
+  // thin bands of blur: a 16:9 video with thin bars baked in is near 16:9 once they are cut off.
+  const shapeRatio = videoW / videoH / (containerW / containerH);
+  const fills = Math.abs(shapeRatio - 1) <= FILL_TOLERANCE;
+  const scale = fills
+    ? Math.max(containerW / videoW, containerH / videoH)
+    : Math.min(containerW / videoW, containerH / videoH);
   const w = Math.round(videoW * scale);
   const h = Math.round(videoH * scale);
   const x = Math.round((containerW - w) / 2);
@@ -115,12 +127,16 @@ export interface FrameBars {
 const BAR_MAX_LUMA = 32;
 /** How bright the middle of the frame must be on average to judge it at all. */
 const CONTENT_MIN_LUMA = 24;
-/** Bars thinner than this are left alone; darker edges than this say nothing about bars. */
-const BAR_MIN = 0.02;
+/**
+ * Bars thinner than this are left alone; darker edges than this say nothing about bars. Low
+ * enough that the thin black frame some videos have on every side is cut on every side: cut
+ * on one axis only, the picture turned wider than the screen and left bands of blur.
+ */
+const BAR_MIN = 0.01;
 const BAR_MAX = 0.3;
 
 /**
- * Measures the dark edges of a frame, from a small RGBA copy of it (about 128 px wide).
+ * Measures the dark edges of a frame, from a small RGBA copy of it (about 256 px wide).
  *
  * Many music videos are wide films stored in a 16:9 file with black above and below. Fitted
  * as they are, the soft blur behind them shows those bars as black and the edge fade starts in
@@ -128,6 +144,9 @@ const BAR_MAX = 0.3;
  *
  * A bar is black in every frame and on both sides, so the thinner dark edge of a frame is the
  * most a bar can be. Returns null for a frame too dark to judge.
+ *
+ * The app measures a video file's keyframes the same way before it plays (`video_bars.rs` in
+ * encore-audio): keep the two in step.
  */
 export function detectFrameBars(data: Uint8ClampedArray, w: number, h: number): FrameBars | null {
   const luma = (i: number) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
@@ -185,4 +204,24 @@ export function frameCrop(
   const by = bars.y !== null && bars.y >= BAR_MIN ? Math.round(bars.y * frameH) : 0;
   const bx = bars.x !== null && bars.x >= BAR_MIN ? Math.round(bars.x * frameW) : 0;
   return { x: bx, y: by, w: frameW - 2 * bx, h: frameH - 2 * by };
+}
+
+/**
+ * The bars message on the app's video stream: `{"bars":{"x":…,"y":…}}`, measured from the
+ * video's keyframes, or `{"bars":null}` when they could not be (measure them live). undefined:
+ * not a bars message.
+ */
+export function parseBarsMessage(text: string): FrameBars | null | undefined {
+  let msg: unknown;
+  try {
+    msg = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!msg || typeof msg !== 'object' || !('bars' in msg)) return undefined;
+  const bars = msg.bars;
+  if (!bars || typeof bars !== 'object') return null;
+  const { x, y } = bars as { x?: unknown; y?: unknown };
+  if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return null;
+  return { x, y };
 }

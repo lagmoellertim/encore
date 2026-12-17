@@ -201,6 +201,10 @@ pub struct UpdateStatus {
     pub install: InstallKind,
     pub current_version: String,
     pub state: UpdateState,
+    /// What the update found brings, newest first: every release after the current version up to it,
+    /// from the notes that come with the update (latest.json's `notes`, the changelog). Empty when
+    /// no update is found or it came without notes.
+    pub notes: Vec<crate::about::Release>,
 }
 
 /// The app's updater, managed as Tauri state.
@@ -210,6 +214,7 @@ pub struct UpdateService {
     current_version: String,
     state: Mutex<UpdateState>,
     pending: Mutex<Option<tauri_plugin_updater::Update>>,
+    notes: Mutex<Vec<crate::about::Release>>,
     /// Only one check or install at a time.
     busy: tokio::sync::Mutex<()>,
 }
@@ -222,6 +227,7 @@ impl UpdateService {
             current_version,
             state: Mutex::new(UpdateState::Idle),
             pending: Mutex::new(None),
+            notes: Mutex::new(Vec::new()),
             busy: tokio::sync::Mutex::new(()),
         })
     }
@@ -235,6 +241,7 @@ impl UpdateService {
             install: self.install.clone(),
             current_version: self.current_version.clone(),
             state: self.state.lock().clone(),
+            notes: self.notes.lock().clone(),
         }
     }
 
@@ -283,11 +290,17 @@ impl UpdateService {
         match result {
             Ok(Some(update)) => {
                 let version = update.version.clone();
+                *self.notes.lock() = crate::about::releases_between(
+                    update.body.as_deref().unwrap_or_default(),
+                    &self.current_version,
+                    &version,
+                );
                 *self.pending.lock() = Some(update);
                 self.set_state(app, UpdateState::Available { version });
             }
             Ok(None) => {
                 *self.pending.lock() = None;
+                self.notes.lock().clear();
                 self.set_state(app, UpdateState::UpToDate);
             }
             Err(message) => {

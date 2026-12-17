@@ -11,7 +11,7 @@ encore-stretch = { path = "../encore-stretch" }
 cpal = "0.18"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
-symphonia = { version = "0.5.4", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
+symphonia = { version = "0.6.1", features = ["mp3", "wav", "ogg", "flac", "pcm", "isomp4", "aac"] }
 tokio = { workspace = true }
 tokio-tungstenite = "0.29"
 futures-util = "0.3"
@@ -25,6 +25,13 @@ tauri-specta = { workspace = true }
 cute-dsp = "0.0.41"
 num-traits = "0.2"
 rustfft = "6.4"
+
+# Linux: PipeWire, PulseAudio, then ALSA, the first that works (src/host.rs). Building needs libpipewire-0.3's headers;
+# the app loads the library when it starts and does without it if it is missing (src/host/pipewire_lib.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pipewire", "pulseaudio"] }
+pipewire = { version = "0.10", features = ["v0_3_53"] }
+libloading = "0.8"
 
 [dev-dependencies]
 log = "0.4"

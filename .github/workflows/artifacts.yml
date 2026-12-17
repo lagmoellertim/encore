@@ -337,7 +337,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libudev-dev libfuse2
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
           # No GStreamer plugins: the webview plays no media (video comes over a WebSocket
           # from FFmpeg, audio from Rust), so the AppImage doesn't bundle them.
           sudo apt-get install -y --no-install-recommends patchelf
@@ -426,6 +426,7 @@ jobs:
             - libwebgpu_dawn.so lets vocal splitting use the graphics card; keep it next to
               the executable. Its licence and ONNX Runtime's are in licenses/.
             - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
+              Sound goes through PipeWire (libpipewire-0.3) when it is installed.
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
               and icon.png to ~/.local/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png.
@@ -488,8 +489,7 @@ jobs:
           cp "$ICONS/icon.svg" "$F/icon.svg"
           mkdir -p dist
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          # Flathub's own builder: it brings a current Flatpak, which the manifest's
-          # --device-if (Flatpak 1.17+) needs; Ubuntu's flatpak-builder is older.
+          # Flathub's own builder: it brings a current Flatpak; Ubuntu's flatpak-builder is older.
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
           flatpak run org.flatpak.Builder --version
           # The builder installs the SDK through Flatpak, which needs a session D-Bus; runners have none.

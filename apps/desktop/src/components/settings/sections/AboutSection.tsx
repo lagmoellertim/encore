@@ -1,6 +1,7 @@
 import { SettingRow } from '../../../design-system/encore';
 import type { IconName } from '../../../design-system/encore';
 import type { UpdateAction, UpdateRowModel } from '../updateRow';
+import { ABOUT_ROWS, aboutRowIds, type AboutCard } from '../about/aboutRows';
 
 export interface AboutSectionProps {
   /** The app's version, read by the container from the Tauri app API. */
@@ -11,6 +12,8 @@ export interface AboutSectionProps {
   onFocusRow?: (index: number) => void;
   /** A on the Updates row. */
   onUpdate?: () => void;
+  /** A on What's new, Credits or Licences. */
+  onOpen?: (card: AboutCard) => void;
 }
 
 const ICONS: Record<Exclude<UpdateAction, null>, IconName> = {
@@ -20,10 +23,27 @@ const ICONS: Record<Exclude<UpdateAction, null>, IconName> = {
   'open-release': 'forward',
 };
 
-export function AboutSection({ version, update, focusedRow = -1, onFocusRow, onUpdate }: AboutSectionProps) {
+/*
+ * Two groups split by space alone (workbench whats-new): the version, updates and What's new; then Credits and
+ * Licences.
+ */
+export function AboutSection({ version, update, focusedRow = -1, onFocusRow, onUpdate, onOpen }: AboutSectionProps) {
+  const ids = aboutRowIds(update);
+  const card = (id: AboutCard) => {
+    const i = ids.indexOf(id);
+    return (
+      <SettingRow
+        label={ABOUT_ROWS[id].label}
+        opens
+        focused={focusedRow === i}
+        onFocus={() => onFocusRow?.(i)}
+        onClick={() => onOpen?.(id)}
+      />
+    );
+  };
   return (
     <>
-      <SettingRow label="Version" detail={`Encore ${version}`} className="is-text" />
+      <SettingRow label="Version" detail={version} className="is-text" />
       {update &&
         (update.action ? (
           <SettingRow
@@ -39,6 +59,10 @@ export function AboutSection({ version, update, focusedRow = -1, onFocusRow, onU
         ) : (
           <SettingRow label={update.label} detail={update.detail} className="is-text" />
         ))}
+      {card('whats-new')}
+      <div className="enck-about-gap" aria-hidden />
+      {card('credits')}
+      {card('licences')}
     </>
   );
 }

@@ -88,7 +88,7 @@ pub struct ProcessedPitchFrame {
     pub octave_offset: i32,
     /// Raw MIDI note from detector (after plosive filter & harmonic fold)
     pub raw_midi: f32,
-    /// Filtered MIDI note after 3-point median filter
+    /// MIDI note the marker is built from (the raw reading: there is no median filter any more)
     pub filtered_midi: f32,
     /// Detection clarity / confidence (0.0 to 1.0)
     pub clarity: f32,
@@ -98,18 +98,31 @@ pub struct ProcessedPitchFrame {
     pub glitch: Option<GlitchInfo>,
 }
 
+/// How far past a tritone from the note a reading must be before the marker changes octave.
+const OCTAVE_HYSTERESIS: f32 = 1.5;
+
+/// Marker smoothing is a one-euro filter: its cutoff rises with how fast the pitch moves, so a
+/// held note stays calm while a real pitch change is followed at once. This is the cutoff at rest
+/// (Hz)...
+const SMOOTH_MIN_CUTOFF_HZ: f32 = 1.0;
+/// ...and how much each semitone per second of movement raises it.
+const SMOOTH_BETA: f32 = 0.15;
+/// The hop length the filter assumes when frames give no usable spacing (2048/512 at 48 kHz).
+const DEFAULT_HOP_S: f32 = 512.0 / 48_000.0;
+
 #[derive(Debug, Clone)]
 pub struct PitchPipeline {
     pub config: PipelineConfig,
     prev_raw_midi: Option<f32>,
-    rolling_window: Vec<f32>,
     was_voicing: bool,
-    active_note_offset: Option<(f64, i32)>, // (note_start_ms, locked_offset)
-    last_locked_offset: Option<i32>,
+    /// The octave offset the marker is projected with (`filtered_midi - offset`).
+    octave_offset: Option<i32>,
     prev_smoothed: Option<f32>,
     prev_display_pitch: Option<f32>,
     prev_active_note_start_ms: Option<f64>,
     marker_alpha: f32,
+    /// Song time of the previous frame, for the smoothing time step.
+    prev_mic_local_ms: Option<f64>,
 }
 
 impl PitchPipeline {
@@ -117,27 +130,25 @@ impl PitchPipeline {
         Self {
             config,
             prev_raw_midi: None,
-            rolling_window: Vec::with_capacity(4),
             was_voicing: false,
-            active_note_offset: None,
-            last_locked_offset: None,
+            octave_offset: None,
             prev_smoothed: None,
             prev_display_pitch: None,
             prev_active_note_start_ms: None,
             marker_alpha: 0.0,
+            prev_mic_local_ms: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.prev_raw_midi = None;
-        self.rolling_window.clear();
         self.was_voicing = false;
-        self.active_note_offset = None;
-        self.last_locked_offset = None;
+        self.octave_offset = None;
         self.prev_smoothed = None;
         self.prev_display_pitch = None;
         self.prev_active_note_start_ms = None;
         self.marker_alpha = 0.0;
+        self.prev_mic_local_ms = None;
     }
 
     pub fn process(
@@ -152,6 +163,18 @@ impl PitchPipeline {
     pub fn process_frame(
         &mut self,
         pitch: Option<&PitchResult>,
+        song_position_ms: f64,
+        song: Option<&Song>,
+    ) -> ProcessedPitchFrame {
+        self.process_frame_with_level(pitch, None, song_position_ms, song)
+    }
+
+    /// As `process_frame`, with the level of a hop the detector found no clear pitch in. The frame
+    /// carries it as `rms`, so scoring can tell a consonant in a sung note from silence.
+    pub fn process_frame_with_level(
+        &mut self,
+        pitch: Option<&PitchResult>,
+        level: Option<f32>,
         song_position_ms: f64,
         song: Option<&Song>,
     ) -> ProcessedPitchFrame {
@@ -174,7 +197,7 @@ impl PitchPipeline {
             (0.016f32, 0.58f32)
         };
 
-        let raw_rms = pitch.map(|p| p.rms).unwrap_or(0.0);
+        let raw_rms = pitch.map(|p| p.rms).or(level).unwrap_or(0.0);
         let raw_clarity = pitch.map(|p| p.clarity).unwrap_or(0.0);
         let is_voicing = pitch.is_some() && raw_rms >= min_rms && raw_clarity >= min_clarity;
         self.was_voicing = is_voicing;
@@ -244,80 +267,36 @@ impl PitchPipeline {
         }
         self.prev_raw_midi = Some(raw_midi);
 
-        // 5. 3-Point Rolling Median Filter
-        let is_intentional_leap = (raw_midi - prev_raw).abs() >= 2.5 && raw_clarity >= 0.85;
-        let is_new_onset =
-            (!was_voicing && is_voicing) || is_intentional_leap || self.rolling_window.is_empty();
+        // 5. No median filter: it held every pitch change back by a hop and still let a single
+        // wild reading through as a two-hop step. The smoothing in step 7 handles both.
+        let filtered_midi = raw_midi;
 
-        let filtered_midi = if is_new_onset {
-            self.rolling_window.clear();
-            self.rolling_window.push(raw_midi);
-            raw_midi
-        } else {
-            self.rolling_window.push(raw_midi);
-            if self.rolling_window.len() > 3 {
-                self.rolling_window.remove(0);
-            }
-            match self.rolling_window.len() {
-                1 => self.rolling_window[0],
-                2 => (self.rolling_window[0] + self.rolling_window[1]) / 2.0,
-                _ => {
-                    let mut sorted = [
-                        self.rolling_window[0],
-                        self.rolling_window[1],
-                        self.rolling_window[2],
-                    ];
-                    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    sorted[1]
-                }
-            }
-        };
-
-        // 6. Direct Active Note Octave Projection (Dominant Register Voting)
-        let effective_offset = if self.config.octave_tolerance {
-            let mut offset = self.last_locked_offset.unwrap_or(default_offset);
-
-            if let Some(ref note) = active_note {
+        // 6. Octave projection: with octave tolerance the sung pitch is shown in the octave
+        // nearest the note it is sung against (the active note, or between notes the nearest one
+        // in time). Scoring counts a note in any octave, and the marker follows the same rule, so
+        // an octave error from the detector lands where the right reading would, and the marker
+        // waits for the next note in its octave. The octave only changes when a reading is more
+        // than a tritone plus OCTAVE_HYSTERESIS from the note, so a voice wavering around the
+        // tritone never flips the marker by an octave. A per-note lock taken at the note's first
+        // clear reading moved the marker a whole octave on every octave error (issue #53).
+        let reference_pitch = active_note
+            .as_ref()
+            .map(|n| n.pitch as f32)
+            .or_else(|| nearest_note_pitch(song, self.config.part_index, mic_local_ms));
+        let effective_offset = match (self.config.octave_tolerance, reference_pitch) {
+            (false, _) => 0,
+            (true, None) => self.octave_offset.unwrap_or(default_offset),
+            (true, Some(reference)) => {
+                let kept = self.octave_offset.filter(|&o| {
+                    (filtered_midi - o as f32 - reference).abs() <= 6.0 + OCTAVE_HYSTERESIS
+                });
+                let offset = kept
+                    .unwrap_or_else(|| 12 * ((filtered_midi - reference) / 12.0).round() as i32);
                 if is_voicing {
-                    let note_pitch = note.pitch as f32;
-                    let cand_offset = 12 * ((filtered_midi - note_pitch) / 12.0).round() as i32;
-
-                    // Calibrate only when voicing, an active note is playing, and clarity >= 0.70
-                    if raw_clarity >= 0.70 {
-                        if let Some((locked_start, locked_off)) = self.active_note_offset {
-                            if (locked_start - note.start_ms).abs() < 1.0 {
-                                // Already locked for this active note. Check adaptive release:
-                                let dist_with_existing =
-                                    (filtered_midi - locked_off as f32 - note_pitch).abs();
-                                let dist_with_cand =
-                                    (filtered_midi - cand_offset as f32 - note_pitch).abs();
-                                if dist_with_existing > 4.5 && dist_with_cand <= 2.0 {
-                                    offset = cand_offset;
-                                    self.active_note_offset = Some((note.start_ms, cand_offset));
-                                } else {
-                                    offset = locked_off;
-                                }
-                            } else {
-                                // New active note onset
-                                offset = cand_offset;
-                                self.active_note_offset = Some((note.start_ms, cand_offset));
-                            }
-                        } else {
-                            // Initial calibration
-                            offset = cand_offset;
-                            self.active_note_offset = Some((note.start_ms, cand_offset));
-                        }
-                        self.last_locked_offset = Some(offset);
-                    } else if let Some((locked_start, locked_off)) = self.active_note_offset {
-                        if (locked_start - note.start_ms).abs() < 1.0 {
-                            offset = locked_off;
-                        }
-                    }
+                    self.octave_offset = Some(offset);
                 }
+                offset
             }
-            offset
-        } else {
-            0
         };
 
         let target_pitch = if self.config.octave_tolerance {
@@ -327,7 +306,9 @@ impl PitchPipeline {
             filtered_midi
         };
 
-        // 7. Continuous Fluid Smoothing with Adaptive Slew Rate Limiter
+        // 7. Smoothing: a one-euro filter (see SMOOTH_MIN_CUTOFF_HZ). A slow wobble on a held note
+        // is smoothed hard; a jump moves the cutoff up, so the marker follows a new note within a
+        // hop or two instead of easing towards it.
         let last_note_start = self.prev_active_note_start_ms;
         let is_new_note_transition = active_note.is_some()
             && last_note_start.is_some()
@@ -340,18 +321,20 @@ impl PitchPipeline {
         let is_phrase_onset =
             (!was_voicing && is_voicing && was_invisible) || self.prev_smoothed.is_none();
 
-        let smoothed = if is_phrase_onset {
-            target_pitch
-        } else {
-            let prev = self.prev_smoothed.unwrap_or(target_pitch);
-            let delta = (target_pitch - prev).abs();
-            let t = ((delta - 0.4) / 1.2).clamp(0.0, 1.0);
-            let smooth_factor = t * t * (3.0 - 2.0 * t);
-            let dynamic_alpha = 0.30 + 0.55 * smooth_factor;
-            let raw_step = (target_pitch - prev) * dynamic_alpha;
-            let max_step = if delta > 1.8 { 6.0 } else { 2.5 };
-            let step = raw_step.signum() * raw_step.abs().min(max_step);
-            prev + step
+        let dt = self
+            .prev_mic_local_ms
+            .map(|prev| ((mic_local_ms - prev) / 1000.0) as f32)
+            .filter(|dt| (0.002..=0.1).contains(dt))
+            .unwrap_or(DEFAULT_HOP_S);
+        self.prev_mic_local_ms = Some(mic_local_ms);
+        let smoothed = match self.prev_smoothed {
+            Some(prev) if !is_phrase_onset => {
+                let speed = (target_pitch - prev).abs() / dt;
+                let cutoff = SMOOTH_MIN_CUTOFF_HZ + SMOOTH_BETA * speed;
+                let alpha = 1.0 / (1.0 + 1.0 / (std::f32::consts::TAU * cutoff * dt));
+                prev + alpha * (target_pitch - prev)
+            }
+            _ => target_pitch,
         };
         self.prev_smoothed = Some(smoothed);
 
@@ -516,6 +499,20 @@ fn calculate_song_median(song: Option<&Song>, part_index: usize) -> f32 {
     pitches[pitches.len() / 2]
 }
 
+/// The pitch of the note nearest in time to `ms` (before the first note, between two notes or
+/// after the last), or none when the part has no notes.
+fn nearest_note_pitch(song: Option<&Song>, part_index: usize, ms: f64) -> Option<f32> {
+    let part = song?.parts.get(part_index)?;
+    let mut best: Option<(f64, f32)> = None;
+    for note in part.lines.iter().flat_map(|l| l.notes.iter()) {
+        let dist = (note.start_ms - ms).max(ms - note.end_ms).max(0.0);
+        if best.is_none_or(|(d, _)| dist < d) {
+            best = Some((dist, note.pitch as f32));
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
 fn find_active_note(
     song: Option<&Song>,
     part_index: usize,
@@ -664,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn test_invariant_2_no_calibration_on_silence_or_unvoiced_or_intro_or_low_clarity() {
+    fn test_invariant_2_octave_follows_the_note_and_ignores_silence() {
         let song = make_test_song();
         let mut pipeline = PitchPipeline::new(PipelineConfig {
             mic_latency_ms: 0.0,
@@ -674,48 +671,62 @@ mod tests {
             part_index: 0,
         });
 
-        // 1. Intro silence / ambient noise at t = 500 ms (before notes start at 2000 ms)
-        // Ambient room noise at ~MIDI 69 with low clarity 0.50
+        // 1. Intro noise (not voicing) and silence never set the octave.
         let frame_intro = pipeline.process(&make_pitch(69.0, 0.50, 0.01), 500.0, Some(&song));
         assert!(!frame_intro.is_voicing);
-        assert_eq!(
-            pipeline.active_note_offset, None,
-            "Must NOT calibrate on intro noise!"
-        );
-
-        // 2. Silence frame (None)
         let frame_silence = pipeline.process_frame(None, 1000.0, Some(&song));
         assert!(!frame_silence.is_voicing);
         assert_eq!(
-            pipeline.active_note_offset, None,
-            "Must NOT calibrate on silence!"
+            pipeline.octave_offset, None,
+            "Must NOT take an octave from noise or silence!"
         );
 
-        // 3. Low clarity during active note at t = 2050 ms (clarity 0.55 < 0.70)
-        let frame_low_clarity =
-            pipeline.process(&make_pitch(48.0, 0.55, 0.03), 2050.0, Some(&song));
-        assert!(frame_low_clarity.active_note.is_some());
-        assert_eq!(
-            pipeline.active_note_offset, None,
-            "Must NOT calibrate when clarity < 0.70!"
-        );
-
-        // 4. High clarity vocalization during active note at t = 2100 ms (clarity 0.88 >= 0.70)
+        // 2. Singing MIDI 48 on note pitch 12: shown in the note's octave (offset 36).
         let frame_vocal = pipeline.process(&make_pitch(48.0, 0.88, 0.04), 2100.0, Some(&song));
         assert!(frame_vocal.is_voicing);
-        assert!(frame_vocal.active_note.is_some());
-        // Candidate offset for MIDI 48 against note pitch 12 is 36: 48 - 36 = 12
         assert_eq!(frame_vocal.octave_offset, 36);
-        assert_eq!(pipeline.last_locked_offset, Some(36));
+        assert!((frame_vocal.projected_pitch - 12.0).abs() < 0.01);
 
-        // 5. In note gap between note 1 (ends at 3000ms) and note 2 (starts at 3100ms)
-        // at t = 3050 ms, singer makes sound at MIDI 65: offset must NOT change!
-        let frame_gap = pipeline.process(&make_pitch(65.0, 0.90, 0.04), 3050.0, Some(&song));
+        // 3. In the gap before note 2 (pitch 16), singing MIDI 65 is shown next to that note.
+        let frame_gap = pipeline.process(&make_pitch(65.0, 0.90, 0.04), 3080.0, Some(&song));
         assert_eq!(frame_gap.active_note, None);
-        assert_eq!(
-            frame_gap.octave_offset, 36,
-            "Must NOT calibrate offset in note gaps!"
+        assert!(
+            (frame_gap.projected_pitch - 17.0).abs() < 0.01,
+            "Between notes the marker sits in the octave of the nearest note, got {}",
+            frame_gap.projected_pitch
         );
+    }
+
+    // Issue #53: after a short dropout, the first reading of a held note came back an octave off,
+    // and the octave locked for the note moved the marker a whole octave.
+    #[test]
+    fn test_octave_error_after_a_dropout_stays_on_the_note() {
+        let song = make_test_song();
+        let mut pipeline = PitchPipeline::new(PipelineConfig {
+            mic_latency_ms: 0.0,
+            octave_tolerance: true,
+            tolerance: 1.0,
+            allow_onset_scoop: true,
+            part_index: 0,
+        });
+        let mut ms = 2050.0;
+        for _ in 0..10 {
+            pipeline.process(&make_pitch(48.0, 0.95, 0.05), ms, Some(&song));
+            ms += 10.7;
+        }
+        for _ in 0..3 {
+            pipeline.process_frame(None, ms, Some(&song));
+            ms += 10.7;
+        }
+        for midi in [60.1f32, 59.8, 48.2] {
+            let frame = pipeline.process(&make_pitch(midi, 0.62, 0.05), ms, Some(&song));
+            assert!(
+                (frame.projected_pitch - 12.0).abs() < 0.5,
+                "a reading at MIDI {midi} must show on the note (12), got {}",
+                frame.projected_pitch
+            );
+            ms += 10.7;
+        }
     }
 
     #[test]
@@ -858,7 +869,9 @@ mod tests {
             assert!(frame.active_note.is_some());
             assert_eq!(frame.active_note.as_ref().unwrap().pitch, 16);
             if i == 0 {
-                // Glide across visible gap from pitch 12 towards 16
+                // A big jump raises the one-euro cutoff: most of the way from 12 in one frame
+                assert!(frame.display_pitch > 15.0 && frame.display_pitch < 16.0);
+            } else if i == 1 {
                 assert!((frame.display_pitch - 16.0).abs() < 0.2);
             } else {
                 // Centerline lock once arrived

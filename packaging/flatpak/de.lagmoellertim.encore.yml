@@ -11,13 +11,13 @@ finish-args:
   # Shared IPC and DRI hardware graphics acceleration
   - --share=ipc
   - --device=dri
-  # Low-latency audio capture & playback via PipeWire / PulseAudio
+  # Audio capture and playback: PipeWire directly, or the PulseAudio socket where there is none
+  - --filesystem=xdg-run/pipewire-0
   - --socket=pulseaudio
-  # Evdev gamepads / controllers (/dev/input/event* via evdev, Platforms doc §3.5).
-  # `input` is Flatpak 1.15.6+; an older Flatpak, which doesn't know it, gets `all` instead.
-  # Building with --device-if needs Flatpak 1.17+, so CI builds with org.flatpak.Builder.
-  - --device=input
-  - --device-if=all:!has-input-device
+  # Gamepads through SDL: evdev (/dev/input/event*) and the raw HID devices (/dev/hidraw*)
+  # its HIDAPI drivers read for the Steam Controller, touchpads and gyro (Platforms doc §3.5).
+  # `input` covers only /dev/input, so this needs `all`.
+  - --device=all
   # Network access for loopback WebSocket video streaming and plugin downloads
   - --share=network
   # Song libraries, read and written: the default library is ~/Music/Encore, a library

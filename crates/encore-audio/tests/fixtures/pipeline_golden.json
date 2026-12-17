@@ -5,8 +5,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 1,
@@ -14,8 +14,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 2,
@@ -23,8 +23,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 3,
@@ -32,8 +32,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 4,
@@ -41,8 +41,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 5,
@@ -50,8 +50,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 6,
@@ -59,8 +59,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 7,
@@ -68,8 +68,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 8,
@@ -77,8 +77,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 9,
@@ -86,8 +86,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 10,
@@ -95,8 +95,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 11,
@@ -104,8 +104,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 12,
@@ -113,8 +113,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 13,
@@ -122,8 +122,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 14,
@@ -131,8 +131,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 15,
@@ -140,8 +140,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 16,
@@ -149,8 +149,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 17,
@@ -158,8 +158,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 18,
@@ -167,8 +167,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 19,
@@ -176,8 +176,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 20,
@@ -185,8 +185,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 21,
@@ -194,8 +194,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 22,
@@ -203,8 +203,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 23,
@@ -212,8 +212,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 24,
@@ -221,8 +221,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 25,
@@ -230,8 +230,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 26,
@@ -239,8 +239,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 27,
@@ -248,8 +248,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 28,
@@ -257,8 +257,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 29,
@@ -266,8 +266,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 30,
@@ -275,8 +275,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 31,
@@ -284,8 +284,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 32,
@@ -293,8 +293,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 33,
@@ -302,8 +302,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 34,
@@ -311,8 +311,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 35,
@@ -320,8 +320,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 36,
@@ -329,8 +329,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 37,
@@ -338,8 +338,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 38,
@@ -347,8 +347,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 39,
@@ -356,8 +356,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 40,
@@ -365,8 +365,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 41,
@@ -374,8 +374,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 42,
@@ -383,8 +383,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 43,
@@ -392,8 +392,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 0.0,
-    "octave_offset": 36
+    "display_pitch": 24.0,
+    "octave_offset": 12
   },
   {
     "frame": 44,
@@ -401,8 +401,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 6.0,
-    "octave_offset": 36
+    "display_pitch": 21.78,
+    "octave_offset": 48
   },
   {
     "frame": 45,
@@ -410,8 +410,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 12.0,
-    "octave_offset": 36
+    "display_pitch": 21.43,
+    "octave_offset": 48
   },
   {
     "frame": 46,
@@ -419,8 +419,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.0,
-    "octave_offset": 36
+    "display_pitch": 21.29,
+    "octave_offset": 48
   },
   {
     "frame": 47,
@@ -428,7 +428,7 @@
     "is_voicing": true,
     "is_hit": true,
     "active_note_pitch": 21,
-    "display_pitch": 20.99,
+    "display_pitch": 21.0,
     "octave_offset": 48
   },
   {
@@ -1263,10 +1263,10 @@
     "frame": 140,
     "song_ms": 1493.3,
     "is_voicing": true,
-    "is_hit": true,
+    "is_hit": false,
     "active_note_pitch": 21,
-    "display_pitch": 21.0,
-    "octave_offset": 48
+    "display_pitch": 22.92,
+    "octave_offset": 36
   },
   {
     "frame": 141,
@@ -1274,8 +1274,8 @@
     "is_voicing": true,
     "is_hit": true,
     "active_note_pitch": 12,
-    "display_pitch": 14.91,
-    "octave_offset": 36
+    "display_pitch": 12.76,
+    "octave_offset": 48
   },
   {
     "frame": 142,
@@ -1283,8 +1283,8 @@
     "is_voicing": true,
     "is_hit": true,
     "active_note_pitch": 12,
-    "display_pitch": 12.0,
-    "octave_offset": 36
+    "display_pitch": 12.02,
+    "octave_offset": 48
   },
   {
     "frame": 143,
@@ -1293,7 +1293,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 144,
@@ -1302,7 +1302,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 145,
@@ -1311,7 +1311,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 146,
@@ -1320,7 +1320,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 147,
@@ -1329,7 +1329,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 148,
@@ -1338,7 +1338,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 149,
@@ -1347,7 +1347,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 150,
@@ -1356,7 +1356,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 151,
@@ -1365,7 +1365,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 152,
@@ -1374,7 +1374,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 153,
@@ -1383,7 +1383,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 154,
@@ -1392,7 +1392,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 155,
@@ -1401,7 +1401,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 156,
@@ -1410,7 +1410,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 157,
@@ -1419,7 +1419,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 158,
@@ -1428,7 +1428,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 159,
@@ -1437,7 +1437,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 160,
@@ -1446,7 +1446,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 161,
@@ -1455,7 +1455,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 162,
@@ -1464,7 +1464,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 163,
@@ -1473,7 +1473,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 164,
@@ -1482,7 +1482,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 165,
@@ -1491,7 +1491,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 166,
@@ -1500,7 +1500,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 167,
@@ -1509,7 +1509,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 168,
@@ -1518,7 +1518,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 169,
@@ -1527,7 +1527,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 170,
@@ -1536,7 +1536,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 171,
@@ -1545,7 +1545,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 172,
@@ -1554,7 +1554,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 173,
@@ -1563,7 +1563,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 174,
@@ -1572,7 +1572,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 175,
@@ -1581,7 +1581,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 176,
@@ -1590,7 +1590,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 177,
@@ -1599,7 +1599,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 178,
@@ -1608,7 +1608,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 179,
@@ -1617,7 +1617,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 180,
@@ -1626,7 +1626,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 181,
@@ -1635,7 +1635,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 182,
@@ -1644,7 +1644,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 183,
@@ -1653,7 +1653,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 184,
@@ -1662,7 +1662,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 185,
@@ -1671,7 +1671,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 186,
@@ -1680,7 +1680,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 187,
@@ -1689,7 +1689,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 188,
@@ -1698,7 +1698,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 189,
@@ -1707,7 +1707,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 190,
@@ -1716,7 +1716,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 191,
@@ -1725,7 +1725,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 192,
@@ -1734,7 +1734,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 193,
@@ -1743,7 +1743,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 194,
@@ -1752,7 +1752,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 195,
@@ -1761,7 +1761,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 196,
@@ -1770,7 +1770,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 197,
@@ -1779,7 +1779,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 198,
@@ -1788,7 +1788,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 199,
@@ -1797,7 +1797,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 200,
@@ -1806,7 +1806,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 201,
@@ -1815,7 +1815,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 202,
@@ -1824,7 +1824,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 203,
@@ -1833,7 +1833,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 204,
@@ -1842,7 +1842,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 205,
@@ -1851,7 +1851,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 206,
@@ -1860,7 +1860,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 207,
@@ -1869,7 +1869,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 208,
@@ -1878,7 +1878,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 209,
@@ -1887,7 +1887,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 210,
@@ -1896,7 +1896,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 211,
@@ -1905,7 +1905,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 212,
@@ -1914,7 +1914,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 213,
@@ -1923,7 +1923,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 214,
@@ -1932,7 +1932,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 215,
@@ -1941,7 +1941,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 216,
@@ -1950,7 +1950,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 217,
@@ -1959,7 +1959,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 218,
@@ -1968,7 +1968,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 219,
@@ -1977,7 +1977,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 220,
@@ -1986,7 +1986,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 221,
@@ -1995,7 +1995,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 222,
@@ -2004,7 +2004,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 223,
@@ -2013,7 +2013,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 224,
@@ -2022,7 +2022,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 225,
@@ -2031,7 +2031,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 226,
@@ -2040,7 +2040,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 227,
@@ -2049,7 +2049,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 228,
@@ -2058,7 +2058,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 229,
@@ -2067,7 +2067,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 230,
@@ -2076,7 +2076,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 231,
@@ -2085,7 +2085,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 232,
@@ -2094,7 +2094,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 233,
@@ -2103,7 +2103,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 234,
@@ -2112,7 +2112,7 @@
     "is_hit": true,
     "active_note_pitch": 12,
     "display_pitch": 12.0,
-    "octave_offset": 36
+    "octave_offset": 48
   },
   {
     "frame": 235,
@@ -2120,8 +2120,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 12.14,
-    "octave_offset": 36
+    "display_pitch": 12.35,
+    "octave_offset": 48
   },
   {
     "frame": 236,
@@ -2129,8 +2129,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 12.33,
-    "octave_offset": 36
+    "display_pitch": 12.6,
+    "octave_offset": 48
   },
   {
     "frame": 237,
@@ -2138,8 +2138,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 12.57,
-    "octave_offset": 36
+    "display_pitch": 12.86,
+    "octave_offset": 48
   },
   {
     "frame": 238,
@@ -2147,8 +2147,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 12.82,
-    "octave_offset": 36
+    "display_pitch": 13.12,
+    "octave_offset": 48
   },
   {
     "frame": 239,
@@ -2156,8 +2156,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 13.07,
-    "octave_offset": 36
+    "display_pitch": 13.37,
+    "octave_offset": 48
   },
   {
     "frame": 240,
@@ -2165,8 +2165,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 13.32,
-    "octave_offset": 36
+    "display_pitch": 13.62,
+    "octave_offset": 48
   },
   {
     "frame": 241,
@@ -2174,8 +2174,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 13.57,
-    "octave_offset": 36
+    "display_pitch": 13.87,
+    "octave_offset": 48
   },
   {
     "frame": 242,
@@ -2183,8 +2183,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 13.83,
-    "octave_offset": 36
+    "display_pitch": 14.11,
+    "octave_offset": 48
   },
   {
     "frame": 243,
@@ -2192,8 +2192,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 14.07,
-    "octave_offset": 36
+    "display_pitch": 14.34,
+    "octave_offset": 48
   },
   {
     "frame": 244,
@@ -2201,8 +2201,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 14.3,
-    "octave_offset": 36
+    "display_pitch": 14.58,
+    "octave_offset": 48
   },
   {
     "frame": 245,
@@ -2210,8 +2210,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 14.54,
-    "octave_offset": 36
+    "display_pitch": 14.82,
+    "octave_offset": 48
   },
   {
     "frame": 246,
@@ -2219,8 +2219,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 14.77,
-    "octave_offset": 36
+    "display_pitch": 15.05,
+    "octave_offset": 48
   },
   {
     "frame": 247,
@@ -2228,8 +2228,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 15.01,
-    "octave_offset": 36
+    "display_pitch": 15.27,
+    "octave_offset": 48
   },
   {
     "frame": 248,
@@ -2237,8 +2237,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 15.23,
-    "octave_offset": 36
+    "display_pitch": 15.51,
+    "octave_offset": 48
   },
   {
     "frame": 249,
@@ -2246,8 +2246,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 15.46,
-    "octave_offset": 36
+    "display_pitch": 15.72,
+    "octave_offset": 48
   },
   {
     "frame": 250,
@@ -2255,8 +2255,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 15.68,
-    "octave_offset": 36
+    "display_pitch": 15.95,
+    "octave_offset": 48
   },
   {
     "frame": 251,
@@ -2264,8 +2264,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 15.9,
-    "octave_offset": 36
+    "display_pitch": 16.16,
+    "octave_offset": 48
   },
   {
     "frame": 252,
@@ -2273,8 +2273,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 16.11,
-    "octave_offset": 36
+    "display_pitch": 16.37,
+    "octave_offset": 48
   },
   {
     "frame": 253,
@@ -2282,8 +2282,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 16.33,
-    "octave_offset": 36
+    "display_pitch": 16.58,
+    "octave_offset": 48
   },
   {
     "frame": 254,
@@ -2291,8 +2291,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 16.54,
-    "octave_offset": 36
+    "display_pitch": 16.8,
+    "octave_offset": 48
   },
   {
     "frame": 255,
@@ -2300,8 +2300,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 16.75,
-    "octave_offset": 36
+    "display_pitch": 17.01,
+    "octave_offset": 48
   },
   {
     "frame": 256,
@@ -2309,8 +2309,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 16.96,
-    "octave_offset": 36
+    "display_pitch": 17.21,
+    "octave_offset": 48
   },
   {
     "frame": 257,
@@ -2318,8 +2318,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 17.16,
-    "octave_offset": 36
+    "display_pitch": 17.41,
+    "octave_offset": 48
   },
   {
     "frame": 258,
@@ -2327,8 +2327,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 17.36,
-    "octave_offset": 36
+    "display_pitch": 17.61,
+    "octave_offset": 48
   },
   {
     "frame": 259,
@@ -2336,8 +2336,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 17.56,
-    "octave_offset": 36
+    "display_pitch": 17.81,
+    "octave_offset": 48
   },
   {
     "frame": 260,
@@ -2345,8 +2345,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 17.76,
-    "octave_offset": 36
+    "display_pitch": 18.0,
+    "octave_offset": 48
   },
   {
     "frame": 261,
@@ -2354,8 +2354,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 17.96,
-    "octave_offset": 36
+    "display_pitch": 18.2,
+    "octave_offset": 48
   },
   {
     "frame": 262,
@@ -2363,8 +2363,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.15,
-    "octave_offset": 36
+    "display_pitch": 18.38,
+    "octave_offset": 48
   },
   {
     "frame": 263,
@@ -2372,8 +2372,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.34,
-    "octave_offset": 36
+    "display_pitch": 18.57,
+    "octave_offset": 48
   },
   {
     "frame": 264,
@@ -2381,8 +2381,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.52,
-    "octave_offset": 36
+    "display_pitch": 18.76,
+    "octave_offset": 48
   },
   {
     "frame": 265,
@@ -2390,8 +2390,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.71,
-    "octave_offset": 36
+    "display_pitch": 18.94,
+    "octave_offset": 48
   },
   {
     "frame": 266,
@@ -2399,8 +2399,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 18.9,
-    "octave_offset": 36
+    "display_pitch": 19.12,
+    "octave_offset": 48
   },
   {
     "frame": 267,
@@ -2408,8 +2408,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.08,
-    "octave_offset": 36
+    "display_pitch": 8.6,
+    "octave_offset": 60
   },
   {
     "frame": 268,
@@ -2417,8 +2417,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.26,
-    "octave_offset": 36
+    "display_pitch": 8.25,
+    "octave_offset": 60
   },
   {
     "frame": 269,
@@ -2426,8 +2426,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.44,
-    "octave_offset": 36
+    "display_pitch": 8.19,
+    "octave_offset": 60
   },
   {
     "frame": 270,
@@ -2435,8 +2435,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.62,
-    "octave_offset": 36
+    "display_pitch": 8.18,
+    "octave_offset": 60
   },
   {
     "frame": 271,
@@ -2444,8 +2444,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.79,
-    "octave_offset": 36
+    "display_pitch": 8.21,
+    "octave_offset": 60
   },
   {
     "frame": 272,
@@ -2453,8 +2453,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 19.97,
-    "octave_offset": 36
+    "display_pitch": 8.28,
+    "octave_offset": 60
   },
   {
     "frame": 273,
@@ -2462,8 +2462,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.14,
-    "octave_offset": 36
+    "display_pitch": 8.4,
+    "octave_offset": 60
   },
   {
     "frame": 274,
@@ -2471,8 +2471,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.31,
-    "octave_offset": 36
+    "display_pitch": 8.54,
+    "octave_offset": 60
   },
   {
     "frame": 275,
@@ -2480,8 +2480,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.48,
-    "octave_offset": 36
+    "display_pitch": 8.7,
+    "octave_offset": 60
   },
   {
     "frame": 276,
@@ -2489,8 +2489,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.64,
-    "octave_offset": 36
+    "display_pitch": 8.85,
+    "octave_offset": 60
   },
   {
     "frame": 277,
@@ -2498,8 +2498,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.81,
-    "octave_offset": 36
+    "display_pitch": 9.01,
+    "octave_offset": 60
   },
   {
     "frame": 278,
@@ -2507,8 +2507,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.97,
-    "octave_offset": 36
+    "display_pitch": 9.18,
+    "octave_offset": 60
   },
   {
     "frame": 279,
@@ -2516,8 +2516,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.14,
-    "octave_offset": 36
+    "display_pitch": 9.34,
+    "octave_offset": 60
   },
   {
     "frame": 280,
@@ -2525,8 +2525,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.3,
-    "octave_offset": 36
+    "display_pitch": 9.5,
+    "octave_offset": 60
   },
   {
     "frame": 281,
@@ -2534,8 +2534,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.46,
-    "octave_offset": 36
+    "display_pitch": 9.65,
+    "octave_offset": 60
   },
   {
     "frame": 282,
@@ -2543,8 +2543,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.61,
-    "octave_offset": 36
+    "display_pitch": 9.81,
+    "octave_offset": 60
   },
   {
     "frame": 283,
@@ -2552,8 +2552,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.77,
-    "octave_offset": 36
+    "display_pitch": 9.96,
+    "octave_offset": 60
   },
   {
     "frame": 284,
@@ -2561,8 +2561,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.93,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 60
   },
   {
     "frame": 285,
@@ -2570,8 +2570,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.08,
-    "octave_offset": 36
+    "display_pitch": 10.27,
+    "octave_offset": 60
   },
   {
     "frame": 286,
@@ -2579,8 +2579,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.24,
-    "octave_offset": 36
+    "display_pitch": 10.42,
+    "octave_offset": 60
   },
   {
     "frame": 287,
@@ -2588,8 +2588,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.39,
-    "octave_offset": 36
+    "display_pitch": 10.57,
+    "octave_offset": 60
   },
   {
     "frame": 288,
@@ -2597,8 +2597,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.54,
-    "octave_offset": 36
+    "display_pitch": 10.72,
+    "octave_offset": 60
   },
   {
     "frame": 289,
@@ -2606,8 +2606,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.68,
-    "octave_offset": 36
+    "display_pitch": 10.87,
+    "octave_offset": 60
   },
   {
     "frame": 290,
@@ -2615,8 +2615,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.83,
-    "octave_offset": 36
+    "display_pitch": 11.01,
+    "octave_offset": 60
   },
   {
     "frame": 291,
@@ -2624,8 +2624,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.98,
-    "octave_offset": 36
+    "display_pitch": 11.16,
+    "octave_offset": 60
   },
   {
     "frame": 292,
@@ -2633,8 +2633,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.13,
-    "octave_offset": 36
+    "display_pitch": 11.3,
+    "octave_offset": 60
   },
   {
     "frame": 293,
@@ -2642,8 +2642,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.27,
-    "octave_offset": 36
+    "display_pitch": 11.44,
+    "octave_offset": 60
   },
   {
     "frame": 294,
@@ -2651,8 +2651,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.41,
-    "octave_offset": 36
+    "display_pitch": 11.58,
+    "octave_offset": 60
   },
   {
     "frame": 295,
@@ -2660,8 +2660,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.56,
-    "octave_offset": 36
+    "display_pitch": 11.72,
+    "octave_offset": 60
   },
   {
     "frame": 296,
@@ -2669,8 +2669,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.7,
-    "octave_offset": 36
+    "display_pitch": 11.86,
+    "octave_offset": 60
   },
   {
     "frame": 297,
@@ -2678,8 +2678,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.84,
-    "octave_offset": 36
+    "display_pitch": 12.0,
+    "octave_offset": 60
   },
   {
     "frame": 298,
@@ -2687,8 +2687,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 23.98,
-    "octave_offset": 36
+    "display_pitch": 12.14,
+    "octave_offset": 60
   },
   {
     "frame": 299,
@@ -2696,8 +2696,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.11,
-    "octave_offset": 36
+    "display_pitch": 12.27,
+    "octave_offset": 60
   },
   {
     "frame": 300,
@@ -2705,8 +2705,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.25,
-    "octave_offset": 36
+    "display_pitch": 12.41,
+    "octave_offset": 60
   },
   {
     "frame": 301,
@@ -2714,8 +2714,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.38,
-    "octave_offset": 36
+    "display_pitch": 12.54,
+    "octave_offset": 60
   },
   {
     "frame": 302,
@@ -2723,8 +2723,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.52,
-    "octave_offset": 36
+    "display_pitch": 12.67,
+    "octave_offset": 60
   },
   {
     "frame": 303,
@@ -2732,8 +2732,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.65,
-    "octave_offset": 36
+    "display_pitch": 12.81,
+    "octave_offset": 60
   },
   {
     "frame": 304,
@@ -2741,8 +2741,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.78,
-    "octave_offset": 36
+    "display_pitch": 12.94,
+    "octave_offset": 60
   },
   {
     "frame": 305,
@@ -2750,8 +2750,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.92,
-    "octave_offset": 36
+    "display_pitch": 13.07,
+    "octave_offset": 60
   },
   {
     "frame": 306,
@@ -2759,8 +2759,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.05,
-    "octave_offset": 36
+    "display_pitch": 13.19,
+    "octave_offset": 60
   },
   {
     "frame": 307,
@@ -2768,8 +2768,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.18,
-    "octave_offset": 36
+    "display_pitch": 13.32,
+    "octave_offset": 60
   },
   {
     "frame": 308,
@@ -2777,8 +2777,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.3,
-    "octave_offset": 36
+    "display_pitch": 13.45,
+    "octave_offset": 60
   },
   {
     "frame": 309,
@@ -2786,8 +2786,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.43,
-    "octave_offset": 36
+    "display_pitch": 13.57,
+    "octave_offset": 60
   },
   {
     "frame": 310,
@@ -2795,8 +2795,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.56,
-    "octave_offset": 36
+    "display_pitch": 13.7,
+    "octave_offset": 60
   },
   {
     "frame": 311,
@@ -2804,8 +2804,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.68,
-    "octave_offset": 36
+    "display_pitch": 13.82,
+    "octave_offset": 60
   },
   {
     "frame": 312,
@@ -2813,8 +2813,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.81,
-    "octave_offset": 36
+    "display_pitch": 13.95,
+    "octave_offset": 60
   },
   {
     "frame": 313,
@@ -2822,8 +2822,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 25.93,
-    "octave_offset": 36
+    "display_pitch": 14.07,
+    "octave_offset": 60
   },
   {
     "frame": 314,
@@ -2831,8 +2831,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.06,
-    "octave_offset": 36
+    "display_pitch": 14.19,
+    "octave_offset": 60
   },
   {
     "frame": 315,
@@ -2840,8 +2840,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.18,
-    "octave_offset": 36
+    "display_pitch": 14.31,
+    "octave_offset": 60
   },
   {
     "frame": 316,
@@ -2849,8 +2849,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.3,
-    "octave_offset": 36
+    "display_pitch": 14.43,
+    "octave_offset": 60
   },
   {
     "frame": 317,
@@ -2858,8 +2858,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.42,
-    "octave_offset": 36
+    "display_pitch": 14.55,
+    "octave_offset": 60
   },
   {
     "frame": 318,
@@ -2867,8 +2867,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.54,
-    "octave_offset": 36
+    "display_pitch": 14.67,
+    "octave_offset": 60
   },
   {
     "frame": 319,
@@ -2876,8 +2876,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.66,
-    "octave_offset": 36
+    "display_pitch": 14.78,
+    "octave_offset": 60
   },
   {
     "frame": 320,
@@ -2885,8 +2885,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.78,
-    "octave_offset": 36
+    "display_pitch": 14.9,
+    "octave_offset": 60
   },
   {
     "frame": 321,
@@ -2894,8 +2894,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 26.9,
-    "octave_offset": 36
+    "display_pitch": 15.02,
+    "octave_offset": 60
   },
   {
     "frame": 322,
@@ -2903,8 +2903,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.01,
-    "octave_offset": 36
+    "display_pitch": 15.13,
+    "octave_offset": 60
   },
   {
     "frame": 323,
@@ -2912,8 +2912,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.13,
-    "octave_offset": 36
+    "display_pitch": 15.25,
+    "octave_offset": 60
   },
   {
     "frame": 324,
@@ -2921,8 +2921,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.25,
-    "octave_offset": 36
+    "display_pitch": 15.36,
+    "octave_offset": 60
   },
   {
     "frame": 325,
@@ -2930,8 +2930,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.36,
-    "octave_offset": 36
+    "display_pitch": 15.47,
+    "octave_offset": 60
   },
   {
     "frame": 326,
@@ -2939,8 +2939,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.47,
-    "octave_offset": 36
+    "display_pitch": 15.59,
+    "octave_offset": 60
   },
   {
     "frame": 327,
@@ -2948,8 +2948,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.59,
-    "octave_offset": 36
+    "display_pitch": 15.7,
+    "octave_offset": 60
   },
   {
     "frame": 328,
@@ -2957,8 +2957,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.7,
-    "octave_offset": 36
+    "display_pitch": 15.81,
+    "octave_offset": 60
   },
   {
     "frame": 329,
@@ -2966,8 +2966,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.81,
-    "octave_offset": 36
+    "display_pitch": 15.92,
+    "octave_offset": 60
   },
   {
     "frame": 330,
@@ -2975,8 +2975,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 27.92,
-    "octave_offset": 36
+    "display_pitch": 16.03,
+    "octave_offset": 60
   },
   {
     "frame": 331,
@@ -2984,8 +2984,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.03,
-    "octave_offset": 36
+    "display_pitch": 16.13,
+    "octave_offset": 60
   },
   {
     "frame": 332,
@@ -2993,8 +2993,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.14,
-    "octave_offset": 36
+    "display_pitch": 16.24,
+    "octave_offset": 60
   },
   {
     "frame": 333,
@@ -3002,8 +3002,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.25,
-    "octave_offset": 36
+    "display_pitch": 16.35,
+    "octave_offset": 60
   },
   {
     "frame": 334,
@@ -3011,8 +3011,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.36,
-    "octave_offset": 36
+    "display_pitch": 16.46,
+    "octave_offset": 60
   },
   {
     "frame": 335,
@@ -3020,8 +3020,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.46,
-    "octave_offset": 36
+    "display_pitch": 16.56,
+    "octave_offset": 60
   },
   {
     "frame": 336,
@@ -3029,8 +3029,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.57,
-    "octave_offset": 36
+    "display_pitch": 16.67,
+    "octave_offset": 60
   },
   {
     "frame": 337,
@@ -3038,8 +3038,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.68,
-    "octave_offset": 36
+    "display_pitch": 16.77,
+    "octave_offset": 60
   },
   {
     "frame": 338,
@@ -3047,8 +3047,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.78,
-    "octave_offset": 36
+    "display_pitch": 16.88,
+    "octave_offset": 60
   },
   {
     "frame": 339,
@@ -3056,8 +3056,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.89,
-    "octave_offset": 36
+    "display_pitch": 16.98,
+    "octave_offset": 60
   },
   {
     "frame": 340,
@@ -3065,8 +3065,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 28.99,
-    "octave_offset": 36
+    "display_pitch": 17.08,
+    "octave_offset": 60
   },
   {
     "frame": 341,
@@ -3074,8 +3074,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.1,
-    "octave_offset": 36
+    "display_pitch": 17.18,
+    "octave_offset": 60
   },
   {
     "frame": 342,
@@ -3083,8 +3083,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.2,
-    "octave_offset": 36
+    "display_pitch": 17.29,
+    "octave_offset": 60
   },
   {
     "frame": 343,
@@ -3092,8 +3092,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.3,
-    "octave_offset": 36
+    "display_pitch": 17.39,
+    "octave_offset": 60
   },
   {
     "frame": 344,
@@ -3101,8 +3101,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.4,
-    "octave_offset": 36
+    "display_pitch": 17.49,
+    "octave_offset": 60
   },
   {
     "frame": 345,
@@ -3110,8 +3110,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.5,
-    "octave_offset": 36
+    "display_pitch": 17.59,
+    "octave_offset": 60
   },
   {
     "frame": 346,
@@ -3119,8 +3119,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.6,
-    "octave_offset": 36
+    "display_pitch": 17.69,
+    "octave_offset": 60
   },
   {
     "frame": 347,
@@ -3128,8 +3128,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.7,
-    "octave_offset": 36
+    "display_pitch": 17.79,
+    "octave_offset": 60
   },
   {
     "frame": 348,
@@ -3137,8 +3137,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.8,
-    "octave_offset": 36
+    "display_pitch": 17.88,
+    "octave_offset": 60
   },
   {
     "frame": 349,
@@ -3146,8 +3146,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 29.9,
-    "octave_offset": 36
+    "display_pitch": 17.98,
+    "octave_offset": 60
   },
   {
     "frame": 350,
@@ -3155,8 +3155,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.0,
-    "octave_offset": 36
+    "display_pitch": 18.08,
+    "octave_offset": 60
   },
   {
     "frame": 351,
@@ -3164,8 +3164,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.1,
-    "octave_offset": 36
+    "display_pitch": 18.18,
+    "octave_offset": 60
   },
   {
     "frame": 352,
@@ -3173,8 +3173,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.2,
-    "octave_offset": 36
+    "display_pitch": 18.27,
+    "octave_offset": 60
   },
   {
     "frame": 353,
@@ -3182,8 +3182,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.29,
-    "octave_offset": 36
+    "display_pitch": 18.37,
+    "octave_offset": 60
   },
   {
     "frame": 354,
@@ -3191,8 +3191,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.39,
-    "octave_offset": 36
+    "display_pitch": 18.46,
+    "octave_offset": 60
   },
   {
     "frame": 355,
@@ -3200,8 +3200,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.48,
-    "octave_offset": 36
+    "display_pitch": 18.56,
+    "octave_offset": 60
   },
   {
     "frame": 356,
@@ -3209,8 +3209,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.58,
-    "octave_offset": 36
+    "display_pitch": 18.65,
+    "octave_offset": 60
   },
   {
     "frame": 357,
@@ -3218,8 +3218,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.64,
-    "octave_offset": 36
+    "display_pitch": 18.74,
+    "octave_offset": 60
   },
   {
     "frame": 358,
@@ -3227,8 +3227,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.69,
-    "octave_offset": 36
+    "display_pitch": 18.84,
+    "octave_offset": 60
   },
   {
     "frame": 359,
@@ -3236,8 +3236,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.72,
-    "octave_offset": 36
+    "display_pitch": 18.93,
+    "octave_offset": 60
   },
   {
     "frame": 360,
@@ -3245,8 +3245,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.75,
-    "octave_offset": 36
+    "display_pitch": 19.02,
+    "octave_offset": 60
   },
   {
     "frame": 361,
@@ -3254,8 +3254,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.76,
-    "octave_offset": 36
+    "display_pitch": 19.11,
+    "octave_offset": 60
   },
   {
     "frame": 362,
@@ -3263,8 +3263,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.77,
-    "octave_offset": 36
+    "display_pitch": 19.2,
+    "octave_offset": 60
   },
   {
     "frame": 363,
@@ -3272,8 +3272,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.78,
-    "octave_offset": 36
+    "display_pitch": 8.5,
+    "octave_offset": 72
   },
   {
     "frame": 364,
@@ -3281,8 +3281,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.79,
-    "octave_offset": 36
+    "display_pitch": 8.08,
+    "octave_offset": 72
   },
   {
     "frame": 365,
@@ -3290,8 +3290,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.79,
-    "octave_offset": 36
+    "display_pitch": 7.97,
+    "octave_offset": 72
   },
   {
     "frame": 366,
@@ -3299,8 +3299,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.79,
-    "octave_offset": 36
+    "display_pitch": 7.94,
+    "octave_offset": 72
   },
   {
     "frame": 367,
@@ -3308,8 +3308,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 7.94,
+    "octave_offset": 72
   },
   {
     "frame": 368,
@@ -3317,8 +3317,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 7.94,
+    "octave_offset": 72
   },
   {
     "frame": 369,
@@ -3326,8 +3326,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 7.96,
+    "octave_offset": 72
   },
   {
     "frame": 370,
@@ -3335,8 +3335,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.0,
+    "octave_offset": 72
   },
   {
     "frame": 371,
@@ -3344,8 +3344,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.05,
+    "octave_offset": 72
   },
   {
     "frame": 372,
@@ -3353,8 +3353,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.12,
+    "octave_offset": 72
   },
   {
     "frame": 373,
@@ -3362,8 +3362,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.19,
+    "octave_offset": 72
   },
   {
     "frame": 374,
@@ -3371,8 +3371,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.27,
+    "octave_offset": 72
   },
   {
     "frame": 375,
@@ -3380,8 +3380,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.35,
+    "octave_offset": 72
   },
   {
     "frame": 376,
@@ -3389,8 +3389,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.43,
+    "octave_offset": 72
   },
   {
     "frame": 377,
@@ -3398,8 +3398,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.51,
+    "octave_offset": 72
   },
   {
     "frame": 378,
@@ -3407,8 +3407,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.6,
+    "octave_offset": 72
   },
   {
     "frame": 379,
@@ -3416,8 +3416,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.68,
+    "octave_offset": 72
   },
   {
     "frame": 380,
@@ -3425,8 +3425,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.76,
+    "octave_offset": 72
   },
   {
     "frame": 381,
@@ -3434,8 +3434,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.85,
+    "octave_offset": 72
   },
   {
     "frame": 382,
@@ -3443,8 +3443,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 8.93,
+    "octave_offset": 72
   },
   {
     "frame": 383,
@@ -3452,8 +3452,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.01,
+    "octave_offset": 72
   },
   {
     "frame": 384,
@@ -3461,8 +3461,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.09,
+    "octave_offset": 72
   },
   {
     "frame": 385,
@@ -3470,8 +3470,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.17,
+    "octave_offset": 72
   },
   {
     "frame": 386,
@@ -3479,8 +3479,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.25,
+    "octave_offset": 72
   },
   {
     "frame": 387,
@@ -3488,8 +3488,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.33,
+    "octave_offset": 72
   },
   {
     "frame": 388,
@@ -3497,8 +3497,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.41,
+    "octave_offset": 72
   },
   {
     "frame": 389,
@@ -3506,8 +3506,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.49,
+    "octave_offset": 72
   },
   {
     "frame": 390,
@@ -3515,8 +3515,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.57,
+    "octave_offset": 72
   },
   {
     "frame": 391,
@@ -3524,8 +3524,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.65,
+    "octave_offset": 72
   },
   {
     "frame": 392,
@@ -3533,8 +3533,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.73,
+    "octave_offset": 72
   },
   {
     "frame": 393,
@@ -3542,8 +3542,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.81,
+    "octave_offset": 72
   },
   {
     "frame": 394,
@@ -3551,8 +3551,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.89,
+    "octave_offset": 72
   },
   {
     "frame": 395,
@@ -3560,8 +3560,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 9.96,
+    "octave_offset": 72
   },
   {
     "frame": 396,
@@ -3569,8 +3569,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.04,
+    "octave_offset": 72
   },
   {
     "frame": 397,
@@ -3578,8 +3578,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 72
   },
   {
     "frame": 398,
@@ -3587,8 +3587,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.2,
+    "octave_offset": 72
   },
   {
     "frame": 399,
@@ -3596,8 +3596,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.27,
+    "octave_offset": 72
   },
   {
     "frame": 400,
@@ -3605,8 +3605,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.35,
+    "octave_offset": 72
   },
   {
     "frame": 401,
@@ -3614,8 +3614,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.42,
+    "octave_offset": 72
   },
   {
     "frame": 402,
@@ -3623,8 +3623,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.5,
+    "octave_offset": 72
   },
   {
     "frame": 403,
@@ -3632,8 +3632,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.57,
+    "octave_offset": 72
   },
   {
     "frame": 404,
@@ -3641,8 +3641,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.65,
+    "octave_offset": 72
   },
   {
     "frame": 405,
@@ -3650,8 +3650,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.72,
+    "octave_offset": 72
   },
   {
     "frame": 406,
@@ -3659,8 +3659,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.79,
+    "octave_offset": 72
   },
   {
     "frame": 407,
@@ -3668,8 +3668,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.87,
+    "octave_offset": 72
   },
   {
     "frame": 408,
@@ -3677,8 +3677,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 10.94,
+    "octave_offset": 72
   },
   {
     "frame": 409,
@@ -3686,8 +3686,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.01,
+    "octave_offset": 72
   },
   {
     "frame": 410,
@@ -3695,8 +3695,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.09,
+    "octave_offset": 72
   },
   {
     "frame": 411,
@@ -3704,8 +3704,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.16,
+    "octave_offset": 72
   },
   {
     "frame": 412,
@@ -3713,8 +3713,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.23,
+    "octave_offset": 72
   },
   {
     "frame": 413,
@@ -3722,8 +3722,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.3,
+    "octave_offset": 72
   },
   {
     "frame": 414,
@@ -3731,8 +3731,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.38,
+    "octave_offset": 72
   },
   {
     "frame": 415,
@@ -3740,8 +3740,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.45,
+    "octave_offset": 72
   },
   {
     "frame": 416,
@@ -3749,8 +3749,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.52,
+    "octave_offset": 72
   },
   {
     "frame": 417,
@@ -3758,8 +3758,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.59,
+    "octave_offset": 72
   },
   {
     "frame": 418,
@@ -3767,8 +3767,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.65,
+    "octave_offset": 72
   },
   {
     "frame": 419,
@@ -3776,8 +3776,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.71,
+    "octave_offset": 72
   },
   {
     "frame": 420,
@@ -3785,8 +3785,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.76,
+    "octave_offset": 72
   },
   {
     "frame": 421,
@@ -3794,8 +3794,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.81,
+    "octave_offset": 72
   },
   {
     "frame": 422,
@@ -3803,8 +3803,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.85,
+    "octave_offset": 72
   },
   {
     "frame": 423,
@@ -3812,8 +3812,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.87,
+    "octave_offset": 72
   },
   {
     "frame": 424,
@@ -3821,8 +3821,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.89,
+    "octave_offset": 72
   },
   {
     "frame": 425,
@@ -3830,8 +3830,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.91,
+    "octave_offset": 72
   },
   {
     "frame": 426,
@@ -3839,8 +3839,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.92,
+    "octave_offset": 72
   },
   {
     "frame": 427,
@@ -3848,8 +3848,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.93,
+    "octave_offset": 72
   },
   {
     "frame": 428,
@@ -3857,8 +3857,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.94,
+    "octave_offset": 72
   },
   {
     "frame": 429,
@@ -3866,8 +3866,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.94,
+    "octave_offset": 72
   },
   {
     "frame": 430,
@@ -3875,8 +3875,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.95,
+    "octave_offset": 72
   },
   {
     "frame": 431,
@@ -3884,8 +3884,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.95,
+    "octave_offset": 72
   },
   {
     "frame": 432,
@@ -3893,8 +3893,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.96,
+    "octave_offset": 72
   },
   {
     "frame": 433,
@@ -3902,8 +3902,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.96,
+    "octave_offset": 72
   },
   {
     "frame": 434,
@@ -3911,8 +3911,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.96,
+    "octave_offset": 72
   },
   {
     "frame": 435,
@@ -3920,8 +3920,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.97,
+    "octave_offset": 72
   },
   {
     "frame": 436,
@@ -3929,8 +3929,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.97,
+    "octave_offset": 72
   },
   {
     "frame": 437,
@@ -3938,8 +3938,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.97,
+    "octave_offset": 72
   },
   {
     "frame": 438,
@@ -3947,8 +3947,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.97,
+    "octave_offset": 72
   },
   {
     "frame": 439,
@@ -3956,8 +3956,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 440,
@@ -3965,8 +3965,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 441,
@@ -3974,8 +3974,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 442,
@@ -3983,8 +3983,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 443,
@@ -3992,8 +3992,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 444,
@@ -4001,8 +4001,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 445,
@@ -4010,8 +4010,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 446,
@@ -4019,8 +4019,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 447,
@@ -4028,8 +4028,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.98,
+    "octave_offset": 72
   },
   {
     "frame": 448,
@@ -4037,8 +4037,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 449,
@@ -4046,8 +4046,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 450,
@@ -4055,8 +4055,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 451,
@@ -4064,8 +4064,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 452,
@@ -4073,8 +4073,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 453,
@@ -4082,8 +4082,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 454,
@@ -4091,8 +4091,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 455,
@@ -4100,8 +4100,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 456,
@@ -4109,8 +4109,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 457,
@@ -4118,8 +4118,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 458,
@@ -4127,8 +4127,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 459,
@@ -4136,8 +4136,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 460,
@@ -4145,8 +4145,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 461,
@@ -4154,8 +4154,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 462,
@@ -4163,8 +4163,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 463,
@@ -4172,8 +4172,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 464,
@@ -4181,8 +4181,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 465,
@@ -4190,8 +4190,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 30.8,
-    "octave_offset": 36
+    "display_pitch": 11.99,
+    "octave_offset": 72
   },
   {
     "frame": 466,
@@ -4199,8 +4199,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 24.8,
-    "octave_offset": 36
+    "display_pitch": 9.98,
+    "octave_offset": 48
   },
   {
     "frame": 467,
@@ -4208,8 +4208,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.83,
-    "octave_offset": 36
+    "display_pitch": 9.76,
+    "octave_offset": 48
   },
   {
     "frame": 468,
@@ -4217,8 +4217,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.7,
-    "octave_offset": 36
+    "display_pitch": 9.71,
+    "octave_offset": 48
   },
   {
     "frame": 469,
@@ -4226,8 +4226,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.65,
-    "octave_offset": 36
+    "display_pitch": 9.71,
+    "octave_offset": 48
   },
   {
     "frame": 470,
@@ -4235,8 +4235,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.74,
+    "octave_offset": 48
   },
   {
     "frame": 471,
@@ -4244,8 +4244,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.72,
-    "octave_offset": 36
+    "display_pitch": 9.77,
+    "octave_offset": 48
   },
   {
     "frame": 472,
@@ -4253,8 +4253,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.77,
-    "octave_offset": 36
+    "display_pitch": 9.79,
+    "octave_offset": 48
   },
   {
     "frame": 473,
@@ -4262,8 +4262,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.8,
-    "octave_offset": 36
+    "display_pitch": 9.77,
+    "octave_offset": 48
   },
   {
     "frame": 474,
@@ -4271,8 +4271,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.77,
-    "octave_offset": 36
+    "display_pitch": 9.68,
+    "octave_offset": 48
   },
   {
     "frame": 475,
@@ -4280,8 +4280,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.46,
+    "octave_offset": 48
   },
   {
     "frame": 476,
@@ -4289,8 +4289,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.49,
-    "octave_offset": 36
+    "display_pitch": 9.17,
+    "octave_offset": 48
   },
   {
     "frame": 477,
@@ -4298,8 +4298,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.2,
-    "octave_offset": 36
+    "display_pitch": 8.86,
+    "octave_offset": 48
   },
   {
     "frame": 478,
@@ -4307,8 +4307,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.89,
-    "octave_offset": 36
+    "display_pitch": 8.6,
+    "octave_offset": 48
   },
   {
     "frame": 479,
@@ -4316,8 +4316,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.64,
-    "octave_offset": 36
+    "display_pitch": 8.42,
+    "octave_offset": 48
   },
   {
     "frame": 480,
@@ -4325,8 +4325,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.46,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 481,
@@ -4334,8 +4334,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.35,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 482,
@@ -4343,8 +4343,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.31,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 483,
@@ -4352,8 +4352,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.35,
-    "octave_offset": 36
+    "display_pitch": 8.46,
+    "octave_offset": 48
   },
   {
     "frame": 484,
@@ -4361,8 +4361,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.46,
-    "octave_offset": 36
+    "display_pitch": 8.7,
+    "octave_offset": 48
   },
   {
     "frame": 485,
@@ -4370,8 +4370,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.67,
-    "octave_offset": 36
+    "display_pitch": 9.0,
+    "octave_offset": 48
   },
   {
     "frame": 486,
@@ -4379,8 +4379,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.97,
-    "octave_offset": 36
+    "display_pitch": 9.28,
+    "octave_offset": 48
   },
   {
     "frame": 487,
@@ -4388,8 +4388,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.25,
-    "octave_offset": 36
+    "display_pitch": 9.5,
+    "octave_offset": 48
   },
   {
     "frame": 488,
@@ -4397,8 +4397,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.46,
-    "octave_offset": 36
+    "display_pitch": 9.64,
+    "octave_offset": 48
   },
   {
     "frame": 489,
@@ -4406,8 +4406,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.58,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 490,
@@ -4415,8 +4415,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 491,
@@ -4424,8 +4424,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.68,
-    "octave_offset": 36
+    "display_pitch": 9.64,
+    "octave_offset": 48
   },
   {
     "frame": 492,
@@ -4433,8 +4433,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.61,
-    "octave_offset": 36
+    "display_pitch": 9.45,
+    "octave_offset": 48
   },
   {
     "frame": 493,
@@ -4442,8 +4442,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.46,
-    "octave_offset": 36
+    "display_pitch": 9.17,
+    "octave_offset": 48
   },
   {
     "frame": 494,
@@ -4451,8 +4451,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.2,
-    "octave_offset": 36
+    "display_pitch": 8.87,
+    "octave_offset": 48
   },
   {
     "frame": 495,
@@ -4460,8 +4460,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.9,
-    "octave_offset": 36
+    "display_pitch": 8.62,
+    "octave_offset": 48
   },
   {
     "frame": 496,
@@ -4469,8 +4469,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.65,
-    "octave_offset": 36
+    "display_pitch": 8.43,
+    "octave_offset": 48
   },
   {
     "frame": 497,
@@ -4478,8 +4478,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.47,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 498,
@@ -4487,8 +4487,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.36,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 499,
@@ -4496,8 +4496,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.31,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 500,
@@ -4505,8 +4505,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.45,
+    "octave_offset": 48
   },
   {
     "frame": 501,
@@ -4514,8 +4514,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.46,
-    "octave_offset": 36
+    "display_pitch": 8.69,
+    "octave_offset": 48
   },
   {
     "frame": 502,
@@ -4523,8 +4523,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.67,
-    "octave_offset": 36
+    "display_pitch": 8.99,
+    "octave_offset": 48
   },
   {
     "frame": 503,
@@ -4532,8 +4532,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.96,
-    "octave_offset": 36
+    "display_pitch": 9.27,
+    "octave_offset": 48
   },
   {
     "frame": 504,
@@ -4541,8 +4541,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.24,
-    "octave_offset": 36
+    "display_pitch": 9.49,
+    "octave_offset": 48
   },
   {
     "frame": 505,
@@ -4550,8 +4550,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.45,
-    "octave_offset": 36
+    "display_pitch": 9.63,
+    "octave_offset": 48
   },
   {
     "frame": 506,
@@ -4559,8 +4559,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.58,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 507,
@@ -4568,8 +4568,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 508,
@@ -4577,8 +4577,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.68,
-    "octave_offset": 36
+    "display_pitch": 9.64,
+    "octave_offset": 48
   },
   {
     "frame": 509,
@@ -4586,8 +4586,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.61,
-    "octave_offset": 36
+    "display_pitch": 9.46,
+    "octave_offset": 48
   },
   {
     "frame": 510,
@@ -4595,8 +4595,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.46,
-    "octave_offset": 36
+    "display_pitch": 9.19,
+    "octave_offset": 48
   },
   {
     "frame": 511,
@@ -4604,8 +4604,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.21,
-    "octave_offset": 36
+    "display_pitch": 8.89,
+    "octave_offset": 48
   },
   {
     "frame": 512,
@@ -4613,8 +4613,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.92,
-    "octave_offset": 36
+    "display_pitch": 8.63,
+    "octave_offset": 48
   },
   {
     "frame": 513,
@@ -4622,8 +4622,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.66,
-    "octave_offset": 36
+    "display_pitch": 8.43,
+    "octave_offset": 48
   },
   {
     "frame": 514,
@@ -4631,8 +4631,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.47,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 515,
@@ -4640,8 +4640,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.36,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 516,
@@ -4649,8 +4649,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.31,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 517,
@@ -4658,8 +4658,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.44,
+    "octave_offset": 48
   },
   {
     "frame": 518,
@@ -4667,8 +4667,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.45,
-    "octave_offset": 36
+    "display_pitch": 8.68,
+    "octave_offset": 48
   },
   {
     "frame": 519,
@@ -4676,8 +4676,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.66,
-    "octave_offset": 36
+    "display_pitch": 8.98,
+    "octave_offset": 48
   },
   {
     "frame": 520,
@@ -4685,8 +4685,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.95,
-    "octave_offset": 36
+    "display_pitch": 9.26,
+    "octave_offset": 48
   },
   {
     "frame": 521,
@@ -4694,8 +4694,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.22,
-    "octave_offset": 36
+    "display_pitch": 9.49,
+    "octave_offset": 48
   },
   {
     "frame": 522,
@@ -4703,8 +4703,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.44,
-    "octave_offset": 36
+    "display_pitch": 9.63,
+    "octave_offset": 48
   },
   {
     "frame": 523,
@@ -4712,8 +4712,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.58,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 524,
@@ -4721,8 +4721,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 525,
@@ -4730,8 +4730,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.69,
-    "octave_offset": 36
+    "display_pitch": 9.64,
+    "octave_offset": 48
   },
   {
     "frame": 526,
@@ -4739,8 +4739,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.62,
-    "octave_offset": 36
+    "display_pitch": 9.47,
+    "octave_offset": 48
   },
   {
     "frame": 527,
@@ -4748,8 +4748,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.47,
-    "octave_offset": 36
+    "display_pitch": 9.2,
+    "octave_offset": 48
   },
   {
     "frame": 528,
@@ -4757,8 +4757,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.23,
-    "octave_offset": 36
+    "display_pitch": 8.9,
+    "octave_offset": 48
   },
   {
     "frame": 529,
@@ -4766,8 +4766,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.93,
-    "octave_offset": 36
+    "display_pitch": 8.63,
+    "octave_offset": 48
   },
   {
     "frame": 530,
@@ -4775,8 +4775,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.67,
-    "octave_offset": 36
+    "display_pitch": 8.44,
+    "octave_offset": 48
   },
   {
     "frame": 531,
@@ -4784,8 +4784,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.48,
-    "octave_offset": 36
+    "display_pitch": 8.33,
+    "octave_offset": 48
   },
   {
     "frame": 532,
@@ -4793,8 +4793,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.37,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 533,
@@ -4802,8 +4802,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.31,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 534,
@@ -4811,8 +4811,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.43,
+    "octave_offset": 48
   },
   {
     "frame": 535,
@@ -4820,8 +4820,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.45,
-    "octave_offset": 36
+    "display_pitch": 8.67,
+    "octave_offset": 48
   },
   {
     "frame": 536,
@@ -4829,8 +4829,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.65,
-    "octave_offset": 36
+    "display_pitch": 8.96,
+    "octave_offset": 48
   },
   {
     "frame": 537,
@@ -4838,8 +4838,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.93,
-    "octave_offset": 36
+    "display_pitch": 9.25,
+    "octave_offset": 48
   },
   {
     "frame": 538,
@@ -4847,8 +4847,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.21,
-    "octave_offset": 36
+    "display_pitch": 9.48,
+    "octave_offset": 48
   },
   {
     "frame": 539,
@@ -4856,8 +4856,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.44,
-    "octave_offset": 36
+    "display_pitch": 9.63,
+    "octave_offset": 48
   },
   {
     "frame": 540,
@@ -4865,8 +4865,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.58,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 541,
@@ -4874,8 +4874,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.7,
+    "octave_offset": 48
   },
   {
     "frame": 542,
@@ -4883,8 +4883,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.69,
-    "octave_offset": 36
+    "display_pitch": 9.65,
+    "octave_offset": 48
   },
   {
     "frame": 543,
@@ -4892,8 +4892,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.63,
-    "octave_offset": 36
+    "display_pitch": 9.48,
+    "octave_offset": 48
   },
   {
     "frame": 544,
@@ -4901,8 +4901,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.49,
-    "octave_offset": 36
+    "display_pitch": 9.22,
+    "octave_offset": 48
   },
   {
     "frame": 545,
@@ -4910,8 +4910,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.25,
-    "octave_offset": 36
+    "display_pitch": 8.92,
+    "octave_offset": 48
   },
   {
     "frame": 546,
@@ -4919,8 +4919,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.95,
-    "octave_offset": 36
+    "display_pitch": 8.65,
+    "octave_offset": 48
   },
   {
     "frame": 547,
@@ -4928,8 +4928,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.68,
-    "octave_offset": 36
+    "display_pitch": 8.45,
+    "octave_offset": 48
   },
   {
     "frame": 548,
@@ -4937,8 +4937,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.49,
-    "octave_offset": 36
+    "display_pitch": 8.34,
+    "octave_offset": 48
   },
   {
     "frame": 549,
@@ -4946,8 +4946,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.38,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 550,
@@ -4955,8 +4955,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.32,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 551,
@@ -4964,8 +4964,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.43,
+    "octave_offset": 48
   },
   {
     "frame": 552,
@@ -4973,8 +4973,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.44,
-    "octave_offset": 36
+    "display_pitch": 8.66,
+    "octave_offset": 48
   },
   {
     "frame": 553,
@@ -4982,8 +4982,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.64,
-    "octave_offset": 36
+    "display_pitch": 8.94,
+    "octave_offset": 48
   },
   {
     "frame": 554,
@@ -4991,8 +4991,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.91,
-    "octave_offset": 36
+    "display_pitch": 9.23,
+    "octave_offset": 48
   },
   {
     "frame": 555,
@@ -5000,8 +5000,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.2,
-    "octave_offset": 36
+    "display_pitch": 9.47,
+    "octave_offset": 48
   },
   {
     "frame": 556,
@@ -5009,8 +5009,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.43,
-    "octave_offset": 36
+    "display_pitch": 9.62,
+    "octave_offset": 48
   },
   {
     "frame": 557,
@@ -5018,8 +5018,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.57,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 558,
@@ -5027,8 +5027,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.7,
+    "octave_offset": 48
   },
   {
     "frame": 559,
@@ -5036,8 +5036,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.69,
-    "octave_offset": 36
+    "display_pitch": 9.65,
+    "octave_offset": 48
   },
   {
     "frame": 560,
@@ -5045,8 +5045,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.63,
-    "octave_offset": 36
+    "display_pitch": 9.5,
+    "octave_offset": 48
   },
   {
     "frame": 561,
@@ -5054,8 +5054,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.5,
-    "octave_offset": 36
+    "display_pitch": 9.23,
+    "octave_offset": 48
   },
   {
     "frame": 562,
@@ -5063,8 +5063,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.26,
-    "octave_offset": 36
+    "display_pitch": 8.93,
+    "octave_offset": 48
   },
   {
     "frame": 563,
@@ -5072,8 +5072,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.96,
-    "octave_offset": 36
+    "display_pitch": 8.66,
+    "octave_offset": 48
   },
   {
     "frame": 564,
@@ -5081,8 +5081,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.69,
-    "octave_offset": 36
+    "display_pitch": 8.46,
+    "octave_offset": 48
   },
   {
     "frame": 565,
@@ -5090,8 +5090,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.5,
-    "octave_offset": 36
+    "display_pitch": 8.35,
+    "octave_offset": 48
   },
   {
     "frame": 566,
@@ -5099,8 +5099,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.38,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 567,
@@ -5108,8 +5108,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.32,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 568,
@@ -5117,8 +5117,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.42,
+    "octave_offset": 48
   },
   {
     "frame": 569,
@@ -5126,8 +5126,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.44,
-    "octave_offset": 36
+    "display_pitch": 8.64,
+    "octave_offset": 48
   },
   {
     "frame": 570,
@@ -5135,8 +5135,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.62,
-    "octave_offset": 36
+    "display_pitch": 8.93,
+    "octave_offset": 48
   },
   {
     "frame": 571,
@@ -5144,8 +5144,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.9,
-    "octave_offset": 36
+    "display_pitch": 9.22,
+    "octave_offset": 48
   },
   {
     "frame": 572,
@@ -5153,8 +5153,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.19,
-    "octave_offset": 36
+    "display_pitch": 9.46,
+    "octave_offset": 48
   },
   {
     "frame": 573,
@@ -5162,8 +5162,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.42,
-    "octave_offset": 36
+    "display_pitch": 9.62,
+    "octave_offset": 48
   },
   {
     "frame": 574,
@@ -5171,8 +5171,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.57,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 575,
@@ -5180,8 +5180,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.67,
-    "octave_offset": 36
+    "display_pitch": 9.7,
+    "octave_offset": 48
   },
   {
     "frame": 576,
@@ -5189,8 +5189,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.69,
-    "octave_offset": 36
+    "display_pitch": 9.66,
+    "octave_offset": 48
   },
   {
     "frame": 577,
@@ -5198,8 +5198,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.64,
-    "octave_offset": 36
+    "display_pitch": 9.51,
+    "octave_offset": 48
   },
   {
     "frame": 578,
@@ -5207,8 +5207,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.51,
-    "octave_offset": 36
+    "display_pitch": 9.24,
+    "octave_offset": 48
   },
   {
     "frame": 579,
@@ -5216,8 +5216,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.27,
-    "octave_offset": 36
+    "display_pitch": 8.94,
+    "octave_offset": 48
   },
   {
     "frame": 580,
@@ -5225,8 +5225,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.97,
-    "octave_offset": 36
+    "display_pitch": 8.67,
+    "octave_offset": 48
   },
   {
     "frame": 581,
@@ -5234,8 +5234,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.7,
-    "octave_offset": 36
+    "display_pitch": 8.47,
+    "octave_offset": 48
   },
   {
     "frame": 582,
@@ -5243,8 +5243,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.51,
-    "octave_offset": 36
+    "display_pitch": 8.35,
+    "octave_offset": 48
   },
   {
     "frame": 583,
@@ -5252,8 +5252,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.39,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 584,
@@ -5261,8 +5261,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.32,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 585,
@@ -5270,8 +5270,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.34,
-    "octave_offset": 36
+    "display_pitch": 8.41,
+    "octave_offset": 48
   },
   {
     "frame": 586,
@@ -5279,8 +5279,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.43,
-    "octave_offset": 36
+    "display_pitch": 8.62,
+    "octave_offset": 48
   },
   {
     "frame": 587,
@@ -5288,8 +5288,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.61,
-    "octave_offset": 36
+    "display_pitch": 8.92,
+    "octave_offset": 48
   },
   {
     "frame": 588,
@@ -5297,8 +5297,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.89,
-    "octave_offset": 36
+    "display_pitch": 9.21,
+    "octave_offset": 48
   },
   {
     "frame": 589,
@@ -5306,8 +5306,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.18,
-    "octave_offset": 36
+    "display_pitch": 9.45,
+    "octave_offset": 48
   },
   {
     "frame": 590,
@@ -5315,8 +5315,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.41,
-    "octave_offset": 36
+    "display_pitch": 9.61,
+    "octave_offset": 48
   },
   {
     "frame": 591,
@@ -5324,8 +5324,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.56,
-    "octave_offset": 36
+    "display_pitch": 9.68,
+    "octave_offset": 48
   },
   {
     "frame": 592,
@@ -5333,8 +5333,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.66,
-    "octave_offset": 36
+    "display_pitch": 9.69,
+    "octave_offset": 48
   },
   {
     "frame": 593,
@@ -5342,8 +5342,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.69,
-    "octave_offset": 36
+    "display_pitch": 9.66,
+    "octave_offset": 48
   },
   {
     "frame": 594,
@@ -5351,8 +5351,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.64,
-    "octave_offset": 36
+    "display_pitch": 9.52,
+    "octave_offset": 48
   },
   {
     "frame": 595,
@@ -5360,8 +5360,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.51,
-    "octave_offset": 36
+    "display_pitch": 9.25,
+    "octave_offset": 48
   },
   {
     "frame": 596,
@@ -5369,8 +5369,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.28,
-    "octave_offset": 36
+    "display_pitch": 8.95,
+    "octave_offset": 48
   },
   {
     "frame": 597,
@@ -5378,8 +5378,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.98,
-    "octave_offset": 36
+    "display_pitch": 8.68,
+    "octave_offset": 48
   },
   {
     "frame": 598,
@@ -5387,8 +5387,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.72,
-    "octave_offset": 36
+    "display_pitch": 8.47,
+    "octave_offset": 48
   },
   {
     "frame": 599,
@@ -5396,8 +5396,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.51,
-    "octave_offset": 36
+    "display_pitch": 8.35,
+    "octave_offset": 48
   },
   {
     "frame": 600,
@@ -5405,8 +5405,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.4,
-    "octave_offset": 36
+    "display_pitch": 8.31,
+    "octave_offset": 48
   },
   {
     "frame": 601,
@@ -5414,8 +5414,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.33,
-    "octave_offset": 36
+    "display_pitch": 8.32,
+    "octave_offset": 48
   },
   {
     "frame": 602,
@@ -5423,8 +5423,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.33,
-    "octave_offset": 36
+    "display_pitch": 8.4,
+    "octave_offset": 48
   },
   {
     "frame": 603,
@@ -5432,8 +5432,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.42,
-    "octave_offset": 36
+    "display_pitch": 8.61,
+    "octave_offset": 48
   },
   {
     "frame": 604,
@@ -5441,8 +5441,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.6,
-    "octave_offset": 36
+    "display_pitch": 8.91,
+    "octave_offset": 48
   },
   {
     "frame": 605,
@@ -5450,8 +5450,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 20.88,
-    "octave_offset": 36
+    "display_pitch": 9.2,
+    "octave_offset": 48
   },
   {
     "frame": 606,
@@ -5459,8 +5459,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.17,
-    "octave_offset": 36
+    "display_pitch": 9.44,
+    "octave_offset": 48
   },
   {
     "frame": 607,
@@ -5468,8 +5468,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.4,
-    "octave_offset": 36
+    "display_pitch": 9.63,
+    "octave_offset": 48
   },
   {
     "frame": 608,
@@ -5477,8 +5477,8 @@
     "is_voicing": true,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.59,
-    "octave_offset": 36
+    "display_pitch": 9.81,
+    "octave_offset": 48
   },
   {
     "frame": 609,
@@ -5486,8 +5486,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.77,
-    "octave_offset": 36
+    "display_pitch": 9.9,
+    "octave_offset": 48
   },
   {
     "frame": 610,
@@ -5495,8 +5495,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.88,
-    "octave_offset": 36
+    "display_pitch": 9.96,
+    "octave_offset": 48
   },
   {
     "frame": 611,
@@ -5504,8 +5504,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 21.96,
-    "octave_offset": 36
+    "display_pitch": 10.0,
+    "octave_offset": 48
   },
   {
     "frame": 612,
@@ -5513,8 +5513,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.02,
-    "octave_offset": 36
+    "display_pitch": 10.02,
+    "octave_offset": 48
   },
   {
     "frame": 613,
@@ -5522,8 +5522,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.06,
-    "octave_offset": 36
+    "display_pitch": 10.04,
+    "octave_offset": 48
   },
   {
     "frame": 614,
@@ -5531,8 +5531,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.08,
-    "octave_offset": 36
+    "display_pitch": 10.06,
+    "octave_offset": 48
   },
   {
     "frame": 615,
@@ -5540,8 +5540,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.1,
-    "octave_offset": 36
+    "display_pitch": 10.07,
+    "octave_offset": 48
   },
   {
     "frame": 616,
@@ -5549,8 +5549,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.11,
-    "octave_offset": 36
+    "display_pitch": 10.08,
+    "octave_offset": 48
   },
   {
     "frame": 617,
@@ -5558,8 +5558,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.12,
-    "octave_offset": 36
+    "display_pitch": 10.09,
+    "octave_offset": 48
   },
   {
     "frame": 618,
@@ -5567,8 +5567,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.13,
-    "octave_offset": 36
+    "display_pitch": 10.09,
+    "octave_offset": 48
   },
   {
     "frame": 619,
@@ -5576,8 +5576,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.1,
+    "octave_offset": 48
   },
   {
     "frame": 620,
@@ -5585,8 +5585,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.1,
+    "octave_offset": 48
   },
   {
     "frame": 621,
@@ -5594,8 +5594,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.11,
+    "octave_offset": 48
   },
   {
     "frame": 622,
@@ -5603,8 +5603,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.11,
+    "octave_offset": 48
   },
   {
     "frame": 623,
@@ -5612,8 +5612,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.11,
+    "octave_offset": 48
   },
   {
     "frame": 624,
@@ -5621,8 +5621,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 48
   },
   {
     "frame": 625,
@@ -5630,8 +5630,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 48
   },
   {
     "frame": 626,
@@ -5639,8 +5639,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.14,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 48
   },
   {
     "frame": 627,
@@ -5648,8 +5648,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 48
   },
   {
     "frame": 628,
@@ -5657,8 +5657,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.12,
+    "octave_offset": 48
   },
   {
     "frame": 629,
@@ -5666,8 +5666,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 630,
@@ -5675,8 +5675,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 631,
@@ -5684,8 +5684,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 632,
@@ -5693,8 +5693,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 633,
@@ -5702,8 +5702,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 634,
@@ -5711,8 +5711,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 635,
@@ -5720,8 +5720,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 636,
@@ -5729,8 +5729,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.13,
+    "octave_offset": 48
   },
   {
     "frame": 637,
@@ -5738,8 +5738,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 638,
@@ -5747,8 +5747,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 639,
@@ -5756,8 +5756,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 640,
@@ -5765,8 +5765,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 641,
@@ -5774,8 +5774,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 642,
@@ -5783,8 +5783,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 643,
@@ -5792,8 +5792,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 644,
@@ -5801,8 +5801,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 645,
@@ -5810,8 +5810,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 646,
@@ -5819,8 +5819,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 647,
@@ -5828,8 +5828,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 648,
@@ -5837,8 +5837,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 649,
@@ -5846,8 +5846,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 650,
@@ -5855,8 +5855,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 651,
@@ -5864,8 +5864,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 652,
@@ -5873,8 +5873,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 653,
@@ -5882,8 +5882,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 654,
@@ -5891,8 +5891,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 655,
@@ -5900,8 +5900,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 656,
@@ -5909,8 +5909,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 657,
@@ -5918,8 +5918,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 658,
@@ -5927,8 +5927,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 659,
@@ -5936,8 +5936,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 660,
@@ -5945,8 +5945,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 661,
@@ -5954,8 +5954,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 662,
@@ -5963,8 +5963,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 663,
@@ -5972,8 +5972,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 664,
@@ -5981,8 +5981,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 665,
@@ -5990,8 +5990,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 666,
@@ -5999,8 +5999,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 667,
@@ -6008,8 +6008,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 668,
@@ -6017,8 +6017,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 669,
@@ -6026,8 +6026,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 670,
@@ -6035,8 +6035,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 671,
@@ -6044,8 +6044,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 672,
@@ -6053,8 +6053,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 673,
@@ -6062,8 +6062,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 674,
@@ -6071,8 +6071,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 675,
@@ -6080,8 +6080,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 676,
@@ -6089,8 +6089,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 677,
@@ -6098,8 +6098,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 678,
@@ -6107,8 +6107,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.14,
+    "octave_offset": 48
   },
   {
     "frame": 679,
@@ -6116,8 +6116,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 680,
@@ -6125,8 +6125,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 681,
@@ -6134,8 +6134,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 682,
@@ -6143,8 +6143,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 683,
@@ -6152,8 +6152,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 684,
@@ -6161,8 +6161,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 685,
@@ -6170,8 +6170,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 686,
@@ -6179,8 +6179,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 687,
@@ -6188,8 +6188,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 688,
@@ -6197,8 +6197,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 689,
@@ -6206,8 +6206,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 690,
@@ -6215,8 +6215,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 691,
@@ -6224,8 +6224,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 692,
@@ -6233,8 +6233,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 693,
@@ -6242,8 +6242,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 694,
@@ -6251,8 +6251,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 695,
@@ -6260,8 +6260,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 696,
@@ -6269,8 +6269,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 697,
@@ -6278,8 +6278,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 698,
@@ -6287,8 +6287,8 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   },
   {
     "frame": 699,
@@ -6296,7 +6296,7 @@
     "is_voicing": false,
     "is_hit": false,
     "active_note_pitch": null,
-    "display_pitch": 22.15,
-    "octave_offset": 36
+    "display_pitch": 10.15,
+    "octave_offset": 48
   }
 ]

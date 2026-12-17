@@ -7,7 +7,7 @@ use crate::playback::{
 use crate::voice::bus::VoiceBus;
 use crate::voice::VoiceRing;
 use anyhow::{Context, Result};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -490,6 +490,9 @@ pub struct PreviewSlot {
     pub fade_out_remaining: Option<usize>,
     pub fade_out_total: usize,
     pub cancel_worker: Arc<AtomicBool>,
+    /// The song's loudness gain (see [`crate::loudness`]), so previews play at the level of the
+    /// songs. 1.0 as built; the engine sets it for every preview it plays.
+    pub gain: f32,
 }
 
 impl Drop for PreviewSlot {
@@ -541,6 +544,7 @@ impl PreviewSlot {
             fade_out_remaining: None,
             fade_out_total,
             cancel_worker,
+            gain: 1.0,
         }
     }
 
@@ -596,6 +600,7 @@ impl PreviewSlot {
                 fade_out_remaining: None,
                 fade_out_total,
                 cancel_worker,
+                gain: 1.0,
             };
         }
 
@@ -634,6 +639,7 @@ impl PreviewSlot {
                 fade_out_remaining: None,
                 fade_out_total,
                 cancel_worker,
+                gain: 1.0,
             };
         }
 
@@ -799,6 +805,7 @@ impl PreviewSlot {
                 fade_out_remaining: None,
                 fade_out_total,
                 cancel_worker,
+                gain: 1.0,
             }
         } else {
             // Backing only
@@ -873,6 +880,7 @@ impl PreviewSlot {
                 fade_out_remaining: None,
                 fade_out_total,
                 cancel_worker,
+                gain: 1.0,
             }
         }
     }
@@ -998,7 +1006,7 @@ impl PreviewSlot {
 
             self.read_pos += step;
 
-            let mut mult = 1.0f32;
+            let mut mult = self.gain;
 
             // 1. Fade-in calculation
             if self.fade_in_remaining > 0 && self.fade_in_total > 0 {
@@ -1154,9 +1162,10 @@ impl PreviewState {
 
         if let Some(old) = self.current.take() {
             let current_source_frame = old.source_start_frame + old.read_pos.floor() as usize;
+            let gain = old.gain;
             self.push_crossfade(old, out_sample_rate);
 
-            let new_slot = PreviewSlot::new(
+            let mut new_slot = PreviewSlot::new(
                 &source,
                 current_source_frame,
                 key_shift,
@@ -1165,6 +1174,7 @@ impl PreviewState {
                 out_sample_rate,
                 Arc::clone(&self.vocal_gain),
             );
+            new_slot.gain = gain;
             self.current = Some(new_slot);
         }
 
@@ -1317,6 +1327,9 @@ pub struct SongSession {
     pub is_playing: Arc<AtomicBool>,
     pub is_finished: Arc<AtomicBool>,
     pub heard: Arc<parking_lot::Mutex<HeardAnchor>>,
+    /// The song's loudness gain (see [`crate::loudness`]): plays it at the music target. It belongs
+    /// to the song, so the full mix and the stems get the same one, and a key change keeps it.
+    pub gain: f32,
 }
 
 impl SongSession {
@@ -1343,7 +1356,19 @@ impl SongSession {
             is_playing: Arc::new(AtomicBool::new(false)),
             is_finished: Arc::new(AtomicBool::new(false)),
             heard: Arc::new(parking_lot::Mutex::new(HeardAnchor::default())),
+            gain: crate::loudness::UNMEASURED_SONG_GAIN,
         }
+    }
+
+    /// The same session with the song's loudness gain (linear), from
+    /// [`crate::loudness::Loudness::song_gain`].
+    pub fn with_gain(mut self, gain: f32) -> Self {
+        self.gain = if gain.is_finite() && gain > 0.0 {
+            gain
+        } else {
+            crate::loudness::UNMEASURED_SONG_GAIN
+        };
+        self
     }
 
     /// The same session playing other audio: same playhead, play state and vocal level, so the
@@ -1372,6 +1397,7 @@ impl SongSession {
             is_playing: Arc::clone(&self.is_playing),
             is_finished: Arc::clone(&self.is_finished),
             heard: Arc::clone(&self.heard),
+            gain: self.gain,
         }
     }
 
@@ -1525,11 +1551,14 @@ pub struct AudioEngineState {
     pub voice_bus: VoiceBusState,
 }
 
-/// The buffer sizes a stream asks for, in order: 128 frames, then 256, then the
-/// device default. A size outside the device's stated range is skipped.
-pub(crate) fn buffer_size_candidates(range: &cpal::SupportedBufferSize) -> Vec<cpal::BufferSize> {
-    let mut sizes = Vec::with_capacity(3);
-    for frames in [128u32, 256] {
+/// The buffer sizes a stream asks for, in order: `preferred` (`host::preferred_buffer_frames`), then the device
+/// default. A size outside the device's stated range is skipped.
+pub(crate) fn buffer_size_candidates(
+    range: &cpal::SupportedBufferSize,
+    preferred: &[u32],
+) -> Vec<cpal::BufferSize> {
+    let mut sizes = Vec::with_capacity(preferred.len() + 1);
+    for &frames in preferred {
         let allowed = match range {
             cpal::SupportedBufferSize::Range { min, max } => (*min..=*max).contains(&frames),
             cpal::SupportedBufferSize::Unknown => true,
@@ -1550,7 +1579,7 @@ fn build_output_stream(
     range: &cpal::SupportedBufferSize,
 ) -> Result<cpal::Stream, cpal::Error> {
     let mut last_err = None;
-    for size in buffer_size_candidates(range) {
+    for size in buffer_size_candidates(range, crate::host::preferred_buffer_frames(dev)) {
         let config = StreamConfig {
             channels: 2,
             sample_rate,
@@ -1565,6 +1594,9 @@ fn build_output_stream(
                 inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
             },
             move |err| {
+                if !crate::host::is_fatal_stream_error(&err) {
+                    return;
+                }
                 tracing::warn!(
                     "CPAL audio output stream error: {:?}; scheduling reopen",
                     err
@@ -2885,6 +2917,17 @@ impl EngineInner {
             })
         });
 
+        // Each song plays at its own loudness gain, an outgoing one at its own too, so a crossfade
+        // between two songs moves from one level to the other.
+        let cur_song_gain = cur_session_arc
+            .as_ref()
+            .map_or(crate::loudness::UNMEASURED_SONG_GAIN, |s| s.gain);
+        let outgoing_gains: [f32; MAX_OUTGOING] = std::array::from_fn(|i| {
+            outgoing_sessions[i]
+                .as_ref()
+                .map_or(crate::loudness::UNMEASURED_SONG_GAIN, |s| s.gain)
+        });
+
         // Debug only: the simulated room hears the mix before master gain, so muted runs still have a song.
         #[cfg(debug_assertions)]
         let mut room_tap = [0.0f32; 512];
@@ -3099,8 +3142,10 @@ impl EngineInner {
                 1.0
             };
 
-            let cur_bus_l = cur_l * (t_gain * seek_gain * starve_gain * key_in_gain);
-            let cur_bus_r = cur_r * (t_gain * seek_gain * starve_gain * key_in_gain);
+            let cur_bus_l =
+                cur_l * (t_gain * seek_gain * starve_gain * key_in_gain * cur_song_gain);
+            let cur_bus_r =
+                cur_r * (t_gain * seek_gain * starve_gain * key_in_gain * cur_song_gain);
 
             let mut trans_l = 0.0f32;
             let mut trans_r = 0.0f32;
@@ -3129,25 +3174,21 @@ impl EngineInner {
                     if matches!(trans.position, OutgoingPosition::FollowsPlayhead) {
                         out_gain *= playhead_gain;
                     }
+                    out_gain *= outgoing_gains[idx];
                     trans_l += raw_l * out_gain;
                     trans_r += raw_r * out_gain;
                 }
             }
 
-            let music_l = (cur_bus_l + trans_l) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
-            let music_r = (cur_bus_r + trans_r) * cur_music_gain * crate::dsp::MUSIC_HEADROOM;
+            let music_l = (cur_bus_l + trans_l) * cur_music_gain;
+            let music_r = (cur_bus_r + trans_r) * cur_music_gain;
 
             // --- B. Preview Bus ---
             let cur_preview_gain = mixer.preview_ramp.as_mut().unwrap().next();
-            // Previews are music too: the music volume turns them down along with songs.
-            let prev_l = mixer.preview_buf[i * 2]
-                * cur_preview_gain
-                * cur_music_gain
-                * crate::dsp::MUSIC_HEADROOM;
-            let prev_r = mixer.preview_buf[i * 2 + 1]
-                * cur_preview_gain
-                * cur_music_gain
-                * crate::dsp::MUSIC_HEADROOM;
+            // Previews are music too: the music volume turns them down along with songs. Each
+            // preview slot has applied its song's loudness gain already.
+            let prev_l = mixer.preview_buf[i * 2] * cur_preview_gain * cur_music_gain;
+            let prev_r = mixer.preview_buf[i * 2 + 1] * cur_preview_gain * cur_music_gain;
 
             // --- C. SFX Bus ---
             let cur_sfx_gain = mixer.sfx_ramp.as_mut().unwrap().next();
@@ -3398,7 +3439,7 @@ impl AudioEngine {
         let default_device = if is_muted {
             None
         } else {
-            cpal::default_host().default_output_device()
+            crate::host::AudioHost::open().default_output_device()
         };
         let (initial_device_id, initial_device_name, output_sample_rate) = if is_muted {
             (None, Some(NULL_OUTPUT_NAME.to_string()), NULL_OUTPUT_RATE)
@@ -3493,7 +3534,7 @@ impl AudioEngine {
                     continue;
                 }
 
-                let host = cpal::default_host();
+                let host = crate::host::AudioHost::open();
                 let def_dev_opt = if simulated_loss {
                     None
                 } else {
@@ -3744,13 +3785,35 @@ impl AudioEngine {
         key_shift: Option<i32>,
         vocal_volume: Option<f32>,
     ) -> Result<()> {
-        self.play_reserved_preview(
+        self.preview_play_with_gain(
+            audio_path,
+            vocals_path,
+            start_ms,
+            key_shift,
+            vocal_volume,
+            crate::loudness::UNMEASURED_SONG_GAIN,
+        )
+    }
+
+    /// [`Self::preview_play`] for a song with a known loudness gain
+    /// ([`crate::loudness::Loudness::song_gain`]), so the preview plays at the songs' level.
+    pub fn preview_play_with_gain(
+        &self,
+        audio_path: String,
+        vocals_path: Option<String>,
+        start_ms: Option<f64>,
+        key_shift: Option<i32>,
+        vocal_volume: Option<f32>,
+        gain: f32,
+    ) -> Result<()> {
+        self.play_reserved_preview_with_gain(
             self.reserve_preview(),
             audio_path,
             vocals_path,
             start_ms,
             key_shift,
             vocal_volume,
+            gain,
         )
     }
 
@@ -3768,6 +3831,35 @@ impl AudioEngine {
         key_shift: Option<i32>,
         vocal_volume: Option<f32>,
     ) -> Result<()> {
+        self.play_reserved_preview_with_gain(
+            generation,
+            audio_path,
+            vocals_path,
+            start_ms,
+            key_shift,
+            vocal_volume,
+            crate::loudness::UNMEASURED_SONG_GAIN,
+        )
+    }
+
+    /// [`Self::play_reserved_preview`] for audio with a known loudness gain
+    /// ([`crate::loudness::Loudness::song_gain`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn play_reserved_preview_with_gain(
+        &self,
+        generation: u64,
+        audio_path: String,
+        vocals_path: Option<String>,
+        start_ms: Option<f64>,
+        key_shift: Option<i32>,
+        vocal_volume: Option<f32>,
+        gain: f32,
+    ) -> Result<()> {
+        let song_gain = if gain.is_finite() && gain > 0.0 {
+            gain
+        } else {
+            crate::loudness::UNMEASURED_SONG_GAIN
+        };
         if self.inner.preview_generation.load(Ordering::SeqCst) != generation {
             return Ok(());
         }
@@ -3814,7 +3906,7 @@ impl AudioEngine {
                     let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
                     let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
                     let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
-                    let slot = PreviewSlot::streaming(
+                    let mut slot = PreviewSlot::streaming(
                         backing,
                         vocals,
                         start_frame,
@@ -3822,6 +3914,7 @@ impl AudioEngine {
                         out_rate,
                         Arc::clone(&vocal_gain),
                     );
+                    slot.gain = song_gain;
                     let mut state = self.inner.preview_state.lock();
                     if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
                         state.vocal_gain = vocal_gain;
@@ -3842,7 +3935,7 @@ impl AudioEngine {
             Some(s) => s,
             None => Arc::new(decode_preview_source(audio_path, vocals_path)?),
         };
-        self.install_preview(source, generation, start_ms, key, vocal_volume);
+        self.install_preview(source, generation, start_ms, key, vocal_volume, song_gain);
         Ok(())
     }
 
@@ -3853,17 +3946,19 @@ impl AudioEngine {
         start_ms: f64,
         key_shift: i32,
         vocal_volume: Option<f32>,
+        song_gain: f32,
     ) {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
         let gain = vocal_volume.unwrap_or(1.0).clamp(0.0, 1.0);
         let vocal_gain = Arc::new(AtomicU32::new(gain.to_bits()));
-        let slot = PreviewState::build_slot(
+        let mut slot = PreviewState::build_slot(
             &source,
             start_ms,
             key_shift,
             Arc::clone(&vocal_gain),
             out_rate,
         );
+        slot.gain = song_gain;
 
         let mut state = self.inner.preview_state.lock();
         if self.inner.preview_generation.load(Ordering::SeqCst) == generation {
@@ -3909,7 +4004,7 @@ impl AudioEngine {
         let out_rate = self.inner.output_sample_rate.load(Ordering::Relaxed);
 
         // Read source, key, position and generation under the lock
-        let (source, current_source_frame, captured_pos, vocal_gain, captured_gen) = {
+        let (source, current_source_frame, captured_pos, vocal_gain, captured_gen, song_gain) = {
             let state = self.inner.preview_state.lock();
             let source = match state.source {
                 Some(ref s) => Arc::clone(s),
@@ -3926,7 +4021,14 @@ impl AudioEngine {
             let current_source_frame = current.source_start_frame + captured_pos.floor() as usize;
             let vocal_gain = Arc::clone(&state.vocal_gain);
             let gen = self.inner.preview_generation.load(Ordering::SeqCst);
-            (source, current_source_frame, captured_pos, vocal_gain, gen)
+            (
+                source,
+                current_source_frame,
+                captured_pos,
+                vocal_gain,
+                gen,
+                current.gain,
+            )
         };
 
         // Build the new slot OUTSIDE the lock
@@ -3939,6 +4041,7 @@ impl AudioEngine {
             out_rate,
             vocal_gain,
         );
+        new_slot.gain = song_gain;
 
         // Install under the lock only if no newer play, stop or key change came in
         let mut state = self.inner.preview_state.lock();
@@ -5021,7 +5124,14 @@ mod tests {
             .fetch_add(1, Ordering::SeqCst)
             + 1;
         engine.preview_stop();
-        engine.install_preview(source, generation, 0.0, 0, None);
+        engine.install_preview(
+            source,
+            generation,
+            0.0,
+            0,
+            None,
+            crate::loudness::UNMEASURED_SONG_GAIN,
+        );
 
         assert!(engine.inner.preview_state.lock().current.is_none());
     }
@@ -5329,7 +5439,10 @@ mod tests {
         if !device_tests_enabled() {
             return;
         }
-        if cpal::default_host().default_output_device().is_none() {
+        if crate::host::AudioHost::open()
+            .default_output_device()
+            .is_none()
+        {
             return;
         }
 
@@ -5385,7 +5498,10 @@ mod tests {
         if !device_tests_enabled() {
             return;
         }
-        if cpal::default_host().default_output_device().is_none() {
+        if crate::host::AudioHost::open()
+            .default_output_device()
+            .is_none()
+        {
             return;
         }
 
@@ -5476,7 +5592,14 @@ mod tests {
         ));
 
         let generation = engine.inner.preview_generation.load(Ordering::SeqCst);
-        engine.install_preview(source, generation, 0.0, 0, None);
+        engine.install_preview(
+            source,
+            generation,
+            0.0,
+            0,
+            None,
+            crate::loudness::UNMEASURED_SONG_GAIN,
+        );
 
         let engine_clone = Arc::clone(&engine);
         let hook_called = Arc::new(AtomicBool::new(false));

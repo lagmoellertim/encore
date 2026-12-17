@@ -1,0 +1,133 @@
+/*
+ * The hero show: Encore's real screens, stepped through with the stepper from the top of Get Ready
+ * (get-ready.css .enc-steps). The current step's pill fills from the left while its screen is shown; when it is full,
+ * the next screen comes.
+ */
+.show {
+  --glow: #ff6fb5;
+  --hold: 4200ms;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* ---- Stepper ---- */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.steps .is-rule {
+  width: 22px;
+  height: 2px;
+  background: var(--rule);
+}
+.steps button {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-4);
+  font: inherit;
+  cursor: pointer;
+  transition: color 200ms;
+}
+.steps button:hover {
+  color: var(--text-2);
+}
+.steps .is-past button {
+  color: var(--text-3);
+}
+.steps .is-now button {
+  color: var(--text);
+  background:
+    linear-gradient(var(--raised-2), var(--raised-2)) 0 0 / 0% 100% no-repeat,
+    var(--raised);
+  animation: step-fill var(--hold) linear forwards;
+}
+.show.is-paused .steps .is-now button {
+  animation-play-state: paused;
+}
+@keyframes step-fill {
+  to {
+    background-size:
+      100% 100%,
+      auto;
+  }
+}
+
+/* ---- The screen ---- */
+.frame {
+  position: relative;
+  margin: 0;
+}
+/* A soft light behind it in the colour of the screen it shows */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: 2% -2%;
+  z-index: -1;
+  background: var(--glow);
+  filter: blur(100px);
+  opacity: 0.4;
+  transition: background 900ms var(--ease);
+}
+.frame-screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--stage);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 40px 80px -30px rgba(0, 0, 0, 0.85);
+}
+.frame-screen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 700ms var(--ease);
+}
+.frame-screen img.is-on {
+  opacity: 1;
+}
+
+/* ---- Captions: all in one grid cell, so the tallest sets the height and nothing below moves ---- */
+.captions {
+  display: grid;
+  color: var(--text-2);
+  font-size: 15px;
+  text-align: center;
+}
+.captions p {
+  grid-area: 1 / 1;
+  margin: 0;
+  opacity: 0;
+  transition: opacity 400ms var(--ease);
+}
+.captions p.is-on {
+  opacity: 1;
+}
+
+@media (max-width: 600px) {
+  .steps {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .steps .is-rule {
+    display: none;
+  }
+  .steps button {
+    padding: 6px 9px;
+  }
+}

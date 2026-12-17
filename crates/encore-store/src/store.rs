@@ -1293,6 +1293,54 @@ impl Store {
     }
 
     // -------------------------------------------------------------------------
+    // Video Bars Table
+    // -------------------------------------------------------------------------
+
+    /// The black bars measured in a video file, as (x, y) shares of its width and height, if
+    /// the file is still the one measured (same size and modification time).
+    pub fn get_video_bars(
+        &self,
+        path: &str,
+        size: i64,
+        mtime_ms: i64,
+    ) -> Result<Option<(f64, f64)>, StoreError> {
+        let path = path.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT bars_x, bars_y FROM video_bars WHERE path = ?1 AND size = ?2 AND mtime_ms = ?3;",
+            )?;
+            let mut rows = stmt.query(params![path, size, mtime_ms])?;
+            if let Some(row) = rows.next()? {
+                Ok(Some((row.get(0)?, row.get(1)?)))
+            } else {
+                Ok(None)
+            }
+        })
+    }
+
+    /// Keeps a video file's measured bars, replacing an older measurement of the same path.
+    pub fn set_video_bars(
+        &self,
+        path: &str,
+        size: i64,
+        mtime_ms: i64,
+        bars_x: f64,
+        bars_y: f64,
+    ) -> Result<(), StoreError> {
+        let path = path.to_string();
+        self.with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO video_bars (path, size, mtime_ms, bars_x, bars_y) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(path) DO UPDATE SET
+                   size = excluded.size, mtime_ms = excluded.mtime_ms,
+                   bars_x = excluded.bars_x, bars_y = excluded.bars_y;",
+                params![path, size, mtime_ms, bars_x, bars_y],
+            )?;
+            Ok(())
+        })
+    }
+
+    // -------------------------------------------------------------------------
     // Device Latencies Table
     // -------------------------------------------------------------------------
 
@@ -2846,6 +2894,28 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_video_bars_kept_per_file_version() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.get_video_bars("/v.mp4", 10, 20).unwrap(), None);
+        store
+            .set_video_bars("/v.mp4", 10, 20, 0.0117, 0.0278)
+            .unwrap();
+        assert_eq!(
+            store.get_video_bars("/v.mp4", 10, 20).unwrap(),
+            Some((0.0117, 0.0278))
+        );
+        // A changed file is not the one measured.
+        assert_eq!(store.get_video_bars("/v.mp4", 11, 20).unwrap(), None);
+        assert_eq!(store.get_video_bars("/v.mp4", 10, 21).unwrap(), None);
+        store.set_video_bars("/v.mp4", 11, 21, 0.0, 0.125).unwrap();
+        assert_eq!(
+            store.get_video_bars("/v.mp4", 11, 21).unwrap(),
+            Some((0.0, 0.125))
+        );
+        assert_eq!(store.get_video_bars("/v.mp4", 10, 20).unwrap(), None);
+    }
 
     #[test]
     fn test_store_table_crud() {

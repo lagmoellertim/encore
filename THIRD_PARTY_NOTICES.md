@@ -23,7 +23,7 @@ Encore is licensed under the MIT License (see [LICENSE](LICENSE)). This file lis
 
 ### Mozilla Public License 2.0 (MPL-2.0)
 
-- **Symphonia** (`symphonia`, `symphonia-bundle-flac`, `symphonia-bundle-mp3`, `symphonia-codec-aac`, `symphonia-codec-adpcm`, `symphonia-codec-pcm`, `symphonia-codec-vorbis`, `symphonia-core`, `symphonia-format-isomp4`, `symphonia-format-mkv`, `symphonia-format-ogg`, `symphonia-format-riff`, `symphonia-metadata`, `symphonia-utils-xiph` 0.5.4) — https://github.com/pdeljanov/Symphonia
+- **Symphonia** (`symphonia`, `symphonia-bundle-flac`, `symphonia-bundle-mp3`, `symphonia-codec-aac`, `symphonia-codec-adpcm`, `symphonia-codec-pcm`, `symphonia-codec-vorbis`, `symphonia-common`, `symphonia-core`, `symphonia-format-isomp4`, `symphonia-format-mkv`, `symphonia-format-ogg`, `symphonia-format-riff`, `symphonia-metadata` 0.6.1) — https://github.com/pdeljanov/Symphonia
 - **cssparser** (`cssparser` 0.37.0, `cssparser-macros` 0.7.1) — https://github.com/servo/rust-cssparser
 - **selectors** (`selectors` 0.38.0) — https://github.com/servo/stylo
 - **dtoa-short** (`dtoa-short` 0.3.5) — https://github.com/upsuper/dtoa-short

@@ -14,7 +14,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.2"
 edition = "2021"
 authors = ["Tim-Luca Lagmöller"]
 license = "MIT"
@@ -22,13 +22,16 @@ repository = "https://github.com/lagmoellertim/encore"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# float_roundtrip: parse floats exactly. Without it a song sent from the screen (note times like
+# 126904.07007891117 ms) came back a bit off, and anything matched by those times missed.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 thiserror = "2.0"
 anyhow = "1.0"
 tokio = { version = "1.43", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
-gilrs = "0.11"
+# Gamepads: SDL3 built from source and linked statically, with only the subsystems pads need.
+sdl3-sys = { version = "0.7", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-unix-console-build", "sdl-joystick", "sdl-hidapi", "sdl-haptic", "sdl-sensor"] }
 specta = { version = "=2.0.0-rc.26", features = ["derive"] }
 specta-typescript = "=0.0.13"
 tauri-specta = { version = "2.0.0-rc.26", features = ["javascript", "typescript", "derive"] }
@@ -94,6 +97,10 @@ opt-level = 3
 
 # Shared decoder internals (MDCT, bit reading, sample conversion) used by every codec.
 [profile.dev.package.symphonia-core]
+opt-level = 3
+
+# Codec helpers shared since symphonia 0.6 (Xiph, MPEG and Apple), used by the FLAC, Vorbis and AAC decoders and the OGG, MP4 and MKV readers.
+[profile.dev.package.symphonia-common]
 opt-level = 3
 
 [profile.dev.package.image]

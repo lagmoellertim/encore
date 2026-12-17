@@ -51,9 +51,9 @@ for (const perDraw of [1, 2, 94]) {
   const fills: NoteFills = new Map();
   const frames = sung(1000, 6000, 1000, 6000);
   for (let i = 0; i < frames.length; i += perDraw) addCredits(fills, 1, frames.slice(i, i + perDraw));
-  const filled = filledSeconds(fills, noteKey(0, 1000), 1);
+  const filled = filledSeconds(fills, noteKey(0, 0, 0), 1);
   assert.ok(Math.abs(filled - 5) < HOP / 1000, `5 s note filled ${filled.toFixed(3)} s (${perDraw} frames per draw)`);
-  assert.strictEqual(fills.get(noteKey(0, 1000))?.get(1)?.length, 1, 'one unbroken span');
+  assert.strictEqual(fills.get(noteKey(0, 0, 0))?.get(1)?.length, 1, 'one unbroken span');
 }
 
 // A 100 ms note credited only in its second half shows its second half, even though the frames
@@ -61,10 +61,10 @@ for (const perDraw of [1, 2, 94]) {
 {
   const fills: NoteFills = new Map();
   addCredits(fills, 1, sung(2000, 2100, 2050, 2100));
-  const spans = fills.get(noteKey(0, 2000))?.get(1) ?? [];
+  const spans = fills.get(noteKey(0, 0, 0))?.get(1) ?? [];
   assert.strictEqual(spans.length, 1);
   assert.ok(spans[0][0] >= 2.05 && spans[0][1] <= 2.1 + 1e-9, `span ${JSON.stringify(spans[0])} inside the sung half`);
-  assert.ok(filledSeconds(fills, noteKey(0, 2000), 1) > 0.04, 'about half the note');
+  assert.ok(filledSeconds(fills, noteKey(0, 0, 0), 1) > 0.04, 'about half the note');
 }
 
 // Frames without credit (not singing, missed, freestyle) fill nothing; a miss leaves a gap.
@@ -73,7 +73,7 @@ for (const perDraw of [1, 2, 94]) {
   const frames = [...sung(0, 3000, 0, 1000), ...sung(0, 3000, 2000, 3000)];
   frames.splice(10, 0, { ...frames[10], credit: null, is_hit: false });
   addCredits(fills, 1, frames);
-  const spans = fills.get(noteKey(0, 0))?.get(1) ?? [];
+  const spans = fills.get(noteKey(0, 0, 0))?.get(1) ?? [];
   assert.strictEqual(spans.length, 2, 'the missed second is a gap');
   assert.ok(spans[0][1] <= 1.0 + 1e-9 && spans[1][0] >= 2.0, 'gap where nothing scored');
 }
@@ -88,9 +88,9 @@ for (const perDraw of [1, 2, 94]) {
     credit: { ...first.credit!, from_ms: from, to_ms: to },
   });
   addCredits(fills, 1, [first, before(1078.6, 1089.3), before(1067.9, 1078.6), before(1057.2, 1067.9)]);
-  const spans = fills.get(noteKey(0, 1000))?.get(1) ?? [];
+  const spans = fills.get(noteKey(0, 0, 0))?.get(1) ?? [];
   assert.strictEqual(spans.length, 1, 'one block');
-  assert.ok(Math.abs(filledSeconds(fills, noteKey(0, 1000), 1) - 0.0428) < 1e-6, 'all four frames show');
+  assert.ok(Math.abs(filledSeconds(fills, noteKey(0, 0, 0), 1) - 0.0428) < 1e-6, 'all four frames show');
 }
 
 // Mics and parts keep their own fills.
@@ -98,7 +98,19 @@ for (const perDraw of [1, 2, 94]) {
   const fills: NoteFills = new Map();
   addCredits(fills, 1, sung(0, 500, 0, 500, 0));
   addCredits(fills, 2, sung(0, 500, 0, 250, 1));
-  assert.ok(filledSeconds(fills, noteKey(0, 0), 1) > 0.48);
-  assert.strictEqual(filledSeconds(fills, noteKey(0, 0), 2), 0);
-  assert.ok(filledSeconds(fills, noteKey(1, 0), 2) > 0.23);
+  assert.ok(filledSeconds(fills, noteKey(0, 0, 0), 1) > 0.48);
+  assert.strictEqual(filledSeconds(fills, noteKey(0, 0, 0), 2), 0);
+  assert.ok(filledSeconds(fills, noteKey(1, 0, 0), 2) > 0.23);
+}
+
+// Rust names the note by line and place, so a start time a bit off after the IPC still finds it.
+// Before, 86 of the 487 notes of one song had a start one bit off and never filled.
+{
+  const fills: NoteFills = new Map();
+  const frames = sung(126904.07007891117, 127121.25678708463, 126904.07007891117, 127121.25678708463).map((f) => ({
+    ...f,
+    credit: { ...f.credit!, line_index: 33, note_index: 3, note_start_ms: 126904.07007891116 },
+  }));
+  addCredits(fills, 1, frames);
+  assert.ok(filledSeconds(fills, noteKey(0, 33, 3), 1) > 0.2, 'the note fills');
 }

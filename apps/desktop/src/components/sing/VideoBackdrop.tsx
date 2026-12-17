@@ -32,6 +32,7 @@ import {
   fadeVideoEdges,
   frameCrop,
   mergeFrameBars,
+  parseBarsMessage,
   softBlurPixels,
   type FrameBars,
 } from './videoBackdropUtils';
@@ -39,6 +40,11 @@ import {
 const UNKNOWN_BARS: FrameBars = { y: null, x: null };
 /** How often a frame is checked for baked-in black bars. */
 const BAR_CHECK_MS = 400;
+/**
+ * How long the first frames wait for the bars measured from the video's keyframes (sent by the
+ * app on the video stream) before the bars are measured from the frames as they play instead.
+ */
+const BAR_SCAN_WAIT_MS = 3000;
 /** The cross-fade between the cover (or the dark ground) and the first video frame. */
 const FADE_MS = 300;
 
@@ -94,6 +100,11 @@ export function VideoBackdrop({
   const frameDeltasRef = useRef<number[]>([]);
   // Black bars baked into this video's frames, cut off before it is fitted and blurred.
   const barsRef = useRef<FrameBars>(UNKNOWN_BARS);
+  // Where the bars come from: the app's keyframe measurement ('scan'), or the frames as they play
+  // ('live'). 'waiting' for the measurement: the frames show uncut meanwhile, since a fade-in or a
+  // dark first scene measured live reads as thick bars and the picture jumped as they thinned.
+  const barSourceRef = useRef<'waiting' | 'scan' | 'live'>('live');
+  const barWaitSinceRef = useRef<number>(0);
   const barCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastBarCheckRef = useRef<number>(0);
   const totalFramesRenderedRef = useRef<number>(0);
@@ -193,6 +204,8 @@ export function VideoBackdrop({
   useEffect(() => {
     backdropStartedRef.current = false;
     barsRef.current = UNKNOWN_BARS;
+    barSourceRef.current = 'live';
+    barWaitSinceRef.current = 0;
     setHasActiveVideo(false);
 
     if (!videoStreamUrl || !videoEnabled) {
@@ -207,6 +220,7 @@ export function VideoBackdrop({
 
     let ws: WebSocket | null = null;
     let isSubscribed = true;
+    barSourceRef.current = 'waiting';
 
     try {
       ws = new WebSocket(videoStreamUrl);
@@ -215,6 +229,18 @@ export function VideoBackdrop({
 
       ws.onmessage = async (event: MessageEvent) => {
         if (!isSubscribed) return;
+
+        if (typeof event.data === 'string') {
+          const bars = parseBarsMessage(event.data);
+          if (bars === undefined) return;
+          if (bars) {
+            barsRef.current = bars;
+            barSourceRef.current = 'scan';
+          } else {
+            barSourceRef.current = 'live';
+          }
+          return;
+        }
 
         try {
           const buf = event.data as ArrayBuffer;
@@ -272,7 +298,7 @@ export function VideoBackdrop({
   /** Draws the frame small and measures its dark edges. */
   const checkBars = (source: CanvasImageSource, frameW: number, frameH: number) => {
     if (typeof document === 'undefined') return null;
-    const w = 128;
+    const w = 256;
     const h = Math.max(16, Math.round((w * frameH) / frameW));
     let c = barCanvasRef.current;
     if (!c) {
@@ -371,7 +397,12 @@ export function VideoBackdrop({
         lastFrameTimeRef.current = now;
         totalFramesRenderedRef.current++;
 
-        if (isNewFrame && now - lastBarCheckRef.current >= BAR_CHECK_MS) {
+        if (barSourceRef.current === 'waiting') {
+          if (!barWaitSinceRef.current) barWaitSinceRef.current = now;
+          else if (now - barWaitSinceRef.current > BAR_SCAN_WAIT_MS) barSourceRef.current = 'live';
+        }
+        // On top of the measured bars too: a frame can only make them thinner, never thicker.
+        if (barSourceRef.current !== 'waiting' && isNewFrame && now - lastBarCheckRef.current >= BAR_CHECK_MS) {
           lastBarCheckRef.current = now;
           barsRef.current = mergeFrameBars(barsRef.current, checkBars(source, frameW, frameH));
         }

@@ -22,6 +22,8 @@ pub struct AppState {
     pub download_manager: Arc<encore_plugins::DownloadManager>,
     pub stems_service: Arc<StemsService>,
     pub stems_controller: Arc<crate::commands::stems::StemsController>,
+    /// Measures songs' loudness and gives playback their gain.
+    pub loudness: Arc<crate::loudness::LoudnessService>,
     pub store_songs_cache: Arc<
         parking_lot::Mutex<std::collections::HashMap<(String, String), encore_plugins::StoreSong>>,
     >,

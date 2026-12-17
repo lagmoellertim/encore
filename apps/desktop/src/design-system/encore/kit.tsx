@@ -994,9 +994,19 @@ function DropdownInner({
   scope,
   className,
 }: DropdownMenuProps) {
-  const [at, setAt] = useState(() => Math.max(0, Math.min(options.length - 1, selected)));
+  // With the mouse only the row under the pointer lights up: none when the list opens, none once the pointer leaves
+  // it. Up or down then start from the chosen row (or the end they point to).
+  const { device } = useInputDevice();
+  const mouse = device === 'mouse';
+  const first = Math.max(0, Math.min(options.length - 1, selected));
+  const [at, setAt] = useState(() => (mouse ? -1 : first));
   const box = useRef<HTMLDivElement | null>(null);
-  const move = (d: number) => setAt((i) => Math.max(0, Math.min(options.length - 1, i + d)));
+  const move = (d: number) =>
+    setAt((i) => {
+      if (i >= 0) return Math.max(0, Math.min(options.length - 1, i + d));
+      if (selected >= 0) return first;
+      return d > 0 ? 0 : options.length - 1;
+    });
   useAction('move', (dir) => (dir === 'up' ? move(-1) : dir === 'down' ? move(1) : undefined), { scope });
   useAction('confirm', () => options[at] !== undefined && onPick(at), { scope });
   useAction('back', () => onClose(), { scope });
@@ -1022,7 +1032,13 @@ function DropdownInner({
     };
   }, []);
   return (
-    <div ref={box} className={cx('enck-dropdown', className)} role="listbox" aria-label={label}>
+    <div
+      ref={box}
+      className={cx('enck-dropdown', className)}
+      role="listbox"
+      aria-label={label}
+      onPointerLeave={() => mouse && setAt(-1)}
+    >
       {heading ? (
         <div className="enck-dropdown-label" aria-hidden="true">
           {label}

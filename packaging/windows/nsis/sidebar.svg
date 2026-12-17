@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164 314" width="164" height="314">
-  <!-- NSIS Welcome/Finish sidebar (164x314, rendered to sidebar.bmp by make-art.sh).
+  <!-- NSIS Welcome/Finish sidebar (164x314 at 2x, rendered to sidebar.bmp by make-art.sh).
        Same stage as the DMG: icon black with grain, the Encore symbol lit in vermilion. -->
   <defs>
     <filter id="grain" x="0" y="0" width="100%" height="100%">

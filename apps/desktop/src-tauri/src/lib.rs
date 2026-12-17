@@ -1,15 +1,18 @@
+pub mod about;
 pub mod calibration;
 pub mod commands;
 pub mod error;
 pub mod gamepad;
 pub mod ipc;
 pub mod library;
+pub mod loudness;
 pub mod mics;
 pub mod paths;
 pub mod singing;
 pub mod state;
 pub mod stems;
 pub mod updates;
+pub mod video_bars;
 pub mod window;
 
 pub use error::AppError;
@@ -104,6 +107,9 @@ pub fn run() {
     let db_path = data_dir.join("encore.db");
     let store = encore_store::Store::open(&db_path).expect("error initializing SQLite store");
     tracing::info!("SQLite store initialized at {}", db_path.display());
+    encore_audio::video_bars::set_video_bars_cache(std::sync::Arc::new(
+        video_bars::StoreVideoBars(store.clone()),
+    ));
     // Download jobs don't outlive the app, so neither do their pending and failed rows.
     match store.clear_pending() {
         Ok(0) => {}
@@ -179,6 +185,7 @@ pub fn run() {
         reg_watcher.update_devices(devs);
     });
 
+    let loudness = loudness::LoudnessService::start(store.clone());
     let state = AppState {
         mic_registry: Arc::clone(&mic_registry),
         library_paths: Arc::new(Mutex::new(initial_paths.clone())),
@@ -192,6 +199,7 @@ pub fn run() {
         download_manager: Arc::clone(&download_manager),
         stems_service: Arc::clone(&stems_service),
         stems_controller: Arc::clone(&stems_controller),
+        loudness,
         store_songs_cache: Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
     };
     let mut plugin_changes = plugin_host.subscribe_changes();
@@ -254,6 +262,14 @@ pub fn run() {
                 updates::UpdateService::new(install_kind, app.package_info().version.to_string());
             update_service.start_background_checks(app.handle().clone());
             app.manage(update_service);
+
+            // Before anything reads it: the version that ran before this one, when Encore was just updated.
+            let version = app.package_info().version.to_string();
+            let updated_from = about::record_run(&app.state::<state::AppState>().store, &version);
+            if let Some(from) = &updated_from {
+                tracing::info!("Updated from {from} to {version}");
+            }
+            app.manage(about::AboutState { updated_from });
             reg_setup.set_app_handle(app.handle().clone());
 
             let handle = app.handle();
@@ -391,6 +407,7 @@ pub fn run() {
                 while let Ok(event) = song_added_rx.recv().await {
                     let state = sa_handle.state::<state::AppState>();
                     state.stems_service.enqueue_new_song(&event.song_id);
+                    state.loudness.wake();
                     let _ = (commands::store::SongAddedEvent {
                         song_id: event.song_id,
                         title: event.title,

@@ -14,6 +14,19 @@ pub const NOTE_HIT_THRESHOLD_RATIO: f64 = 0.50;
 /// through still misses a few ms at its edges.
 pub const GOLDEN_PERFECT_RATIO: f64 = 0.90;
 
+/// Inside a note, a hop the detector found no clear pitch in although the singer was loud enough
+/// (a consonant, a breath, a rough tone) counts like the singing next to it: it is credited when it
+/// is within this long of a run of hits in the same note, after the run or before it. The mic does
+/// not give a pitch for much of what is sung; most of the note time a real take lost was this.
+pub const BRIDGE_MS: f64 = 150.0;
+
+/// The hits a run needs before it bridges (about 53 ms at 48 kHz): a hit that lands by chance in
+/// off-pitch singing does not carry the time around it.
+pub const BRIDGE_MIN_RUN: u32 = 5;
+
+/// How loud an unpitched hop must be to count as sung (the voicing gate's onset level).
+pub const BRIDGE_MIN_RMS: f32 = 0.009;
+
 /// A note's first credit span starts at the note's start when it begins this close after it. This
 /// is the active-note tail tolerance on short notes: credit earned up to this late after the note
 /// ends still fits inside the note.
@@ -180,6 +193,12 @@ pub struct ScoreCalculator {
     pub regular_total: u32,
     pub golden_hits: u32,
     pub golden_total: u32,
+
+    // Bridging (BRIDGE_MS): the note and time of the last hit of a full run, unpitched time
+    // waiting for the next run (note, start, ms), and the current run of hits (length, start).
+    last_hit: Option<((usize, usize), f64)>,
+    pending: Option<((usize, usize), f64, f64)>,
+    hit_run: (u32, f64),
 }
 
 impl ScoreCalculator {
@@ -264,6 +283,9 @@ impl ScoreCalculator {
             regular_total: 0,
             golden_hits: 0,
             golden_total: 0,
+            last_hit: None,
+            pending: None,
+            hit_run: (0, 0.0),
         }
     }
 
@@ -278,6 +300,9 @@ impl ScoreCalculator {
 
     pub fn seek(&mut self, position_ms: f64) {
         self.prev_mic_local_ms = None;
+        self.last_hit = None;
+        self.pending = None;
+        self.hit_run = (0, 0.0);
         if position_ms > self.furthest_ms {
             // Seeking forward gives up skipped notes
             for note in &mut self.notes {
@@ -326,6 +351,85 @@ impl ScoreCalculator {
         }
     }
 
+    /// Credits `effective_dt` ms sung up to `mic_local_ms` to note `idx`.
+    fn credit_note(&mut self, idx: usize, mic_local_ms: f64, effective_dt: f64) {
+        let note = &mut self.notes[idx];
+        let remaining_ms = (note.duration_ms - note.credited_ms).max(0.0);
+        let credit_ms = effective_dt.min(remaining_ms);
+        if credit_ms > 0.0 && note.duration_ms > 0.0 {
+            note.credited_ms += credit_ms;
+            // Where the credit goes in the note: where it was sung, packed
+            // after earlier spans and kept inside the note, so the spans add up
+            // to exactly the note's credit. Credit from the short-note lead and
+            // tail tolerance lands just outside the note and moves inside.
+            let sung_from_ms = mic_local_ms - effective_dt;
+            let mut from_ms = (mic_local_ms - credit_ms).max(note.start_ms);
+            match (note.fill_end_ms, note.fill_sung_to_ms) {
+                (None, _) if from_ms - note.start_ms <= FILL_ONSET_SNAP_MS => {
+                    from_ms = note.start_ms
+                }
+                (None, _) => {}
+                (Some(end), Some(sung_to)) if (sung_from_ms - sung_to).abs() < 1e-6 => {
+                    from_ms = end
+                }
+                (Some(end), _) => from_ms = from_ms.max(end),
+            }
+            let mut to_ms = from_ms + credit_ms;
+            if to_ms > note.end_ms {
+                to_ms = note.end_ms;
+                from_ms = (to_ms - credit_ms).max(note.fill_end_ms.unwrap_or(note.start_ms));
+            }
+            // Too little room left after the last span (the note was sung late and
+            // its fill already reaches the end): the credit goes in front of the
+            // fill instead, so a hit sung in the tail tolerance still shows.
+            let mut before_fill = false;
+            if let Some(fill_start) = note.fill_start_ms {
+                if to_ms - from_ms < credit_ms && fill_start - note.start_ms > to_ms - from_ms {
+                    to_ms = fill_start;
+                    from_ms = (fill_start - credit_ms).max(note.start_ms);
+                    before_fill = true;
+                }
+            }
+            if to_ms > from_ms {
+                if before_fill {
+                    note.fill_start_ms = Some(from_ms);
+                } else {
+                    note.fill_end_ms = Some(to_ms);
+                    note.fill_start_ms.get_or_insert(from_ms);
+                }
+                note.fill_sung_to_ms = Some(mic_local_ms);
+                // Bridged time credited in the same frame as a hit makes one span with it.
+                let (from_ms, to_ms) = match self.last_credit {
+                    Some(prev)
+                        if prev.line_index == note.line_index
+                            && prev.note_index == note.note_index
+                            && ((from_ms - prev.to_ms).abs() < 1e-6
+                                || (to_ms - prev.from_ms).abs() < 1e-6) =>
+                    {
+                        (from_ms.min(prev.from_ms), to_ms.max(prev.to_ms))
+                    }
+                    _ => (from_ms, to_ms),
+                };
+                self.last_credit = Some(CreditSpan {
+                    line_index: note.line_index,
+                    note_index: note.note_index,
+                    note_start_ms: note.start_ms,
+                    from_ms,
+                    to_ms,
+                });
+            }
+            let beats_credited = credit_ms * (note.duration_beats as f64 / note.duration_ms);
+            if note.note_type.is_golden() {
+                self.score_accum += beats_credited * self.pts_per_golden_beat;
+            } else {
+                self.score_accum += beats_credited * self.pts_per_regular_beat;
+            }
+            if let Some(line) = self.lines.get_mut(note.line_index) {
+                line.credited_beats += beats_credited;
+            }
+        }
+    }
+
     /// Process a frame from the pitch pipeline for this part slot.
     /// Returns any lines that finished during this frame: Vec<LineEndResult>
     pub fn process_frame(&mut self, frame: &ProcessedPitchFrame) -> Vec<LineEndResult> {
@@ -354,79 +458,52 @@ impl ScoreCalculator {
         // 1. Credit is time on the note, not frames.
         // Skip credit if clock jumped (dt <= 0 or dt > MAX_FRAME_GAP_MS)
         // or if below furthest point
-        if dt > 0.0 && dt <= MAX_FRAME_GAP_MS && frame.is_hit && mic_local_ms > old_furthest {
+        if dt > 0.0 && dt <= MAX_FRAME_GAP_MS && mic_local_ms > old_furthest {
             let effective_dt = dt.min(mic_local_ms - old_furthest);
             if let Some(ref active) = frame.active_note {
                 if !active.note_type.is_freestyle() {
-                    if let Some(note) = self.notes.iter_mut().find(|n| {
-                        n.line_index == active.line_index && n.note_index == active.note_index
-                    }) {
-                        let remaining_ms = (note.duration_ms - note.credited_ms).max(0.0);
-                        let credit_ms = effective_dt.min(remaining_ms);
-                        if credit_ms > 0.0 && note.duration_ms > 0.0 {
-                            note.credited_ms += credit_ms;
-                            // Where the credit goes in the note: where it was sung, packed
-                            // after earlier spans and kept inside the note, so the spans add up
-                            // to exactly the note's credit. Credit from the short-note lead and
-                            // tail tolerance lands just outside the note and moves inside.
-                            let sung_from_ms = mic_local_ms - effective_dt;
-                            let mut from_ms = (mic_local_ms - credit_ms).max(note.start_ms);
-                            match (note.fill_end_ms, note.fill_sung_to_ms) {
-                                (None, _) if from_ms - note.start_ms <= FILL_ONSET_SNAP_MS => {
-                                    from_ms = note.start_ms
+                    let key = (active.line_index, active.note_index);
+                    if let Some(idx) = self
+                        .notes
+                        .iter()
+                        .position(|n| n.line_index == key.0 && n.note_index == key.1)
+                    {
+                        let unclear = !frame.is_voicing && frame.rms >= BRIDGE_MIN_RMS;
+                        if frame.is_hit {
+                            if self.hit_run.0 == 0 {
+                                self.hit_run.1 = mic_local_ms - effective_dt;
+                            }
+                            self.hit_run.0 += 1;
+                            self.credit_note(idx, mic_local_ms, effective_dt);
+                            if self.hit_run.0 >= BRIDGE_MIN_RUN {
+                                // The unpitched time just before the run: only its last
+                                // BRIDGE_MS counts.
+                                if let Some((pk, _, ms)) = self.pending.take() {
+                                    if pk == key {
+                                        self.credit_note(idx, self.hit_run.1, ms.min(BRIDGE_MS));
+                                    }
                                 }
-                                (None, _) => {}
-                                (Some(end), Some(sung_to))
-                                    if (sung_from_ms - sung_to).abs() < 1e-6 =>
-                                {
-                                    from_ms = end
+                                self.last_hit = Some((key, mic_local_ms));
+                            }
+                        } else if unclear {
+                            self.hit_run.0 = 0;
+                            match self.last_hit {
+                                Some((k, t)) if k == key && mic_local_ms - t <= BRIDGE_MS => {
+                                    self.credit_note(idx, mic_local_ms, effective_dt);
                                 }
-                                (Some(end), _) => from_ms = from_ms.max(end),
+                                _ => match self.pending {
+                                    Some((pk, _, ref mut ms)) if pk == key => *ms += effective_dt,
+                                    _ => {
+                                        self.pending =
+                                            Some((key, mic_local_ms - effective_dt, effective_dt))
+                                    }
+                                },
                             }
-                            let mut to_ms = from_ms + credit_ms;
-                            if to_ms > note.end_ms {
-                                to_ms = note.end_ms;
-                                from_ms = (to_ms - credit_ms)
-                                    .max(note.fill_end_ms.unwrap_or(note.start_ms));
-                            }
-                            // Too little room left after the last span (the note was sung late and
-                            // its fill already reaches the end): the credit goes in front of the
-                            // fill instead, so a hit sung in the tail tolerance still shows.
-                            let mut before_fill = false;
-                            if let Some(fill_start) = note.fill_start_ms {
-                                if to_ms - from_ms < credit_ms
-                                    && fill_start - note.start_ms > to_ms - from_ms
-                                {
-                                    to_ms = fill_start;
-                                    from_ms = (fill_start - credit_ms).max(note.start_ms);
-                                    before_fill = true;
-                                }
-                            }
-                            if to_ms > from_ms {
-                                if before_fill {
-                                    note.fill_start_ms = Some(from_ms);
-                                } else {
-                                    note.fill_end_ms = Some(to_ms);
-                                    note.fill_start_ms.get_or_insert(from_ms);
-                                }
-                                note.fill_sung_to_ms = Some(mic_local_ms);
-                                self.last_credit = Some(CreditSpan {
-                                    line_index: note.line_index,
-                                    note_index: note.note_index,
-                                    note_start_ms: note.start_ms,
-                                    from_ms,
-                                    to_ms,
-                                });
-                            }
-                            let beats_credited =
-                                credit_ms * (note.duration_beats as f64 / note.duration_ms);
-                            if note.note_type.is_golden() {
-                                self.score_accum += beats_credited * self.pts_per_golden_beat;
-                            } else {
-                                self.score_accum += beats_credited * self.pts_per_regular_beat;
-                            }
-                            if let Some(line) = self.lines.get_mut(note.line_index) {
-                                line.credited_beats += beats_credited;
+                        } else {
+                            self.hit_run.0 = 0;
+                            self.pending = None;
+                            if frame.is_voicing {
+                                self.last_hit = None;
                             }
                         }
                     }
@@ -1822,6 +1899,129 @@ mod tests {
         assert!(
             !ended[0].silent,
             "Line with voicing must have silent = false"
+        );
+    }
+
+    /// Plays `pattern` over one 1000 ms note in 10 ms frames: `H` a hit, `U` loud but no clear
+    /// pitch, `O` sung off pitch, `S` silence. Returns the scorer and the note's credited ms.
+    fn bridge_run(pattern: &str) -> (ScoreCalculator, f64) {
+        let note = Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 10,
+            pitch: 12,
+            lyric: "Bridge".to_string(),
+            start_ms: 1000.0,
+            duration_ms: 1000.0,
+            end_ms: 2000.0,
+        };
+        let part = SongPart {
+            name: "Lead".to_string(),
+            is_name_from_file: false,
+            lines: vec![Line {
+                notes: vec![note.clone()],
+                start_beat: 0,
+                end_beat: 10,
+                start_ms: 1000.0,
+                end_ms: 2000.0,
+            }],
+        };
+        let mut scorer = ScoreCalculator::new(&part);
+        let active = make_active_ref(&note, 0, 0);
+        let mut first = make_test_frame(1000.0, false, None);
+        first.is_voicing = false;
+        scorer.process_frame(&first);
+        for (i, c) in pattern.chars().enumerate() {
+            let mut frame =
+                make_test_frame(1010.0 + i as f64 * 10.0, c == 'H', Some(active.clone()));
+            frame.is_voicing = matches!(c, 'H' | 'O');
+            frame.rms = if c == 'S' { 0.0 } else { 0.05 };
+            scorer.process_frame(&frame);
+        }
+        let credited = scorer.notes[0].credited_ms;
+        (scorer, credited)
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn test_bridge_credits_a_consonant_between_hits() {
+        let (_, credited) = bridge_run(&format!(
+            "{}{}{}",
+            "H".repeat(10),
+            "U".repeat(8),
+            "H".repeat(10)
+        ));
+        assert!(close(credited, 280.0), "credited {credited}");
+    }
+
+    #[test]
+    fn test_bridge_credits_a_consonant_before_a_run() {
+        let (_, credited) = bridge_run(&format!("{}{}", "U".repeat(5), "H".repeat(10)));
+        assert!(close(credited, 150.0), "credited {credited}");
+    }
+
+    #[test]
+    fn test_bridge_keeps_the_fill_one_span() {
+        // The run's fifth hit credits the consonant before it too: the frame shows both as one span.
+        let (scorer, _) = bridge_run(&format!("{}{}", "U".repeat(5), "H".repeat(5)));
+        let span = scorer.last_credit().expect("credit");
+        assert!(close(span.to_ms - span.from_ms, 60.0), "span {span:?}");
+    }
+
+    #[test]
+    fn test_bridge_reaches_only_bridge_ms() {
+        let (_, after) = bridge_run(&format!("{}{}", "H".repeat(10), "U".repeat(30)));
+        assert!(close(after, 100.0 + BRIDGE_MS), "after a run: {after}");
+        let (_, before) = bridge_run(&format!("{}{}", "U".repeat(30), "H".repeat(10)));
+        assert!(close(before, BRIDGE_MS + 100.0), "before a run: {before}");
+    }
+
+    #[test]
+    fn test_bridge_needs_a_run_of_hits() {
+        // Without a hit, or with hits that never make a run, unpitched singing earns nothing.
+        let (_, none) = bridge_run(&"U".repeat(50));
+        assert!(close(none, 0.0), "no hits: {none}");
+        let short = "HHHUUUUU".repeat(6);
+        let (_, credited) = bridge_run(&short);
+        assert!(close(credited, 6.0 * 30.0), "short runs: {credited}");
+    }
+
+    #[test]
+    fn test_bridge_stops_at_off_pitch_singing_and_silence() {
+        let (_, off) = bridge_run(&format!("{}{}{}", "H".repeat(10), "OOO", "U".repeat(5)));
+        assert!(close(off, 100.0), "after off pitch: {off}");
+        let (_, silent) = bridge_run(&format!("{}{}{}", "U".repeat(5), "SSS", "H".repeat(10)));
+        assert!(close(silent, 100.0), "across silence: {silent}");
+    }
+
+    #[test]
+    fn test_bridge_starts_fresh_after_a_seek() {
+        let (mut scorer, _) = bridge_run(&"H".repeat(10));
+        scorer.seek(1105.0);
+        let note = scorer.notes[0].clone();
+        let active = ActiveNoteRef {
+            part_index: 0,
+            line_index: 0,
+            note_index: 0,
+            note_type: note.note_type,
+            start_ms: note.start_ms,
+            end_ms: note.end_ms,
+            duration_ms: note.duration_ms,
+            pitch: 12,
+            lyric: "Bridge".to_string(),
+        };
+        let before = scorer.notes[0].credited_ms;
+        for i in 0..5 {
+            let mut frame = make_test_frame(1110.0 + i as f64 * 10.0, false, Some(active.clone()));
+            frame.is_voicing = false;
+            scorer.process_frame(&frame);
+        }
+        assert!(
+            close(scorer.notes[0].credited_ms, before),
+            "bridged across a seek"
         );
     }
 }

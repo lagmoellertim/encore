@@ -180,16 +180,16 @@ pub async fn store_preview_play(
     if let Some(url) = sample_url {
         let generation = state.audio_engine.reserve_preview();
         if let Some(cached_file) = state.source_manager.covers().fetch_sample(&url).await {
+            let path = cached_file.to_string_lossy().to_string();
+            // Samples play at the level of the songs: measured on their first play.
+            let loudness = std::sync::Arc::clone(&state.loudness);
+            let clip = path.clone();
+            let gain = tokio::task::spawn_blocking(move || loudness.gain_for_clip(&clip))
+                .await
+                .unwrap_or(encore_audio::loudness::UNMEASURED_SONG_GAIN);
             return state
                 .audio_engine
-                .play_reserved_preview(
-                    generation,
-                    cached_file.to_string_lossy().to_string(),
-                    None,
-                    None,
-                    None,
-                    None,
-                )
+                .play_reserved_preview_with_gain(generation, path, None, None, None, None, gain)
                 .map_err(|e| AppError::internal(e.to_string()));
         }
     }

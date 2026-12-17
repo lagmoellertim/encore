@@ -41,6 +41,10 @@ export function useAudioPreview(
   // What the engine is playing, so moving away and back or scrolling doesn't restart a song.
   const playingKeyRef = useRef<string | null>(null);
   const playStartedAtRef = useRef(0);
+  // Where in the song the engine was last started: the preview start, or 0 once the preview loops.
+  const playedFromMsRef = useRef(0);
+  // Whether the engine has reported the playing preview yet; once it stops reporting it, the audio has ended.
+  const heardRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [positionMs, setPositionMs] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -86,20 +90,38 @@ export function useAudioPreview(
     // The engine's heard position, so what follows the preview (the Library's lane) stays with the audio. Outside
     // the app, or if the engine has none, the time since the preview started stands in.
     const showPosition = () => {
-      const estimate = defaultStartMs + performance.now() - playStartedAtRef.current;
+      const estimate = playedFromMsRef.current + performance.now() - playStartedAtRef.current;
       void previewPosition()
         .catch(() => null)
         .then((heard) => {
-          if (runRef.current === run) applyPosition(heard ?? estimate);
+          if (runRef.current !== run) return;
+          if (heard !== null) heardRef.current = true;
+          // The engine had the preview and has let it go: the audio played to its end. Start it again from
+          // the song's very start, for as long as the song keeps focus.
+          else if (heardRef.current && playingKeyRef.current === trackKey) {
+            loop();
+            return;
+          }
+          applyPosition(heard ?? estimate);
         });
     };
     const applyPosition = (currentPos: number) => {
       setPositionMs(currentPos);
-      if (durationMs > 0) {
-        const prog = Math.min(1, currentPos / durationMs);
-        setProgress(prog);
-        if (prog >= 1) stop();
-      }
+      // The duration is the end of the last note; the audio plays on past it and the bar stays full.
+      if (durationMs > 0) setProgress(Math.min(1, currentPos / durationMs));
+    };
+    const loop = () => {
+      if (!targetAudio) return;
+      heardRef.current = false;
+      void previewPlay(targetAudio, targetVocals, null, 0)
+        .then(() => {
+          if (runRef.current !== run) return;
+          playedFromMsRef.current = 0;
+          playStartedAtRef.current = performance.now();
+        })
+        .catch(() => {
+          if (runRef.current === run) stop();
+        });
     };
     const showPlaying = () => {
       setIsPlaying(true);
@@ -138,9 +160,11 @@ export function useAudioPreview(
       void (async () => {
         startPendingRef.current = false;
         playingKeyRef.current = trackKey;
+        heardRef.current = false;
         try {
           await previewPlay(targetAudio, targetVocals, null, defaultStartMs);
           // The audio starts once the engine has opened and sought the file, which is when this resolves.
+          playedFromMsRef.current = defaultStartMs;
           playStartedAtRef.current = performance.now();
           // Focus moved on while this was starting.
           if (runRef.current === run) showPlaying();
