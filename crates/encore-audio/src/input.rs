@@ -1,6 +1,7 @@
+mod capture;
+
 use anyhow::Context;
-use cpal::traits::{DeviceTrait, StreamTrait};
-use cpal::StreamConfig;
+use cpal::traits::DeviceTrait;
 use crossbeam_channel::Sender;
 use encore_core::{PitchDetector, PitchResult};
 use serde::{Deserialize, Serialize};
@@ -749,8 +750,8 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
         .map(|id| id.to_string());
 
     for device in host.input_devices() {
-        let id = match device.id() {
-            Ok(id) => id.to_string(),
+        let (id, open_channels) = match device.id() {
+            Ok(id) => (id.to_string(), capture::open_channels(&id)),
             Err(e) => {
                 tracing::warn!("Skipping audio input device with error reading ID: {}", e);
                 continue;
@@ -768,13 +769,12 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
             .unwrap_or_else(|_| device.to_string());
 
         // The default config's channels: a mic stream records with that config
-        // (`start_cpal_input_stream_internal`), so they are the channels a mic can use. Listing every
+        // (`capture.rs`), so they are the channels a mic can use. Listing every
         // supported config is only the fallback: on Windows it probes formats one by one, 3 s for one
         // device, and this list is read often.
-        let max_channels = device
-            .default_input_config()
-            .map(|c| c.channels())
-            .ok()
+        // A device that is open is not asked at all.
+        let max_channels = open_channels
+            .or_else(|| device.default_input_config().map(|c| c.channels()).ok())
             .or_else(|| {
                 device
                     .supported_input_configs()
@@ -849,6 +849,8 @@ pub struct MicPitchStream {
     voice_ring: Option<Arc<crate::voice::VoiceRing>>,
     voice_target_fill: usize,
     _thread: Option<std::thread::JoinHandle<()>>,
+    /// The shared device stream, on live devices. Dropped last, after `stop` told the callback to let go.
+    _capture: Option<capture::CaptureShare>,
 }
 
 impl Drop for MicPitchStream {
@@ -1169,6 +1171,7 @@ fn start_fake_mic_stream_internal(
         voice_ring,
         voice_target_fill,
         _thread: Some(thread),
+        _capture: None,
     })
 }
 
@@ -1286,219 +1289,8 @@ fn start_fake_replay_stream_internal(
         voice_ring,
         voice_target_fill,
         _thread: Some(thread),
+        _capture: None,
     })
-}
-
-#[allow(clippy::too_many_arguments)] // Internal CPAL input stream builder.
-fn start_cpal_input_stream_internal(
-    device: cpal::Device,
-    channel: Option<u32>,
-    gain: Option<f32>,
-    pitch_enabled: Arc<AtomicBool>,
-    live_status: Arc<MicLiveStatus>,
-    pitch_sender: Option<Sender<PitchHop>>,
-    voice_send: bool,
-    output_level: Arc<AtomicU32>,
-) -> Result<MicPitchStream, anyhow::Error> {
-    let default_config = device.default_input_config().or_else(|_| {
-        device
-            .supported_input_configs()?
-            .next()
-            .map(|r| r.with_max_sample_rate())
-            .ok_or_else(|| anyhow::anyhow!("Device has no supported input configs"))
-    })?;
-    let sample_rate = default_config.sample_rate();
-    let channels = default_config.channels() as usize;
-    let buffer_sizes = crate::engine::buffer_size_candidates(
-        default_config.buffer_size(),
-        crate::host::preferred_buffer_frames(&device),
-    );
-    let config: StreamConfig = default_config.into();
-
-    let target_channel = channel.unwrap_or(0); // 0 = all/mixdown, 1..N = 1-indexed channel
-
-    let running = Arc::new(AtomicBool::new(true));
-    let running_clone = running.clone();
-
-    let (ready_tx, ready_rx) = crossbeam_channel::bounded::<Result<usize, String>>(1);
-
-    let pitch_enabled_clone = pitch_enabled.clone();
-    let live_status_clone = live_status.clone();
-    let sample_tap = Arc::new(parking_lot::RwLock::new(None));
-    let sample_tap_clone = sample_tap.clone();
-    let mic_gain = Arc::new(AtomicU32::new(clamp_mic_gain(gain).to_bits()));
-    let mic_gain_clone = Arc::clone(&mic_gain);
-    let voice_ring =
-        voice_send.then(|| Arc::new(crate::voice::VoiceRing::new(VOICE_RING_CAPACITY)));
-    let voice_ring_clone = voice_ring.clone();
-    let input_latency_ms = Arc::new(AtomicU64::new(0f64.to_bits()));
-    let input_latency_clone = Arc::clone(&input_latency_ms);
-
-    let output_level_clone = Arc::clone(&output_level);
-    let thread = std::thread::spawn(move || {
-        // Pitch detection runs on this thread, not in the callback: the callback only runs the voice
-        // send and hands each chunk over through a pool of buffers allocated here, so a 2048-sample
-        // pitch analysis can never make the callback late (crackles, dropouts).
-        let voiced = Arc::new(AtomicBool::new(false));
-        let mut pitch_processor = MicProcessor::with_voice_send(
-            sample_rate,
-            channels,
-            target_channel,
-            Arc::clone(&mic_gain_clone),
-            pitch_sender.clone(),
-            pitch_enabled_clone.clone(),
-            live_status_clone.clone(),
-            sample_tap_clone.clone(),
-            None,
-        );
-        pitch_processor.set_output_level(Arc::clone(&output_level_clone));
-        pitch_processor.set_voiced_output(Arc::clone(&voiced));
-
-        let (free_tx, free_rx) = crossbeam_channel::bounded::<Vec<f32>>(PITCH_POOL_BUFFERS);
-        let (work_tx, work_rx) =
-            crossbeam_channel::bounded::<(Vec<f32>, std::time::Instant)>(PITCH_POOL_BUFFERS);
-        for _ in 0..PITCH_POOL_BUFFERS {
-            let _ = free_tx.try_send(Vec::with_capacity(PITCH_POOL_SAMPLES));
-        }
-
-        // A refused buffer size consumes the callback it was built with, so each attempt gets a fresh stage.
-        let make_stage = || {
-            voice_ring_clone.as_ref().map(|ring| {
-                VoiceSendStage::new(
-                    sample_rate,
-                    channels,
-                    target_channel,
-                    Arc::clone(&mic_gain_clone),
-                    Arc::clone(ring),
-                    Arc::clone(&voiced),
-                )
-            })
-        };
-
-        let mut built = None;
-        let mut last_err = None;
-        for size in buffer_sizes {
-            let mut stage = make_stage();
-            let free_rx_cb = free_rx.clone();
-            let free_tx_cb = free_tx.clone();
-            let work_tx_cb = work_tx.clone();
-            let stream_config = StreamConfig {
-                buffer_size: size,
-                ..config
-            };
-            let thread_running = running_clone.clone();
-            let lat_atomic = Arc::clone(&input_latency_clone);
-            let res = device.build_input_stream(
-                stream_config,
-                move |data: &[f32], info: &cpal::InputCallbackInfo| {
-                    if !thread_running.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let frames = data.len() / channels.max(1);
-                    let buf_ms = (frames as f64 / sample_rate as f64) * 1000.0;
-                    let ts = info.timestamp();
-                    let ts_ms = ts.callback.duration_since(ts.capture).as_secs_f64() * 1000.0;
-                    // Guard against bogus backend timestamps (> 200 ms) while keeping real CoreAudio/WASAPI latency.
-                    let measured_ms = if ts_ms.is_finite() && ts_ms > 0.0 && ts_ms < 200.0 {
-                        ts_ms.max(buf_ms)
-                    } else {
-                        buf_ms
-                    };
-                    lat_atomic.store(measured_ms.to_bits(), Ordering::Relaxed);
-                    let captured = std::time::Instant::now();
-                    if let Some(ref mut stage) = stage {
-                        stage.process(data);
-                    }
-                    // Hand the chunk to the pitch thread. If it fell behind and no buffer is free,
-                    // pitch skips this chunk; the voice send above is never held up.
-                    // Whole frames only, so a 3-channel device's channels stay in place.
-                    for piece in
-                        data.chunks((PITCH_POOL_SAMPLES / channels.max(1)) * channels.max(1))
-                    {
-                        if let Ok(mut buf) = free_rx_cb.try_recv() {
-                            buf.clear();
-                            buf.extend_from_slice(piece);
-                            if let Err(e) = work_tx_cb.try_send((buf, captured)) {
-                                let _ = free_tx_cb.try_send(e.into_inner().0);
-                            }
-                        }
-                    }
-                },
-                |err| {
-                    if crate::host::is_fatal_stream_error(&err) {
-                        tracing::error!("Audio input stream error: {}", err);
-                    }
-                },
-                None,
-            );
-            match res {
-                Ok(stream) => {
-                    let block_frames = match size {
-                        cpal::BufferSize::Fixed(n) => n as usize,
-                        cpal::BufferSize::Default => 256,
-                    };
-                    let init_ms = (block_frames as f64 / sample_rate as f64) * 1000.0;
-                    input_latency_clone.store(init_ms.to_bits(), Ordering::Relaxed);
-                    tracing::info!("mic input stream built with buffer size {:?}", size);
-                    built = Some((stream, block_frames));
-                    break;
-                }
-                Err(e) => {
-                    tracing::warn!("mic input refused buffer size {:?}: {}", size, e);
-                    last_err = Some(e);
-                }
-            }
-        }
-        // The candidate list always ends with the device default, so an error was recorded when nothing built.
-        let stream_result = match built {
-            Some(pair) => Ok(pair),
-            None => Err(last_err.expect("buffer size candidates are never empty")),
-        };
-
-        match stream_result {
-            Ok((stream, block_frames)) => {
-                if let Err(e) = stream.play() {
-                    let _ = ready_tx.send(Err(e.to_string()));
-                    return;
-                }
-                let _ = ready_tx.send(Ok(block_frames));
-
-                while running_clone.load(Ordering::Relaxed) {
-                    match work_rx.recv_timeout(std::time::Duration::from_millis(50)) {
-                        Ok((buf, captured)) => {
-                            pitch_processor.process_block_at(&buf, captured);
-                            let _ = free_tx.try_send(buf);
-                        }
-                        Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
-                        Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-                    }
-                }
-            }
-            Err(e) => {
-                let _ = ready_tx.send(Err(e.to_string()));
-            }
-        }
-    });
-
-    match ready_rx.recv() {
-        Ok(Ok(block_frames)) => {
-            let voice_target_fill = (block_frames * 2).clamp(256, 1024);
-            Ok(MicPitchStream {
-                running,
-                pitch_enabled,
-                live_status,
-                sample_tap,
-                mic_gain,
-                sample_rate,
-                input_latency_ms,
-                voice_ring,
-                voice_target_fill,
-                _thread: Some(thread),
-            })
-        }
-        Ok(Err(err)) => Err(anyhow::anyhow!("Failed to start microphone: {}", err)),
-        Err(_) => Err(anyhow::anyhow!("Audio thread initialization failed")),
-    }
 }
 
 pub fn start_mic_stream_with_options(
@@ -1583,7 +1375,7 @@ pub fn start_mic_stream_full(
             anyhow::anyhow!("Audio input device with id '{}' not found", target_id)
         })?;
 
-        return start_cpal_input_stream_internal(
+        return capture::start(
             device,
             channel,
             gain,
@@ -1634,7 +1426,7 @@ pub fn start_mic_stream_full(
         .default_input_device()
         .ok_or_else(|| anyhow::anyhow!("No default input device available"))?;
 
-    start_cpal_input_stream_internal(
+    capture::start(
         device,
         channel,
         gain,
