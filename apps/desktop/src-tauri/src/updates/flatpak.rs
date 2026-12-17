@@ -73,6 +73,9 @@ struct ProgressInfo {
     /// Overall percentage over all operations, when the portal reports one.
     percent: Option<u8>,
     error: Option<String>,
+    /// The error's D-Bus name, such as `org.freedesktop.DBus.Error.AccessDenied`: unlike the
+    /// message, it isn't translated.
+    error_name: Option<String>,
 }
 
 fn read_progress(info: &HashMap<String, OwnedValue>) -> ProgressInfo {
@@ -94,6 +97,7 @@ fn read_progress(info: &HashMap<String, OwnedValue>) -> ProgressInfo {
         error: s("error_message")
             .filter(|m| !m.is_empty())
             .or_else(|| s("error")),
+        error_name: s("error").filter(|n| !n.is_empty()),
     }
 }
 
@@ -119,7 +123,7 @@ pub async fn update(
         monitor
             .update("", HashMap::new())
             .await
-            .map_err(|e| permission_message(&e.to_string()))?;
+            .map_err(update_error)?;
 
         let mut last = None;
         let outcome = loop {
@@ -138,10 +142,16 @@ pub async fn update(
                 STATUS_EMPTY => break Ok(ManagerOutcome::NotThereYet),
                 STATUS_DONE => break Ok(ManagerOutcome::Installed),
                 STATUS_ERROR => {
-                    break Err(p
-                        .error
-                        .map(|e| permission_message(&e))
-                        .unwrap_or_else(|| "Flatpak couldn't install the update.".into()))
+                    tracing::warn!("Flatpak update failed: {:?}: {:?}", p.error_name, p.error);
+                    break Err(
+                        if p.error_name.as_deref().is_some_and(is_permission_error) {
+                            allow_message()
+                        } else {
+                            p.error
+                                .map(|e| permission_message(&e))
+                                .unwrap_or_else(|| "Flatpak couldn't install the update.".into())
+                        },
+                    );
                 }
                 other => tracing::debug!("Flatpak update progress with status {other}"),
             }
@@ -204,11 +214,35 @@ fn permission_message(error: &str) -> String {
     let lower = error.to_lowercase();
     if lower.contains("portal support") || lower.contains("not allowed") || lower.contains("access")
     {
-        return format!(
-            "Flatpak needs your OK once. Update Encore in Desktop Mode and allow it, or run `{ALLOW_UPDATES}`."
-        );
+        return allow_message();
     }
     error.to_string()
+}
+
+fn allow_message() -> String {
+    format!(
+        "Flatpak needs your OK once. Update Encore in Desktop Mode and allow it, or run `{ALLOW_UPDATES}`."
+    )
+}
+
+/// The portal refuses an update it isn't allowed with a D-Bus error whose name says so, and a
+/// message in the system's language ("Application update not allowed", "Anwendungsaktualisierung
+/// nicht erlaubt"), so the name is what tells a missing permission apart.
+fn is_permission_error(name: &str) -> bool {
+    ["AccessDenied", "NotAllowed", "PermissionDenied"]
+        .iter()
+        .any(|n| name.ends_with(n))
+}
+
+/// What to tell the person when the portal refuses `Update` outright.
+fn update_error(e: zbus::Error) -> String {
+    if let zbus::Error::MethodError(name, message, _) = &e {
+        tracing::warn!("Flatpak portal refused the update: {name}: {message:?}");
+        if is_permission_error(name.as_str()) {
+            return allow_message();
+        }
+    }
+    permission_message(&e.to_string())
 }
 
 /// The portal reads paths as NUL-terminated byte strings.
@@ -283,6 +317,34 @@ mod tests {
             "{m}"
         );
         assert_eq!(permission_message("Network down"), "Network down");
+    }
+
+    #[test]
+    fn a_refused_update_is_told_by_its_name_in_any_language() {
+        assert!(is_permission_error(
+            "org.freedesktop.DBus.Error.AccessDenied"
+        ));
+        assert!(is_permission_error(
+            "org.freedesktop.portal.Error.NotAllowed"
+        ));
+        assert!(!is_permission_error(
+            "org.freedesktop.Flatpak.Error.NotInstalled"
+        ));
+        let p = read_progress(&info(&[
+            ("status", Value::U32(STATUS_ERROR)),
+            (
+                "error",
+                Value::from("org.freedesktop.DBus.Error.AccessDenied"),
+            ),
+            (
+                "error_message",
+                Value::from("Anwendungsaktualisierung nicht erlaubt"),
+            ),
+        ]));
+        assert_eq!(
+            p.error_name.as_deref(),
+            Some("org.freedesktop.DBus.Error.AccessDenied")
+        );
     }
 
     #[test]
