@@ -707,6 +707,12 @@ export function SettingsView({
               releases={about.info.releases}
               upcoming={updateStatus?.notes ?? []}
               updateVersion={updateStatus && 'version' in updateStatus.state ? updateStatus.state.version : null}
+              // Flatpak and Homebrew install it; the person restarts Encore afterwards.
+              installNote={
+                updateStatus?.install.kind === 'managed'
+                  ? `${updateStatus.install.manager} installs it. Restart Encore when it is done.`
+                  : undefined
+              }
               updatedFrom={about.info.updated_from}
               fromUpdate={aboutFromUpdate}
               onInstall={() => {

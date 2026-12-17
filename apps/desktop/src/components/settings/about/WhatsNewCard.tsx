@@ -29,6 +29,8 @@ export interface WhatsNewCardProps {
   updatedFrom?: string | null;
   /** Opened from the "Encore is updated" toast: the heading says what it was updated from. */
   fromUpdate?: boolean;
+  /** The Install card's note on what happens after Install. */
+  installNote?: string;
   onInstall?: () => void;
   onClose: () => void;
 }
@@ -44,6 +46,7 @@ export function WhatsNewCard({
   updateVersion,
   updatedFrom,
   fromUpdate = false,
+  installNote = 'Encore restarts when it is done.',
   onInstall,
   onClose,
 }: WhatsNewCardProps) {
@@ -185,7 +188,7 @@ export function WhatsNewCard({
           )
         )}
         <footer className="abt-card-foot">
-          <span className="abt-foot-note">{install ? 'Encore restarts when it is done.' : null}</span>
+          <span className="abt-foot-note">{install ? installNote : null}</span>
           {install ? (
             <>
               <Button
