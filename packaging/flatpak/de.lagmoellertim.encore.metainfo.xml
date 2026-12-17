@@ -68,6 +68,22 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.0" date="2026-12-17">
+      <description>
+        <ul>
+          <li>Read gamepads through SDL3 instead of gilrs</li>
+          <li>Use PipeWire on Linux, then PulseAudio, then ALSA</li>
+          <li>Share one capture stream between mics on the same device</li>
+          <li>Install updates through Flatpak and Homebrew</li>
+          <li>Cut baked-in video bars right from the first frame</li>
+          <li>Main menu starts on Sing, not Settings (bd-79f)</li>
+          <li>Serialize calibration setup and cancellation</li>
+          <li>Serialize input changes without blocking gain updates</li>
+          <li>Input chooser opens on the known devices and follows plug-ins (bd-wrb)</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.4.0</url>
+    </release>
     <release version="0.3.2" date="2026-12-14">
       <description>
         <ul>

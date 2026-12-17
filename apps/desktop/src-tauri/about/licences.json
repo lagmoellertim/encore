@@ -421,6 +421,11 @@
           "copyright": "Copyright (c) 2013-2016 The rust-url developers"
         },
         {
+          "name": "futures",
+          "version": "0.3.34",
+          "copyright": "Copyright (c) 2016 Alex Crichton"
+        },
+        {
           "name": "futures-channel",
           "version": "0.3.34",
           "copyright": "Copyright (c) 2016 Alex Crichton"
@@ -469,16 +474,6 @@
           "name": "getrandom",
           "version": "0.2.17, 0.3.4, 0.4.3",
           "copyright": "Copyright (c) 2018-2026 The rust-random Project Developers"
-        },
-        {
-          "name": "gilrs",
-          "version": "0.11.2",
-          "copyright": "Arvamer"
-        },
-        {
-          "name": "gilrs-core",
-          "version": "0.6.8",
-          "copyright": "Mateusz Sieczko"
         },
         {
           "name": "glob",
@@ -1382,12 +1377,12 @@
         {
           "name": "toml_datetime",
           "version": "0.6.11, 1.1.2+spec-1.1.0",
-          "copyright": "Copyright (c) Individual contributors"
+          "copyright": "Copyright Individual contributors"
         },
         {
           "name": "toml_edit",
           "version": "0.19.15, 0.20.2, 0.22.27, 0.25.17+spec-1.1.0",
-          "copyright": "Copyright (c) Individual contributors"
+          "copyright": "Copyright Individual contributors"
         },
         {
           "name": "toml_parser",
@@ -1477,11 +1472,6 @@
         {
           "name": "uv",
           "copyright": "Copyright (c) 2025 Astral Software Inc."
-        },
-        {
-          "name": "vec_map",
-          "version": "0.8.2",
-          "copyright": "Copyright (c) 2015 The Rust Project Developers"
         },
         {
           "name": "wasi",
@@ -1822,6 +1812,11 @@
           "copyright": "Copyright (c) 2015 Markus Westerlind"
         },
         {
+          "name": "cookie-factory",
+          "version": "0.3.3",
+          "copyright": "Geoffroy Couprie, Pierre Chifflier"
+        },
+        {
           "name": "cute-dsp",
           "version": "0.0.41",
           "copyright": "Copyright (c) 2025 CuteDSP / LogicCuteGuy"
@@ -1880,6 +1875,11 @@
           "name": "endi",
           "version": "1.1.1",
           "copyright": "Zeeshan Ali Khan"
+        },
+        {
+          "name": "enum-primitive-derive",
+          "version": "0.3.0",
+          "copyright": "Copyright (c) 2017 Doug Goldstein <cardoe@cardoe.com>"
         },
         {
           "name": "extended",
@@ -2057,14 +2057,19 @@
           "copyright": "Copyright (c) 2023 4lDO2"
         },
         {
+          "name": "libspa",
+          "version": "0.10.1",
+          "copyright": "Copyright The pipewire-rs Contributors."
+        },
+        {
+          "name": "libspa-sys",
+          "version": "0.10.1",
+          "copyright": "Copyright The pipewire-rs Contributors."
+        },
+        {
           "name": "libsqlite3-sys",
           "version": "0.31.0",
           "copyright": "Copyright (c) 2014-2021 The rusqlite developers"
-        },
-        {
-          "name": "libudev-sys",
-          "version": "0.1.4",
-          "copyright": "Copyright (c) 2015 David Cuddeback"
         },
         {
           "name": "matchers",
@@ -2105,6 +2110,11 @@
           "name": "nix",
           "version": "0.31.3",
           "copyright": "Copyright (c) 2015 Carl Lerche + nix-rust Authors"
+        },
+        {
+          "name": "nom",
+          "version": "8.0.0",
+          "copyright": "Copyright (c) 2014-2019 Geoffroy Couprie"
         },
         {
           "name": "nu-ansi-term",
@@ -2161,6 +2171,16 @@
           "copyright": "Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi"
         },
         {
+          "name": "pipewire",
+          "version": "0.10.1",
+          "copyright": "Copyright The pipewire-rs Contributors."
+        },
+        {
+          "name": "pipewire-sys",
+          "version": "0.10.1",
+          "copyright": "Copyright The pipewire-rs Contributors."
+        },
+        {
           "name": "plist",
           "version": "1.10.4",
           "copyright": "Copyright (c) 2015 Edward Barnard"
@@ -2169,6 +2189,11 @@
           "name": "precomputed-hash",
           "version": "0.1.1",
           "copyright": "Copyright (c) 2017 Emilio Cobos Álvarez"
+        },
+        {
+          "name": "pulseaudio",
+          "version": "0.3.2",
+          "copyright": "Copyright 2023 Colin Marc <hi@colinmarc.com>"
         },
         {
           "name": "quick-xml",
@@ -2873,18 +2898,8 @@
           "copyright": "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."
         },
         {
-          "name": "inotify",
-          "version": "0.11.5",
-          "copyright": "Copyright (c) Hanno Braun and contributors"
-        },
-        {
-          "name": "inotify-sys",
-          "version": "0.1.8",
-          "copyright": "Copyright (c) Hanno Braun and contributors"
-        },
-        {
           "name": "libloading",
-          "version": "0.7.4",
+          "version": "0.7.4, 0.8.9",
           "copyright": "Copyright © 2015, Simonas Kazlauskas"
         },
         {
@@ -2920,6 +2935,11 @@
           "name": "foldhash",
           "version": "0.1.5, 0.2.0",
           "copyright": "Copyright (c) 2024 Orson Peters"
+        },
+        {
+          "name": "sdl3-sys",
+          "version": "0.7.4+SDL-3.4.22",
+          "copyright": "(C) 2024-2025 Maia S Ravn <maia.noreply@runbox.com>"
         },
         {
           "name": "zlib-rs",
