@@ -46,6 +46,10 @@ async fn brew(prefix: &Path, args: &[&str]) -> Result<std::process::Output, Stri
     let child = tokio::process::Command::new(bin.join("brew"))
         .args(args)
         .env("PATH", path)
+        // brew refreshes its taps at most once a day by default, so an upgrade soon after a release
+        // could miss the new cask and look like "the tap is behind". Always refresh them first.
+        .env("HOMEBREW_AUTO_UPDATE_SECS", "0")
+        .env_remove("HOMEBREW_NO_AUTO_UPDATE")
         .env("HOMEBREW_NO_ENV_HINTS", "1")
         .env("HOMEBREW_NO_COLOR", "1")
         .stdin(Stdio::null())
