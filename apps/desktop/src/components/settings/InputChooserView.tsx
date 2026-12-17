@@ -20,6 +20,8 @@ export interface InputChooserViewProps {
   configuredMics: Mic[];
   /** Audio interfaces, asked for each time the chooser opens. */
   loadDevices: () => Promise<AudioDeviceInfo[]>;
+  /** Calls back with the new list when interfaces are plugged in or out while the chooser is open. */
+  watchDevices?: (onChange: (devices: AudioDeviceInfo[]) => void) => () => void;
   /** Live levels of the inputs, by interface id, then input number. Read while the chooser is open. */
   levels: Source<Record<string, Record<number, number>>>;
   /**
@@ -42,6 +44,7 @@ export function InputChooserView({
   targetMic,
   configuredMics,
   loadDevices,
+  watchDevices,
   levels: levelsSource,
   listenFreeInputs,
   findVoice,
@@ -51,7 +54,9 @@ export function InputChooserView({
   onChangedInput,
   onClose,
 }: InputChooserViewProps) {
-  const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
+  // null until the first list arrives: "still looking" is not "no inputs"
+  const [devices, setDevices] = useState<AudioDeviceInfo[] | null>(null);
+  const [showLoading, setShowLoading] = useState(false);
   const [selectedDeviceIndex, setSelectedDeviceIndex] = useState(0);
   const [selectedChannel, setSelectedChannel] = useState(1);
   const [zone, setZone] = useState<'iface' | 'grid' | 'buttons'>('grid');
@@ -72,17 +77,40 @@ export function InputChooserView({
   const isListeningRef = useRef(false);
   isListeningRef.current = isListening;
 
-  // Fetch audio input devices when opened
+  // Fetch audio input devices when opened, then follow plug-ins and unplugs while open
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
+    setDevices(null);
     loadDevices()
       .then((devs) => {
-        setDevices(devs || []);
+        // A change that arrived first is newer than this answer
+        if (active) setDevices((prev) => prev ?? devs ?? []);
       })
-      .catch(console.warn);
-    // loadDevices is stable for the container's lifetime
+      .catch((e) => {
+        console.warn(e);
+        if (active) setDevices((prev) => prev ?? []);
+      });
+    const stopWatching = watchDevices?.((devs) => {
+      if (active) setDevices(devs);
+    });
+    return () => {
+      active = false;
+      stopWatching?.();
+    };
+    // loadDevices and watchDevices are stable for the container's lifetime
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  // Say "Looking for inputs…" only when the list is slow, so a quick answer doesn't flash it
+  useEffect(() => {
+    if (!isOpen || devices !== null) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 200);
+    return () => clearTimeout(timer);
+  }, [isOpen, devices]);
 
   // Compute taken channels map for each device
   // A channel is taken if another mic is assigned to (device_id, channel)
@@ -98,7 +126,7 @@ export function InputChooserView({
 
   // Eligible interfaces: interfaces that have at least one free input (or is targetMic's interface)
   const eligibleDevices = useMemo(() => {
-    return devices.filter((d) => {
+    return (devices ?? []).filter((d) => {
       if (targetMic && targetMic.device_id === d.id) return true;
       const total = Math.max(1, d.max_channels);
       for (let c = 1; c <= total; c++) {
@@ -108,9 +136,39 @@ export function InputChooserView({
     });
   }, [devices, isTaken, targetMic]);
 
-  // Initialize selected device and channel when eligibleDevices change or isOpen
+  const firstFreeInput = useCallback(
+    (dev: AudioDeviceInfo): number => {
+      const total = Math.max(1, dev.max_channels);
+      for (let c = 1; c <= total; c++) {
+        if (!isTaken(dev.id, c)) return c;
+      }
+      return 1;
+    },
+    [isTaken]
+  );
+
+  // The interface on screen, by id, so a list that changes under it keeps the choice
+  const selectedDeviceIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) selectedDeviceIdRef.current = null;
+  }, [isOpen]);
+
+  // Choose the starting interface and input once there is one; after that, follow list changes
   useEffect(() => {
     if (!isOpen || eligibleDevices.length === 0) return;
+
+    const keptIdx = eligibleDevices.findIndex((d) => d.id === selectedDeviceIdRef.current);
+    if (keptIdx >= 0) {
+      // Interfaces came or went, or a mic changed: stay on this interface and input if still free
+      setSelectedDeviceIndex(keptIdx);
+      const dev = eligibleDevices[keptIdx];
+      setSelectedChannel((ch) => {
+        const ownInput = targetMic && targetMic.device_id === dev.id && targetMic.channel === ch;
+        if (ch <= Math.max(1, dev.max_channels) && (ownInput || !isTaken(dev.id, ch))) return ch;
+        return firstFreeInput(dev);
+      });
+      return;
+    }
 
     let initDevIdx = 0;
     if (targetMic) {
@@ -120,26 +178,17 @@ export function InputChooserView({
     setSelectedDeviceIndex(initDevIdx);
 
     const dev = eligibleDevices[initDevIdx];
-    if (dev) {
-      if (targetMic && targetMic.device_id === dev.id) {
-        setSelectedChannel(targetMic.channel);
-      } else {
-        const total = Math.max(1, dev.max_channels);
-        let firstFree = 1;
-        for (let c = 1; c <= total; c++) {
-          if (!isTaken(dev.id, c)) {
-            firstFree = c;
-            break;
-          }
-        }
-        setSelectedChannel(firstFree);
-      }
+    selectedDeviceIdRef.current = dev.id;
+    if (targetMic && targetMic.device_id === dev.id) {
+      setSelectedChannel(targetMic.channel);
+    } else {
+      setSelectedChannel(firstFreeInput(dev));
     }
     setZone('grid');
     setButtonIndex(1);
     setFoundText(null);
     setLitChannel(null);
-  }, [isOpen, eligibleDevices, targetMic, isTaken]);
+  }, [isOpen, eligibleDevices, targetMic, isTaken, firstFreeInput]);
 
   const currentDevice = eligibleDevices[selectedDeviceIndex] as AudioDeviceInfo | undefined;
   const currentTotalInputs = currentDevice ? Math.max(1, currentDevice.max_channels) : 1;
@@ -165,7 +214,7 @@ export function InputChooserView({
 
   // Start listening to every free input on open
   useEffect(() => {
-    if (!isOpen || eligibleDevices.length === 0) return;
+    if (!isOpen || !devices || eligibleDevices.length === 0) return;
 
     const freeTargets: FreeInputTarget[] = [];
     devices.forEach((d) => {
@@ -189,19 +238,12 @@ export function InputChooserView({
       setSelectedDeviceIndex(idx);
       const nextDev = eligibleDevices[idx];
       if (nextDev) {
-        const total = Math.max(1, nextDev.max_channels);
-        let firstFree = 1;
-        for (let c = 1; c <= total; c++) {
-          if (!isTaken(nextDev.id, c)) {
-            firstFree = c;
-            break;
-          }
-        }
-        setSelectedChannel(firstFree);
+        selectedDeviceIdRef.current = nextDev.id;
+        setSelectedChannel(firstFreeInput(nextDev));
       }
       setFoundText(null);
     },
-    [eligibleDevices, isTaken]
+    [eligibleDevices, firstFreeInput]
   );
 
   // Saving: Add mic or Change input
@@ -255,6 +297,7 @@ export function InputChooserView({
     // Find the device in eligibleDevices
     const devIdx = eligibleDevices.findIndex((d) => d.id === res.device_id);
     if (devIdx >= 0) {
+      selectedDeviceIdRef.current = res.device_id;
       setSelectedDeviceIndex(devIdx);
       setSelectedChannel(res.channel);
       setLitChannel(res.channel);
@@ -312,6 +355,7 @@ export function InputChooserView({
   useAction(
     'confirm',
     () => {
+      if (devices === null) return; // Still looking: B closes
       if (eligibleDevices.length === 0) {
         onClose();
         return;
@@ -349,6 +393,14 @@ export function InputChooserView({
   if (!isOpen) return null;
 
   const title = targetMic ? 'Change input' : 'Add a mic';
+  const isLoading = devices === null;
+  const subtitle = isLoading
+    ? showLoading
+      ? 'Looking for inputs…'
+      : '\u00a0'
+    : eligibleDevices.length === 0
+      ? 'No free inputs. Plug in a mic and it shows up here.'
+      : 'Choose the interface and input your mic is plugged into.';
 
   return (
     <Overlay title={title} scope="input-chooser" onClose={handleBack}>
@@ -362,14 +414,10 @@ export function InputChooserView({
       >
         <div className="flex flex-col gap-2">
           <h2 className="enck-h2">{title}</h2>
-          <p className="text-[var(--enc-text-3)] text-[22px] font-medium m-0">
-            {eligibleDevices.length === 0
-              ? 'No free inputs. Plug in a mic, then try again.'
-              : 'Choose the interface and input your mic is plugged into.'}
-          </p>
+          <p className="text-[var(--enc-text-3)] text-[22px] font-medium m-0">{subtitle}</p>
         </div>
 
-        {eligibleDevices.length === 0 ? (
+        {isLoading ? null : eligibleDevices.length === 0 ? (
           <div className="flex justify-end pt-4">
             <Button action="confirm" variant="primary" size="l" focused={true} onClick={onClose}>
               Close

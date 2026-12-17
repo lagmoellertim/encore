@@ -193,6 +193,13 @@ pub struct MicsChangedEvent {
     pub mics: Vec<Mic>,
 }
 
+/// The input devices changed (one was plugged in, unplugged or renamed). Carries the whole list.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "input_devices_changed")]
+pub struct InputDevicesChangedEvent {
+    pub devices: Vec<AudioDeviceInfo>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 pub struct FreeInputTarget {
     pub device_id: String,
@@ -535,11 +542,29 @@ impl MicRegistry {
 
     /// Update available audio devices from device watcher and emit mics_changed if statuses changed.
     pub fn update_devices(&self, devices: Vec<AudioDeviceInfo>) {
-        {
-            let mut inner = self.inner.lock();
-            inner.devices = devices;
-        }
+        self.store_devices(devices);
         let _ = self.refresh_matching();
+    }
+
+    /// The input devices as last seen by the device watcher or a fresh listing. Never enumerates
+    /// hardware, so it answers at once.
+    pub fn input_devices(&self) -> Vec<AudioDeviceInfo> {
+        self.inner.lock().devices.clone()
+    }
+
+    /// Keeps the device list and tells the UI when it differs from the one it had.
+    fn store_devices(&self, devices: Vec<AudioDeviceInfo>) {
+        let changed = {
+            let mut inner = self.inner.lock();
+            let changed = !same_devices(&inner.devices, &devices);
+            inner.devices = devices.clone();
+            changed
+        };
+        if changed {
+            if let Some(ref app) = *self.app_handle.read() {
+                let _ = (InputDevicesChangedEvent { devices }).emit(app);
+            }
+        }
     }
 
     pub fn active_mic_numbers(&self) -> Vec<String> {
@@ -562,8 +587,7 @@ impl MicRegistry {
     pub fn list_mics(&self) -> Result<Vec<Mic>, AppError> {
         // Query current hardware devices
         if let Ok(devs) = encore_audio::list_input_devices() {
-            let mut inner = self.inner.lock();
-            inner.devices = devs;
+            self.store_devices(devs);
         }
         self.refresh_matching()
     }
@@ -1315,9 +1339,44 @@ impl MicRegistry {
     }
 }
 
+fn same_devices(a: &[AudioDeviceInfo], b: &[AudioDeviceInfo]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.id == y.id
+                && x.name == y.name
+                && x.display_name == y.display_name
+                && x.default == y.default
+                && x.max_channels == y.max_channels
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_devices_follow_the_watcher() {
+        let registry = MicRegistry::new(Store::open_in_memory().unwrap(), None);
+        let usb = AudioDeviceInfo {
+            id: "usb".into(),
+            name: "USB".into(),
+            display_name: "USB".into(),
+            default: false,
+            max_channels: 2,
+        };
+        registry.update_devices(vec![usb.clone()]);
+        assert_eq!(registry.input_devices().len(), 1);
+
+        let mut bigger = usb.clone();
+        bigger.max_channels = 4;
+        let one = std::slice::from_ref(&usb);
+        assert!(same_devices(one, one));
+        assert!(!same_devices(one, std::slice::from_ref(&bigger)));
+        assert!(!same_devices(one, &[]));
+
+        registry.update_devices(vec![bigger]);
+        assert_eq!(registry.input_devices()[0].max_channels, 4);
+    }
 
     #[test]
     fn test_matching_rule_1_exact_device_id_match() {

@@ -350,6 +350,7 @@ export function SettingsScreen({ start }: { start?: SettingsStart } = {}) {
         }}
         onListenMics={listenAllMics}
         onLoadInputDevices={chooser.loadDevices}
+        onWatchInputDevices={chooser.watchDevices}
         onListenFreeInputs={chooser.listenFreeInputs}
         onFindVoice={chooser.findVoice}
         onAddMic={chooser.addMic}

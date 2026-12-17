@@ -15,6 +15,11 @@ export const commands = {
 	deviceGetLatency: (deviceId: string) => typedError<number, AppError>(__TAURI_INVOKE("device_get_latency", { deviceId })),
 	micSwap: (a: number, b: number) => typedError<null, AppError>(__TAURI_INVOKE("mic_swap", { a, b })),
 	inputDevicesList: () => typedError<AudioDeviceInfo[], AppError>(__TAURI_INVOKE("input_devices_list")),
+	/**
+	 *  The input devices the app already knows, without asking the hardware: answers at once.
+	 *  `input_devices_changed` reports every later change.
+	 */
+	inputDevicesCurrent: () => __TAURI_INVOKE<AudioDeviceInfo[]>("input_devices_current"),
 	micsListen: (request: MicListenRequest) => typedError<string, AppError>(__TAURI_INVOKE("mics_listen", { request })),
 	micsRelease: (leaseId: string) => typedError<null, AppError>(__TAURI_INVOKE("mics_release", { leaseId })),
 	micFirstVoice: (leaseId: string, timeoutMs: number, exclude: number[]) => typedError<FirstVoiceResult, AppError>(__TAURI_INVOKE("mic_first_voice", { leaseId, timeoutMs, exclude })),
@@ -154,6 +159,7 @@ export const commands = {
 export const events = {
 	audioOutputState: makeEvent<AudioOutputStateEvent, AudioOutputStateEvent>("audio_output_state"),
 	downloadsChanged: makeEvent<DownloadsChangedEvent, DownloadsChangedEvent>("downloads_changed"),
+	inputDevicesChanged: makeEvent<InputDevicesChangedEvent, InputDevicesChangedEvent>("input_devices_changed"),
 	latencyCalibrationClick: makeEvent<LatencyCalibrationClickEvent, LatencyCalibrationClickEvent>("latency_calibration_click"),
 	latencyCalibrationClickPlayed: makeEvent<LatencyCalibrationClickPlayedEvent, LatencyCalibrationClickPlayedEvent>("latency_calibration_click_played"),
 	latencyCalibrationResult: makeEvent<LatencyCalibrationResultEvent, LatencyCalibrationResultEvent>("latency_calibration_result"),
@@ -400,6 +406,11 @@ export type GlitchInfo = {
 	target_pitch: number,
 	smoothed_pitch: number,
 	cause: string,
+};
+
+/**  The input devices changed (one was plugged in, unplugged or renamed). Carries the whole list. */
+export type InputDevicesChangedEvent = {
+	devices: AudioDeviceInfo[],
 };
 
 export type InspectZipResult = {
