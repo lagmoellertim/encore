@@ -96,7 +96,8 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
   ```
   Or open that link in your software centre. A single `.flatpak` file is on the release page too, but it doesn't update.
 - **Tarball**: `encore-<version>-linux-<arch>.tar.gz` unpacks to a folder with `./encore`, FFmpeg and uv. It needs
-  WebKitGTK 4.1, PipeWire and ALSA from your distribution; its `README.txt` says how to add it to the app menu.
+  WebKitGTK 4.1 and ALSA from your distribution, and uses PipeWire when it is installed; its `README.txt` says how
+  to add it to the app menu.
 
 ## Building from Source
 

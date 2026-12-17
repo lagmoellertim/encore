@@ -6,6 +6,8 @@
 
 #[cfg(target_os = "linux")]
 mod pipewire_graph;
+#[cfg(target_os = "linux")]
+mod pipewire_lib;
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::AudioHost;
@@ -71,6 +73,7 @@ mod single {
 #[cfg(target_os = "linux")]
 mod linux {
     use super::pipewire_graph::{self, Graph};
+    use super::pipewire_lib;
     use cpal::traits::{DeviceTrait, HostTrait};
     use std::sync::{Arc, OnceLock};
 
@@ -90,6 +93,9 @@ mod linux {
     }
 
     fn open_pipewire() -> Option<(cpal::Host, Graph)> {
+        if !pipewire_lib::load() {
+            return None;
+        }
         let host = cpal::host_from_id(cpal::HostId::PipeWire).ok()?;
         Some((host, pipewire_graph::read()?))
     }

@@ -1278,6 +1278,7 @@ dependencies = [
  "encore-core",
  "encore-stretch",
  "futures-util",
+ "libloading 0.8.9",
  "log",
  "num-traits",
  "parking_lot",

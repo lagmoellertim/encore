@@ -425,8 +425,8 @@ jobs:
             - uv (for plugins written in Python) is bundled next to the executable too.
             - libwebgpu_dawn.so lets vocal splitting use the graphics card; keep it next to
               the executable. Its licence and ONNX Runtime's are in licenses/.
-            - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1), PipeWire (libpipewire-0.3)
-              and ALSA (libasound2).
+            - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
+              Sound goes through PipeWire (libpipewire-0.3) when it is installed.
             - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
               ~/.local/share/applications/ (set Exec= to the full path of ./encore)
               and icon.png to ~/.local/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png.
