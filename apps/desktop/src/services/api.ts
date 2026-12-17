@@ -755,6 +755,24 @@ export async function inputDevicesList(): Promise<AudioDeviceInfo[]> {
   return [];
 }
 
+/** The input devices the app already knows. Answers at once: it never asks the hardware. */
+export async function inputDevicesCurrent(): Promise<AudioDeviceInfo[]> {
+  if (isTauri()) {
+    return await commands.inputDevicesCurrent();
+  }
+  return [];
+}
+
+/** Calls back with the whole list whenever an input device is plugged in, unplugged or changes. */
+export async function listenInputDevicesChanged(callback: (devices: AudioDeviceInfo[]) => void): Promise<() => void> {
+  if (isTauri()) {
+    return await events.inputDevicesChanged.listen((e) => {
+      callback(e.payload.devices);
+    });
+  }
+  return () => {};
+}
+
 export async function fetchAudioDevices(): Promise<AudioDeviceInfo[]> {
   return inputDevicesList();
 }

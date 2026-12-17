@@ -72,6 +72,8 @@ export interface SettingsViewProps extends PluginsSectionProps {
   /** Listens to every mic while the Mics section is open. Returns the function that stops listening. */
   onListenMics: () => () => void;
   onLoadInputDevices: () => Promise<AudioDeviceInfo[]>;
+  /** Calls back with the new list when interfaces are plugged in or out. Returns the function that stops. */
+  onWatchInputDevices?: (onChange: (devices: AudioDeviceInfo[]) => void) => () => void;
   onListenFreeInputs: (targets: FreeInputTarget[]) => () => void;
   onFindVoice: () => Promise<{ device_id: string; channel: number } | null>;
   onAddMic: (deviceId: string, channel: number) => Promise<number>;
@@ -122,6 +124,7 @@ export function SettingsView({
   onMicRemove,
   onListenMics,
   onLoadInputDevices,
+  onWatchInputDevices,
   onListenFreeInputs,
   onFindVoice,
   onAddMic,
@@ -654,6 +657,7 @@ export function SettingsView({
             targetMic={chooserTargetMic}
             configuredMics={mics}
             loadDevices={onLoadInputDevices}
+            watchDevices={onWatchInputDevices}
             levels={inputLevels}
             listenFreeInputs={onListenFreeInputs}
             findVoice={onFindVoice}

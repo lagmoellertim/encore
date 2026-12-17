@@ -79,6 +79,14 @@ pub fn mic_swap(state: State<'_, AppState>, a: u32, b: u32) -> Result<(), AppErr
     state.mic_registry.swap_mics(a, b)
 }
 
+/// The input devices the app already knows, without asking the hardware: answers at once.
+/// `input_devices_changed` reports every later change.
+#[tauri::command]
+#[specta::specta]
+pub fn input_devices_current(state: State<'_, AppState>) -> Vec<AudioDeviceInfo> {
+    state.mic_registry.input_devices()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {

@@ -2,7 +2,15 @@ import { useMemo, useRef } from 'react';
 import { createSource, type Source } from '../../lib/source';
 import { meterLevel } from '../../design-system/lib';
 import { events, type AudioDeviceInfo, type FreeInputTarget } from '../../ipc/bindings';
-import { inputDevicesList, micAdd, micFirstVoice, micsListen, micsRelease, micSetInput } from '../../services/api';
+import {
+  inputDevicesCurrent,
+  listenInputDevicesChanged,
+  micAdd,
+  micFirstVoice,
+  micsListen,
+  micsRelease,
+  micSetInput,
+} from '../../services/api';
 
 /*
  * The container side of the input chooser: the interfaces, the lease that listens to the free inputs,
@@ -12,6 +20,7 @@ import { inputDevicesList, micAdd, micFirstVoice, micsListen, micsRelease, micSe
 export interface InputChooserData {
   levels: Source<Record<string, Record<number, number>>>;
   loadDevices: () => Promise<AudioDeviceInfo[]>;
+  watchDevices: (onChange: (devices: AudioDeviceInfo[]) => void) => () => void;
   listenFreeInputs: (targets: FreeInputTarget[]) => () => void;
   findVoice: () => Promise<{ device_id: string; channel: number } | null>;
   addMic: (deviceId: string, channel: number) => Promise<number>;
@@ -31,7 +40,23 @@ export function useInputChooserData(): InputChooserData {
       loadDevices: async () => {
         const mock = window.__mockAudioDevices;
         if (mock) return mock as AudioDeviceInfo[];
-        return (await inputDevicesList()) || [];
+        // The list the app already keeps: it answers at once, so opening never waits for the hardware.
+        return (await inputDevicesCurrent()) || [];
+      },
+      watchDevices: (onChange) => {
+        if (window.__mockAudioDevices) return () => {};
+        let stopped = false;
+        let unlisten: (() => void) | undefined;
+        listenInputDevicesChanged(onChange)
+          .then((fn) => {
+            if (stopped) fn();
+            else unlisten = fn;
+          })
+          .catch(console.warn);
+        return () => {
+          stopped = true;
+          unlisten?.();
+        };
       },
       listenFreeInputs: (targets) => {
         let cancelled = false;
