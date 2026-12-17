@@ -1569,7 +1569,7 @@ export async function updatesInstall(): Promise<UpdateStatus> {
 
 /** Restarts into the installed update. */
 export async function updatesRestart(): Promise<void> {
-  await commands.updatesRestart();
+  await unwrap(commands.updatesRestart());
 }
 
 /** Opens the release page of the new version in the browser (copies that can't update themselves). */

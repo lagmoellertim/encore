@@ -42,10 +42,15 @@ export function useUpdateStatus(notify: (message: string, type: 'info' | 'error'
         if (command === 'check' && s.state.state === 'up_to_date') {
           notify(`Encore ${s.current_version} is the newest version`, 'info');
         }
+        // Flatpak and Homebrew say why an update didn't install (a permission to give, a repository behind).
+        if (command === 'install' && s.state.state === 'failed' && s.install.kind === 'managed') {
+          notify(s.state.message, 'error');
+        }
       };
       const fail = (e: unknown) => {
         console.warn(`Update ${command} failed:`, e);
         if (command === 'open-release') notify("Couldn't open the download page.", 'error');
+        if (command === 'restart') notify('Quit Encore and open it again to use the new version.', 'error');
       };
       switch (command) {
         case 'check':

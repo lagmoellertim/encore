@@ -20,17 +20,12 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
   if (install.kind === 'development') {
     return { label: 'Updates', detail: 'Development build: no updates', help: '', action: null, busy: false };
   }
-  if (install.kind === 'managed') {
-    return {
-      label: 'Updates',
-      detail: `Updates come from ${install.manager}`,
-      help: '',
-      action: null,
-      busy: false,
-    };
-  }
-
-  const selfUpdate = install.kind === 'self_update';
+  // Flatpak and Homebrew copies install through their package manager, so it keeps knowing the version.
+  const manager = install.kind === 'managed' ? install.manager : null;
+  const installs = install.kind === 'self_update' || manager !== null;
+  const installHelp = manager
+    ? `See what's in the new version, then ${manager} installs it. Restart Encore when it is done.`
+    : "See what's in the new version, then install it. Encore restarts when it is done.";
   const checkHelp = 'Ask for the newest version now. Encore also looks when it starts and every hour.';
 
   switch (state.state) {
@@ -46,11 +41,11 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
     case 'checking':
       return { label: 'Check for updates', detail: 'Checking…', help: checkHelp, action: 'check', busy: true };
     case 'available':
-      return selfUpdate
+      return installs
         ? {
             label: `Update to ${state.version}`,
             detail: '',
-            help: "See what's in the new version, then install it. Encore restarts when it is done.",
+            help: installHelp,
             action: 'install',
             busy: false,
           }
@@ -61,14 +56,16 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
             action: 'open-release',
             busy: false,
           };
-    case 'downloading':
+    case 'downloading': {
+      const doing = manager ? `Updating with ${manager}…` : 'Downloading…';
       return {
         label: `Update to ${state.version}`,
-        detail: state.percent === null ? 'Downloading…' : `Downloading… ${state.percent}%`,
-        help: 'Downloading the new version.',
+        detail: state.percent === null ? doing : `${doing} ${state.percent}%`,
+        help: manager ? `${manager} is installing the new version.` : 'Downloading the new version.',
         action: 'install',
         busy: true,
       };
+    }
     case 'ready_to_restart':
       return {
         label: 'Restart to finish',
@@ -78,11 +75,12 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
         busy: false,
       };
     case 'failed':
-      if (state.version && selfUpdate) {
+      if (state.version && installs) {
         return {
           label: `Update to ${state.version}`,
           detail: "Didn't install. Try again.",
-          help: 'Download the new version and install it. Encore restarts when it is done.',
+          // The package manager's reason says what to do (a permission to give, a repository not updated yet).
+          help: manager ? state.message : installHelp,
           action: 'install',
           busy: false,
         };
