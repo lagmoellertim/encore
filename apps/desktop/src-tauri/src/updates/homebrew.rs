@@ -11,6 +11,9 @@ use std::time::Duration;
 
 /// The cask's full name: the token `encore` in the tap `lagmoellertim/tap`.
 const CASK: &str = "lagmoellertim/tap/encore";
+/// The cask's token. `brew list` knows installed casks only by it: given the full name it lists
+/// nothing and fails.
+const TOKEN: &str = "encore";
 /// `brew upgrade` refreshes every tap first; on a slow line that and the DMG take a while.
 const TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
@@ -35,7 +38,7 @@ pub async fn upgrade(version: &str) -> Result<ManagerOutcome, String> {
     if !out.status.success() {
         return Err(failure_message(&String::from_utf8_lossy(&out.stderr)));
     }
-    let listed = brew(&prefix, &["list", "--cask", "--versions", CASK]).await?;
+    let listed = brew(&prefix, &["list", "--cask", "--versions", TOKEN]).await?;
     let installed = String::from_utf8_lossy(&listed.stdout);
     Ok(outcome(&installed, version))
 }
@@ -46,8 +49,9 @@ async fn brew(prefix: &Path, args: &[&str]) -> Result<std::process::Output, Stri
     let child = tokio::process::Command::new(bin.join("brew"))
         .args(args)
         .env("PATH", path)
-        // brew refreshes its taps at most once a day by default, so an upgrade soon after a release
-        // could miss the new cask and look like "the tap is behind". Always refresh them first.
+        // Refresh the taps before every upgrade, whatever HOMEBREW_AUTO_UPDATE_SECS or
+        // HOMEBREW_NO_AUTO_UPDATE the shell that opened Encore set: a skipped refresh would miss
+        // the new cask and look like "the tap is behind".
         .env("HOMEBREW_AUTO_UPDATE_SECS", "0")
         .env_remove("HOMEBREW_NO_AUTO_UPDATE")
         .env("HOMEBREW_NO_ENV_HINTS", "1")
