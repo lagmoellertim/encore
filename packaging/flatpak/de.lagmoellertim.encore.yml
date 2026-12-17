@@ -11,7 +11,8 @@ finish-args:
   # Shared IPC and DRI hardware graphics acceleration
   - --share=ipc
   - --device=dri
-  # Low-latency audio capture & playback via PipeWire / PulseAudio
+  # Audio capture and playback: PipeWire directly, or the PulseAudio socket where there is none
+  - --filesystem=xdg-run/pipewire-0
   - --socket=pulseaudio
   # Gamepads through SDL: evdev (/dev/input/event*) and the raw HID devices (/dev/hidraw*)
   # its HIDAPI drivers read for the Steam Controller, touchpads and gyro (Platforms doc §3.5).

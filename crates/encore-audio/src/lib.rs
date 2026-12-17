@@ -1,6 +1,7 @@
 mod decode;
 pub mod dsp;
 pub mod engine;
+mod host;
 pub mod input;
 pub mod loudness;
 pub mod pitch_shift;

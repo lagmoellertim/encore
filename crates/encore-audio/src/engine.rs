@@ -7,7 +7,7 @@ use crate::playback::{
 use crate::voice::bus::VoiceBus;
 use crate::voice::VoiceRing;
 use anyhow::{Context, Result};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::StreamConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -1551,11 +1551,14 @@ pub struct AudioEngineState {
     pub voice_bus: VoiceBusState,
 }
 
-/// The buffer sizes a stream asks for, in order: 128 frames, then 256, then the
-/// device default. A size outside the device's stated range is skipped.
-pub(crate) fn buffer_size_candidates(range: &cpal::SupportedBufferSize) -> Vec<cpal::BufferSize> {
-    let mut sizes = Vec::with_capacity(3);
-    for frames in [128u32, 256] {
+/// The buffer sizes a stream asks for, in order: `preferred` (`host::preferred_buffer_frames`), then the device
+/// default. A size outside the device's stated range is skipped.
+pub(crate) fn buffer_size_candidates(
+    range: &cpal::SupportedBufferSize,
+    preferred: &[u32],
+) -> Vec<cpal::BufferSize> {
+    let mut sizes = Vec::with_capacity(preferred.len() + 1);
+    for &frames in preferred {
         let allowed = match range {
             cpal::SupportedBufferSize::Range { min, max } => (*min..=*max).contains(&frames),
             cpal::SupportedBufferSize::Unknown => true,
@@ -1576,7 +1579,7 @@ fn build_output_stream(
     range: &cpal::SupportedBufferSize,
 ) -> Result<cpal::Stream, cpal::Error> {
     let mut last_err = None;
-    for size in buffer_size_candidates(range) {
+    for size in buffer_size_candidates(range, crate::host::preferred_buffer_frames(dev)) {
         let config = StreamConfig {
             channels: 2,
             sample_rate,
@@ -1591,6 +1594,9 @@ fn build_output_stream(
                 inner_cb.render_at(data, Some(ts.playback.duration_since(ts.callback)));
             },
             move |err| {
+                if !crate::host::is_fatal_stream_error(&err) {
+                    return;
+                }
                 tracing::warn!(
                     "CPAL audio output stream error: {:?}; scheduling reopen",
                     err
@@ -3433,7 +3439,7 @@ impl AudioEngine {
         let default_device = if is_muted {
             None
         } else {
-            cpal::default_host().default_output_device()
+            crate::host::AudioHost::open().default_output_device()
         };
         let (initial_device_id, initial_device_name, output_sample_rate) = if is_muted {
             (None, Some(NULL_OUTPUT_NAME.to_string()), NULL_OUTPUT_RATE)
@@ -3528,7 +3534,7 @@ impl AudioEngine {
                     continue;
                 }
 
-                let host = cpal::default_host();
+                let host = crate::host::AudioHost::open();
                 let def_dev_opt = if simulated_loss {
                     None
                 } else {
@@ -5433,7 +5439,10 @@ mod tests {
         if !device_tests_enabled() {
             return;
         }
-        if cpal::default_host().default_output_device().is_none() {
+        if crate::host::AudioHost::open()
+            .default_output_device()
+            .is_none()
+        {
             return;
         }
 
@@ -5489,7 +5498,10 @@ mod tests {
         if !device_tests_enabled() {
             return;
         }
-        if cpal::default_host().default_output_device().is_none() {
+        if crate::host::AudioHost::open()
+            .default_output_device()
+            .is_none()
+        {
             return;
         }
 

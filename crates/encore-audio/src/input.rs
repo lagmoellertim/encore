@@ -1,5 +1,5 @@
 use anyhow::Context;
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::StreamConfig;
 use crossbeam_channel::Sender;
 use encore_core::{PitchDetector, PitchResult};
@@ -742,57 +742,55 @@ pub fn list_input_devices() -> Result<Vec<AudioDeviceInfo>, anyhow::Error> {
     }
 
     // 2. CPAL real input devices
-    let host = cpal::default_host();
+    let host = crate::host::AudioHost::open();
     let default_device_id = host
         .default_input_device()
         .and_then(|d| d.id().ok())
         .map(|id| id.to_string());
 
-    if let Ok(input_devs) = host.input_devices() {
-        for device in input_devs {
-            let id = match device.id() {
-                Ok(id) => id.to_string(),
-                Err(e) => {
-                    tracing::warn!("Skipping audio input device with error reading ID: {}", e);
-                    continue;
-                }
-            };
-
-            // Avoid duplicate device IDs from backend enumerations
-            if raw_devices.iter().any(|d| d.id == id) {
+    for device in host.input_devices() {
+        let id = match device.id() {
+            Ok(id) => id.to_string(),
+            Err(e) => {
+                tracing::warn!("Skipping audio input device with error reading ID: {}", e);
                 continue;
             }
+        };
 
-            let name = device
-                .description()
-                .map(|d| d.name().to_string())
-                .unwrap_or_else(|_| device.to_string());
-
-            // The default config's channels: a mic stream records with that config
-            // (`start_cpal_input_stream_internal`), so they are the channels a mic can use. Listing every
-            // supported config is only the fallback: on Windows it probes formats one by one, 3 s for one
-            // device, and this list is read often.
-            let max_channels = device
-                .default_input_config()
-                .map(|c| c.channels())
-                .ok()
-                .or_else(|| {
-                    device
-                        .supported_input_configs()
-                        .ok()
-                        .and_then(|configs| configs.map(|c| c.channels()).max())
-                })
-                .unwrap_or(1);
-
-            let is_default = default_device_id.as_deref() == Some(&id);
-
-            raw_devices.push(RawDevice {
-                id,
-                name,
-                default: is_default,
-                max_channels,
-            });
+        // Avoid duplicate device IDs from backend enumerations
+        if raw_devices.iter().any(|d| d.id == id) {
+            continue;
         }
+
+        let name = device
+            .description()
+            .map(|d| d.name().to_string())
+            .unwrap_or_else(|_| device.to_string());
+
+        // The default config's channels: a mic stream records with that config
+        // (`start_cpal_input_stream_internal`), so they are the channels a mic can use. Listing every
+        // supported config is only the fallback: on Windows it probes formats one by one, 3 s for one
+        // device, and this list is read often.
+        let max_channels = device
+            .default_input_config()
+            .map(|c| c.channels())
+            .ok()
+            .or_else(|| {
+                device
+                    .supported_input_configs()
+                    .ok()
+                    .and_then(|configs| configs.map(|c| c.channels()).max())
+            })
+            .unwrap_or(1);
+
+        let is_default = default_device_id.as_deref() == Some(&id);
+
+        raw_devices.push(RawDevice {
+            id,
+            name,
+            default: is_default,
+            max_channels,
+        });
     }
 
     // 3. Group devices with identical names and assign stable suffixes based on sorted ID
@@ -1311,7 +1309,10 @@ fn start_cpal_input_stream_internal(
     })?;
     let sample_rate = default_config.sample_rate();
     let channels = default_config.channels() as usize;
-    let buffer_sizes = crate::engine::buffer_size_candidates(default_config.buffer_size());
+    let buffer_sizes = crate::engine::buffer_size_candidates(
+        default_config.buffer_size(),
+        crate::host::preferred_buffer_frames(&device),
+    );
     let config: StreamConfig = default_config.into();
 
     let target_channel = channel.unwrap_or(0); // 0 = all/mixdown, 1..N = 1-indexed channel
@@ -1424,7 +1425,9 @@ fn start_cpal_input_stream_internal(
                     }
                 },
                 |err| {
-                    tracing::error!("Audio input stream error: {}", err);
+                    if crate::host::is_fatal_stream_error(&err) {
+                        tracing::error!("Audio input stream error: {}", err);
+                    }
                 },
                 None,
             );
@@ -1572,7 +1575,7 @@ pub fn start_mic_stream_full(
             }
         }
 
-        let host = cpal::default_host();
+        let host = crate::host::AudioHost::open();
         let parsed_id: cpal::DeviceId = std::str::FromStr::from_str(target_id)
             .map_err(|e| anyhow::anyhow!("Invalid audio device id '{}': {}", target_id, e))?;
 
@@ -1626,7 +1629,7 @@ pub fn start_mic_stream_full(
         );
     }
 
-    let host = cpal::default_host();
+    let host = crate::host::AudioHost::open();
     let device = host
         .default_input_device()
         .ok_or_else(|| anyhow::anyhow!("No default input device available"))?;
