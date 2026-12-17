@@ -139,7 +139,7 @@ export const commands = {
 	updatesCheck: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_check")),
 	/**  Downloads and installs the update the last check found: itself, or through Flatpak or Homebrew. */
 	updatesInstall: () => typedError<UpdateStatus, AppError>(__TAURI_INVOKE("updates_install")),
-	/**  Restarts into the installed update (a Flatpak copy started by Steam only quits). */
+	/**  Restarts into the installed update. */
 	updatesRestart: () => typedError<null, AppError>(__TAURI_INVOKE("updates_restart")),
 	/**  Opens the release page of the version found (or the latest release) in the browser. */
 	updatesOpenReleasePage: () => typedError<null, AppError>(__TAURI_INVOKE("updates_open_release_page")),
@@ -774,7 +774,7 @@ export type ProcessedPitchFrame = {
 	octave_offset: number,
 	/**  Raw MIDI note from detector (after plosive filter & harmonic fold) */
 	raw_midi: number,
-	/**  Filtered MIDI note after 3-point median filter */
+	/**  MIDI note the marker is built from (the raw reading: there is no median filter any more) */
 	filtered_midi: number,
 	/**  Detection clarity / confidence (0.0 to 1.0) */
 	clarity: number,
@@ -1217,11 +1217,8 @@ export type UpdateState =
 { state: "idle" } | { state: "checking" } | { state: "up_to_date" } | { state: "available"; version: string } | 
 /**  `percent` is missing while the size isn't known. */
 { state: "downloading"; version: string; percent: number | null } | 
-/**
- *  Installed; it runs after a restart. `relaunch` false: Encore can only quit, and is opened
- *  again by hand (a Flatpak copy started by Steam, which would lose track of a relaunched one).
- */
-{ state: "ready_to_restart"; version: string; relaunch: boolean } | 
+/**  Installed; it runs after a restart. */
+{ state: "ready_to_restart"; version: string } | 
 /**  The last check or install failed. `version` is the update that was found, if any. */
 { state: "failed"; message: string; version: string | null };
 

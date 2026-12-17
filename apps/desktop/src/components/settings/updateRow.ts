@@ -67,22 +67,13 @@ export function updateRowModel(status: UpdateStatus): UpdateRowModel {
       };
     }
     case 'ready_to_restart':
-      // A Flatpak copy started by Steam can't start the new version itself: it quits, and is opened again.
-      return state.relaunch
-        ? {
-            label: 'Restart to finish',
-            detail: `${state.version} is installed`,
-            help: 'Restart Encore to use the new version.',
-            action: 'restart',
-            busy: false,
-          }
-        : {
-            label: 'Quit to finish',
-            detail: `${state.version} is installed`,
-            help: 'Quit Encore, then open it again to use the new version.',
-            action: 'restart',
-            busy: false,
-          };
+      return {
+        label: 'Restart to finish',
+        detail: `${state.version} is installed`,
+        help: 'Restart Encore to use the new version.',
+        action: 'restart',
+        busy: false,
+      };
     case 'failed':
       if (state.version && installs) {
         return {

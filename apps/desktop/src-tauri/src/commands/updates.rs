@@ -33,7 +33,7 @@ pub async fn updates_install(
     svc.install(&app).await.map_err(AppError::invalid_argument)
 }
 
-/// Restarts into the installed update (a Flatpak copy started by Steam only quits).
+/// Restarts into the installed update.
 #[tauri::command]
 #[specta::specta]
 pub async fn updates_restart(

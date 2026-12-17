@@ -181,11 +181,9 @@ pub enum UpdateState {
         version: String,
         percent: Option<u8>,
     },
-    /// Installed; it runs after a restart. `relaunch` false: Encore can only quit, and is opened
-    /// again by hand (a Flatpak copy started by Steam, which would lose track of a relaunched one).
+    /// Installed; it runs after a restart.
     ReadyToRestart {
         version: String,
-        relaunch: bool,
     },
     /// The last check or install failed. `version` is the update that was found, if any.
     Failed {
@@ -365,13 +363,7 @@ impl UpdateService {
         match result {
             Ok(()) => {
                 *self.pending.lock() = None;
-                self.set_state(
-                    app,
-                    UpdateState::ReadyToRestart {
-                        version,
-                        relaunch: true,
-                    },
-                );
+                self.set_state(app, UpdateState::ReadyToRestart { version });
             }
             Err(e) => {
                 let message = e.to_string();
@@ -422,13 +414,7 @@ impl UpdateService {
         match result {
             Ok(ManagerOutcome::Installed) => {
                 *self.pending.lock() = None;
-                self.set_state(
-                    app,
-                    UpdateState::ReadyToRestart {
-                        version,
-                        relaunch: can_relaunch(manager),
-                    },
-                );
+                self.set_state(app, UpdateState::ReadyToRestart { version });
             }
             Ok(ManagerOutcome::NotThereYet) => {
                 let message = format!(
@@ -459,16 +445,13 @@ impl UpdateService {
     }
 
     /// Starts the installed update. A Flatpak copy asks Flatpak to start its newest version in a
-    /// new sandbox (restarting in place would run the old one again) and quits; when Steam
-    /// started it, it only quits. Everything else restarts in place: the updater or Homebrew
-    /// replaced the files this copy runs from.
+    /// new sandbox (restarting in place would run the old one again) and quits. Everything else
+    /// restarts in place: the updater or Homebrew replaced the files this copy runs from.
     pub async fn restart(&self, app: &AppHandle) -> Result<(), String> {
         if self.manager == Some(PackageManager::Flatpak) {
             #[cfg(target_os = "linux")]
             {
-                if can_relaunch(PackageManager::Flatpak) {
-                    flatpak::spawn_latest().await?;
-                }
+                flatpak::spawn_latest().await?;
                 app.exit(0);
                 return Ok(());
             }
@@ -522,18 +505,6 @@ async fn run_manager(
         #[allow(unreachable_patterns)]
         _ => Err(format!("{} isn't on this system.", manager.name())),
     }
-}
-
-/// Whether Encore can start the installed update itself. A Flatpak copy that Steam started
-/// can't: Steam would see Encore quit, and Game Mode would hide the new window.
-fn can_relaunch(manager: PackageManager) -> bool {
-    manager != PackageManager::Flatpak || !started_by_steam()
-}
-
-fn started_by_steam() -> bool {
-    ["SteamGameId", "SteamAppId"]
-        .iter()
-        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty() && v != "0"))
 }
 
 #[cfg(test)]

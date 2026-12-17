@@ -473,7 +473,7 @@ export type UpdateState =
   | { state: 'up_to_date' }
   | { state: 'available'; version: string }
   | { state: 'downloading'; version: string; percent: number | null }
-  | { state: 'ready_to_restart'; version: string; relaunch: boolean }
+  | { state: 'ready_to_restart'; version: string }
   | { state: 'failed'; message: string; version: string | null };
 
 export type UpdateStatus = {

@@ -1567,7 +1567,7 @@ export async function updatesInstall(): Promise<UpdateStatus> {
   return unwrap(commands.updatesInstall());
 }
 
-/** Restarts into the installed update (a Flatpak copy started by Steam only quits). */
+/** Restarts into the installed update. */
 export async function updatesRestart(): Promise<void> {
   await unwrap(commands.updatesRestart());
 }
