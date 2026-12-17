@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (2026-12-17)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Features
+* feat: read gamepads through SDL3 instead of gilrs by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/69
+* feat(audio): use PipeWire on Linux, then PulseAudio, then ALSA by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/71
+* feat(audio): share one capture stream between mics on the same device by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/72
+* feat(updates): install updates through Flatpak and Homebrew by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/50
+### 🐛 Bug fixes
+* fix(sing): cut baked-in video bars right from the first frame by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/68
+* fix: main menu starts on Sing, not Settings (bd-79f) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/86
+* fix(audio): serialize calibration setup and cancellation by @razzeee in https://github.com/lagmoellertim/encore/pull/73
+* fix(mics): serialize input changes without blocking gain updates by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/88
+* fix(mics): input chooser opens on the known devices and follows plug-ins (bd-wrb) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/87
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.3.2...v0.4.0
+
 ## 0.3.2 (2026-12-14)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
