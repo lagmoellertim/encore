@@ -71,7 +71,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   const [shelves, setShelves] = useState<StoreShelfData[]>([]);
   const [jobs, setJobs] = useState<DownloadJob[]>([]);
   const [searchResults, setSearchResults] = useState<StoreSong[] | null>(null);
-  const [previewPlaying, setPreviewPlaying] = useState<boolean>(false);
+  const [previewStatus, setPreviewStatus] = useState<'loading' | 'playing' | 'unavailable'>('unavailable');
 
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewPlayingRef = useRef<boolean>(false);
@@ -295,23 +295,27 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     if (previewPlayingRef.current) {
       previewStop().catch(console.warn);
       previewPlayingRef.current = false;
-      setPreviewPlaying(false);
     }
 
     if (song && (song.hasPreview || (song as unknown as { preview?: boolean }).preview)) {
+      setPreviewStatus('loading');
       const sourceId = song.sourceId;
       const resultId = song.versions?.[0]?.resultId ?? song.key;
       const timer = setTimeout(() => {
         previewPlayingRef.current = true;
         storePreviewPlay(sourceId, resultId)
           .then(() => {
-            if (previewTimerRef.current === timer) setPreviewPlaying(true);
+            if (previewTimerRef.current === timer) setPreviewStatus('playing');
           })
           .catch((err) => {
+            if (previewTimerRef.current !== timer) return;
+            setPreviewStatus('unavailable');
             console.warn('Failed to play store preview:', err);
           });
       }, 150);
       previewTimerRef.current = timer;
+    } else {
+      setPreviewStatus('unavailable');
     }
   }, []);
 
@@ -394,7 +398,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       shelves={shelves}
       searchResults={searchResults}
       jobs={jobs}
-      previewPlaying={previewPlaying}
+      previewPlaying={previewStatus === 'playing'}
+      previewStatus={previewStatus}
       reduceMotion={settings.reduce_motion}
       start={initialTab === 'downloads' ? { view: 'downloads' } : { view: 'discover' }}
       onLoadMore={handleLoadMore}

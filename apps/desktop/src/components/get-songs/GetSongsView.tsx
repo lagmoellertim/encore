@@ -883,6 +883,7 @@ export function GetSongsView(props: GetSongsViewProps) {
       primary={fp}
       sourceName={sourceName(focused.sourceId)}
       previewing={isPreviewing}
+      previewStatus={props.previewStatus}
       onPrimary={() => {
         if (fp.kind === 'running' || fp.kind === 'waiting') {
           const j = jobOf(focused);

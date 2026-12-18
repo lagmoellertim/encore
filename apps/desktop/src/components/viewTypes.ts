@@ -669,6 +669,7 @@ export type StoreStart =
   | { view: 'downloads' };
 
 export interface GetSongsViewProps {
+  previewStatus?: 'loading' | 'playing' | 'unavailable';
   sources: StoreSource[];
   shelves: StoreShelfData[];
   searchResults?: StoreSong[] | null;
