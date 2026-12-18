@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
+import { useStorePreview } from '../../hooks/useStorePreview';
 import { GetSongsView } from './GetSongsView';
 import type { DownloadJob, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
 import {
   storeSources,
   storeShelf,
   storeSearch,
-  storePreviewPlay,
-  previewStop,
   downloadsStart,
   downloadsCancel,
   downloadsRetry,
@@ -71,10 +70,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   const [shelves, setShelves] = useState<StoreShelfData[]>([]);
   const [jobs, setJobs] = useState<DownloadJob[]>([]);
   const [searchResults, setSearchResults] = useState<StoreSong[] | null>(null);
-  const [previewPlaying, setPreviewPlaying] = useState<boolean>(false);
-
-  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previewPlayingRef = useRef<boolean>(false);
+  const [focused, setFocused] = useState<StoreSong | null>(null);
+  const preview = useStorePreview(focused);
   const shelfCursorsRef = useRef<Record<string, string | null>>({});
   const searchCursorRef = useRef<string | null>(null);
   const currentQueryRef = useRef<string>('');
@@ -285,49 +282,6 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       .catch((err) => console.warn('Failed to load more search results:', err));
   }, []);
 
-  // 6. Preview audio management (150ms debounce)
-  const handleFocusSong = useCallback((song: StoreSong | null) => {
-    if (previewTimerRef.current) {
-      clearTimeout(previewTimerRef.current);
-      previewTimerRef.current = null;
-    }
-
-    if (previewPlayingRef.current) {
-      previewStop().catch(console.warn);
-      previewPlayingRef.current = false;
-      setPreviewPlaying(false);
-    }
-
-    if (song && (song.hasPreview || (song as unknown as { preview?: boolean }).preview)) {
-      const sourceId = song.sourceId;
-      const resultId = song.versions?.[0]?.resultId ?? song.key;
-      const timer = setTimeout(() => {
-        previewPlayingRef.current = true;
-        storePreviewPlay(sourceId, resultId)
-          .then(() => {
-            if (previewTimerRef.current === timer) setPreviewPlaying(true);
-          })
-          .catch((err) => {
-            console.warn('Failed to play store preview:', err);
-          });
-      }, 150);
-      previewTimerRef.current = timer;
-    }
-  }, []);
-
-  // Cleanup preview on unmount
-  useEffect(() => {
-    return () => {
-      if (previewTimerRef.current) {
-        clearTimeout(previewTimerRef.current);
-        previewTimerRef.current = null;
-      }
-      if (previewPlayingRef.current) {
-        previewStop().catch(console.warn);
-      }
-    };
-  }, []);
-
   // 7. Download actions
   const handleGet = useCallback((song: StoreSong, resultId?: string) => {
     const targetResultId = resultId || song.versions?.[0]?.resultId || song.key;
@@ -394,13 +348,13 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       shelves={shelves}
       searchResults={searchResults}
       jobs={jobs}
-      previewPlaying={previewPlaying}
+      previewPlaying={preview === 'playing'}
       reduceMotion={settings.reduce_motion}
       start={initialTab === 'downloads' ? { view: 'downloads' } : { view: 'discover' }}
       onLoadMore={handleLoadMore}
       onSearch={handleSearch}
       onLoadMoreResults={handleLoadMoreResults}
-      onFocusSong={handleFocusSong}
+      onFocusSong={setFocused}
       onGet={handleGet}
       onCancel={handleCancel}
       onRetry={handleRetry}
