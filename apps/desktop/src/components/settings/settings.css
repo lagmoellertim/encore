@@ -122,7 +122,7 @@
   color: var(--enc-ink);
 }
 
-/* Input chooser, Find by singing (design exploration: listen, banner, screen) */
+/* Input chooser, Find by singing: the row on top, its mic disc, and the rule under it */
 .enck-sing-disc {
   position: relative;
   flex: none;
@@ -190,7 +190,7 @@
   color: var(--enc-text-3);
 }
 
-/* listen: the live line on top */
+/* The Find by singing row */
 .enck-sing-line {
   min-height: 96px;
   gap: 20px;
@@ -202,7 +202,7 @@
   color: var(--enc-text-2);
 }
 
-/* button: the rule between singing and choosing by hand, with its words in the middle */
+/* The rule between singing and choosing by hand, with its words in the middle */
 .enck-sing-divider {
   margin: 8px 0;
   display: flex;
@@ -220,71 +220,6 @@
   height: 2px;
   border-radius: 1px;
   background: var(--enc-rule);
-}
-
-/* banner: the large Find by singing button */
-.enck-sing-hero {
-  min-height: 128px;
-  padding: 20px 28px;
-  border-radius: var(--enc-r-l);
-  background: var(--enc-raised);
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  outline: 3px solid transparent;
-  outline-offset: 3px;
-  transition:
-    outline-color 0.15s ease,
-    background-color 0.15s ease;
-}
-.enck-sing-hero.is-focus {
-  outline-color: var(--enc-ivory);
-}
-[data-input-device='mouse'] .enck-sing-hero.is-focus:not(:focus-visible) {
-  outline-color: transparent;
-}
-:where(html[data-input-device='mouse']) .enck-sing-hero:hover {
-  background: var(--enc-raised-2);
-}
-.enck-sing-hero .enck-sing-text b {
-  font-size: 30px;
-}
-.enck-sing-hero .enck-sing-text span {
-  font-size: 19px;
-}
-.enck-sing-or {
-  margin: 4px 0 -8px;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--enc-text-3);
-}
-
-/* screen: the singing step, one big mic */
-.enck-sing-stage {
-  min-height: 360px;
-  border-radius: var(--enc-r-l);
-  background: var(--enc-raised);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  text-align: center;
-}
-.enck-sing-stage .enck-sing-disc {
-  margin-bottom: 18px;
-}
-.enck-sing-stage b {
-  font-family: var(--enc-display);
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--enc-ivory);
-}
-.enck-sing-stage span:not(.enck-sing-disc) {
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--enc-text-3);
 }
 
 /* Plugins: the list's gap before its actions, and a plugin's page */

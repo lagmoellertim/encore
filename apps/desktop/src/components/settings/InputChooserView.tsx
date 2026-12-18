@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties, type ReactNode } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from 'react';
 import {
   Overlay,
   Picker,
@@ -14,17 +14,7 @@ import { useAction } from '../../input';
 import type { AudioDeviceInfo, FreeInputTarget, Mic } from '../viewTypes';
 import { useSource, type Source } from '../../lib/source';
 
-/**
- * How the chooser offers Find by singing, the usual way to add a mic. A design exploration: the workbench switches
- * between them until one is chosen. button: today's secondary button. listen: listens from the start, a live line
- * on top. banner: a large Find by singing button on top, choosing by hand below it. screen: opens on a singing
- * screen; choosing by hand is a step away.
- */
-export type FindBySinging = 'button' | 'listen' | 'banner' | 'screen';
-
 export interface InputChooserViewProps {
-  /** How Find by singing is offered (default: button). */
-  singing?: FindBySinging;
   isOpen: boolean;
   /** null for "Add a mic", or the mic whose input is changed */
   targetMic?: Mic | null;
@@ -51,7 +41,6 @@ export interface InputChooserViewProps {
 }
 
 export function InputChooserView({
-  singing = 'button',
   isOpen,
   targetMic,
   configuredMics,
@@ -72,18 +61,12 @@ export function InputChooserView({
   const [selectedDeviceIndex, setSelectedDeviceIndex] = useState(0);
   const [selectedChannel, setSelectedChannel] = useState(1);
   const [zone, setZone] = useState<'sing' | 'iface' | 'grid' | 'buttons'>('grid');
-  const [buttonIndex, setButtonIndex] = useState(1); // default 1 = Add mic / Use this input
   const [isListening, setIsListening] = useState(false);
-  const [foundText, setFoundText] = useState<string | null>(null);
   const [litChannel, setLitChannel] = useState<number | null>(null);
-  // What singing found, for the variants that show it on their own (listen, banner, screen)
+  // What singing found
   const [found, setFound] = useState<{ device: string; channel: number } | null>(null);
   const [heardNothing, setHeardNothing] = useState(false);
   const [cantListen, setCantListen] = useState(false);
-  // listen: someone chose by hand or stopped, so it doesn't start again on its own
-  const [stopped, setStopped] = useState(false);
-  // screen: the singing screen, or choosing by hand
-  const [stage, setStage] = useState<'sing' | 'choose'>('sing');
   const { adjusting, begin, finish, cancel } = useValueEdit<number>();
   const isAdjusting = zone === 'iface' && adjusting?.id === 'interface';
   const isAdjustingRef = useRef(false);
@@ -205,17 +188,11 @@ export function InputChooserView({
       setSelectedChannel(firstFreeInput(dev));
     }
     // Singing is how most mics are added, so its control has the focus first
-    setZone(singing === 'banner' || singing === 'button' ? 'sing' : singing === 'screen' ? 'buttons' : 'grid');
-    setButtonIndex(singing === 'screen' ? 0 : 1);
-    setFoundText(null);
+    setZone('sing');
     setLitChannel(null);
     setFound(null);
     setHeardNothing(false);
     setCantListen(false);
-    setStopped(false);
-    setStage('sing');
-    // singing is fixed for the dialog's lifetime
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, eligibleDevices, targetMic, isTaken, firstFreeInput]);
 
   // Closing stops listening
@@ -281,7 +258,6 @@ export function InputChooserView({
         selectedDeviceIdRef.current = nextDev.id;
         setSelectedChannel(firstFreeInput(nextDev));
       }
-      setFoundText(null);
       setFound(null);
     },
     [eligibleDevices, firstFreeInput]
@@ -312,9 +288,9 @@ export function InputChooserView({
     }
 
     setIsListening(true);
-    setFoundText(null);
     setFound(null);
     setHeardNothing(false);
+    setCantListen(false);
 
     let res: { device_id: string; channel: number } | null;
     try {
@@ -324,7 +300,6 @@ export function InputChooserView({
       if (isListeningRef.current) {
         setIsListening(false);
         setHeardNothing(true);
-        if (singing === 'button') setFoundText('No voice heard. Sing a little louder, or choose the input.');
       }
       return;
     }
@@ -332,7 +307,6 @@ export function InputChooserView({
     if (!res) {
       setIsListening(false);
       setCantListen(true);
-      setFoundText("Can't listen to the inputs right now. Choose the input instead.");
       return;
     }
 
@@ -347,55 +321,10 @@ export function InputChooserView({
       setSelectedChannel(res.channel);
       setLitChannel(res.channel);
       const devName = eligibleDevices[devIdx].display_name || eligibleDevices[devIdx].name;
-      setFoundText(`Found ${devName} · Input ${res.channel}`);
       setFound({ device: devName, channel: res.channel });
       setZone('buttons');
-      setButtonIndex(1); // Focus primary button
     }
-  }, [isListening, eligibleDevices, findVoice, singing]);
-
-  // listen, and screen's singing step: listen as soon as there are inputs, and again after a quiet stretch
-  const autoListen = singing === 'listen' || (singing === 'screen' && stage === 'sing');
-  useEffect(() => {
-    if (!isOpen || !autoListen || isListening || found || cantListen || stopped) return;
-    if (!devices || eligibleDevices.length === 0) return;
-    const timer = setTimeout(() => void handleToggleFindVoice(), 250);
-    return () => clearTimeout(timer);
-  }, [
-    isOpen,
-    autoListen,
-    isListening,
-    found,
-    cantListen,
-    stopped,
-    devices,
-    eligibleDevices.length,
-    handleToggleFindVoice,
-  ]);
-
-  // Choosing by hand while listen listens stops it: a voice found later would jump away from the choice
-  const choseByHand = useCallback(() => {
-    if (singing !== 'listen') return;
-    setStopped(true);
-    setIsListening(false);
-  }, [singing]);
-
-  // Listen again from the start (listen's line, banner's button, screen's singing step)
-  const listenAgain = useCallback(() => {
-    setFound(null);
-    setHeardNothing(false);
-    setCantListen(false);
-    setStopped(false);
-    setLitChannel(null);
-    if (singing !== 'listen' && singing !== 'screen') void handleToggleFindVoice();
-  }, [singing, handleToggleFindVoice]);
-
-  // The buttons at the bottom: 0 the secondary (Find by singing, or Choose the input yourself), 1 Add mic
-  const singStep = singing === 'screen' && stage === 'sing';
-  // button: Find by singing sits above the interface picker, so only screen keeps a button beside Add mic
-  const hasSecondary = singing === 'screen';
-  const hasPrimary = !singStep || found !== null;
-  const hasSingZone = singing === 'listen' || singing === 'banner' || singing === 'button';
+  }, [isListening, eligibleDevices, findVoice]);
 
   // The loudest free input, for the singing pulse
   const loudest = useMemo(() => {
@@ -408,21 +337,6 @@ export function InputChooserView({
     }
     return max;
   }, [eligibleDevices, allLevels, isTaken]);
-
-  const handleSecondary = useCallback(() => {
-    if (singing === 'button') {
-      void handleToggleFindVoice();
-    } else if (singing === 'screen' && stage === 'sing') {
-      setIsListening(false);
-      setStage('choose');
-      setZone('grid');
-    } else if (singing === 'screen') {
-      setStage('sing');
-      listenAgain();
-      setZone('buttons');
-      setButtonIndex(0);
-    }
-  }, [singing, stage, handleToggleFindVoice, listenAgain]);
 
   // Input actions (scope: 'input-chooser')
   useAction(
@@ -444,7 +358,7 @@ export function InputChooserView({
         }
         if (dir === 'down') {
           setZone('grid');
-        } else if (dir === 'up' && hasSingZone) {
+        } else if (dir === 'up') {
           setZone('sing');
         }
       } else if (zone === 'sing') {
@@ -456,19 +370,11 @@ export function InputChooserView({
           setZone('iface');
         } else if (res.leave === 'down') {
           setZone('buttons');
-          setButtonIndex(hasSecondary ? 0 : 1);
         } else if (res.next !== selectedChannel) {
           setSelectedChannel(res.next);
-          choseByHand();
         }
       } else if (zone === 'buttons') {
-        if (dir === 'left' && hasSecondary) {
-          setButtonIndex(0);
-        } else if (dir === 'right' && hasPrimary) {
-          setButtonIndex(1);
-        } else if (dir === 'up' && !singStep) {
-          setZone('grid');
-        }
+        if (dir === 'up') setZone('grid');
       }
     },
     { scope: 'input-chooser' }
@@ -489,21 +395,9 @@ export function InputChooserView({
           begin('interface', selectedDeviceIndex);
         }
       } else if (zone === 'sing') {
-        if (singing === 'button') {
-          void handleToggleFindVoice();
-        } else if (singing === 'banner' && isListening) {
-          setIsListening(false);
-        } else {
-          listenAgain();
-        }
-      } else if (zone === 'grid') {
+        void handleToggleFindVoice();
+      } else {
         void handleSaveInput();
-      } else if (zone === 'buttons') {
-        if (buttonIndex === 0) {
-          handleSecondary();
-        } else {
-          void handleSaveInput();
-        }
       }
     },
     { scope: 'input-chooser' }
@@ -530,13 +424,7 @@ export function InputChooserView({
       : '\u00a0'
     : eligibleDevices.length === 0
       ? 'No free inputs. Plug in a mic and it shows up here.'
-      : singing === 'button' || (singing === 'screen' && stage === 'choose')
-        ? 'Choose the interface and input your mic is plugged into.'
-        : singing === 'screen'
-          ? found
-            ? 'The input you sang into.'
-            : 'Every free input is listening.'
-          : 'Sing into your mic, or choose its input yourself.';
+      : 'Choose the interface and input your mic is plugged into.';
 
   const pickerRow = (
     <div
@@ -553,10 +441,7 @@ export function InputChooserView({
         fill
         options={eligibleDevices.map((d) => d.display_name || d.name)}
         value={selectedDeviceIndex}
-        onChange={(i) => {
-          handleDeviceChange(i);
-          choseByHand();
-        }}
+        onChange={handleDeviceChange}
         focused={zone === 'iface'}
         adjusting={isAdjusting}
         label="Interface"
@@ -576,7 +461,6 @@ export function InputChooserView({
       onSelect={(ch) => {
         setSelectedChannel(ch);
         setZone('grid');
-        choseByHand();
       }}
     />
   );
@@ -584,7 +468,7 @@ export function InputChooserView({
   const primaryButton = (
     <button
       type="button"
-      className={`enc-btn enck-button is-primary is-l ${zone === 'buttons' && buttonIndex === 1 ? 'is-focus' : ''}`}
+      className={`enc-btn enck-button is-primary is-l ${zone === 'buttons' ? 'is-focus' : ''}`}
       onClick={() => {
         void handleSaveInput();
       }}
@@ -593,173 +477,44 @@ export function InputChooserView({
     </button>
   );
 
-  const secondaryLabel =
-    singing === 'button'
-      ? isListening
-        ? 'Listening… sing into the mic'
-        : 'Find by singing'
-      : singStep
-        ? 'Choose the input yourself'
-        : 'Find by singing';
-  const secondaryButton = (
-    <button
-      type="button"
-      className={`enc-btn enck-button is-secondary is-l ${singing === 'button' && isListening ? 'is-listening' : ''} ${zone === 'buttons' && buttonIndex === 0 ? 'is-focus' : ''}`}
-      onClick={handleSecondary}
-    >
-      {singStep ? null : <Icon name="mic" size={28} />}
-      <span>{secondaryLabel}</span>
-    </button>
-  );
-
-  const buttonsRow = (
-    <div className="flex items-center justify-between pt-2">
-      {hasSecondary ? secondaryButton : <span />}
-      {hasPrimary ? primaryButton : <span />}
-    </div>
-  );
+  const buttonsRow = <div className="flex items-center justify-end pt-2">{primaryButton}</div>;
 
   const foundName = found ? `Input ${found.channel}` : '';
 
-  let body: ReactNode;
-  if (singing === 'listen') {
-    // A live line on top: listening from the start, then what it found
-    const lineTitle = isListening
-      ? 'Sing into the mic you want to add'
-      : found
-        ? `Found ${foundName}`
-        : cantListen
-          ? "Can't listen to the inputs right now"
-          : 'Not listening';
-    const lineSub = isListening
-      ? 'Or choose its input below'
-      : found
-        ? found.device
-        : cantListen
-          ? 'Choose the input below'
-          : 'You chose the input yourself';
-    body = (
-      <div className="flex flex-col gap-6">
-        <div
-          className={`enck-row enck-sing-line ${zone === 'sing' ? 'is-focus' : ''}`}
-          onClick={() => {
-            setZone('sing');
-            if (!isListening) listenAgain();
-          }}
-        >
-          <SingDisc state={isListening ? 'listening' : found ? 'found' : 'idle'} level={loudest} size={56} />
-          <span className="enck-sing-text">
-            <b>{lineTitle}</b>
-            <span>{lineSub}</span>
+  // Find by singing first, with what it heard beside it; then the interface and its inputs
+  const body = (
+    <div className="flex flex-col gap-6">
+      <button
+        type="button"
+        className={`enc-btn enck-row enck-sing-line ${zone === 'sing' ? 'is-focus' : ''}`}
+        onClick={() => {
+          setZone('sing');
+          void handleToggleFindVoice();
+        }}
+      >
+        <SingDisc state={isListening ? 'listening' : found ? 'found' : 'idle'} level={loudest} size={56} />
+        <span className="enck-sing-text">
+          <b>{isListening ? 'Listening…' : found ? `Found ${foundName}` : 'Find by singing'}</b>
+          <span>
+            {isListening
+              ? 'Sing into the mic you want to add'
+              : found
+                ? found.device
+                : cantListen
+                  ? "Can't listen to the inputs right now. Choose the input below."
+                  : heardNothing
+                    ? 'No voice heard. Sing a little louder, or choose the input below.'
+                    : 'Sing into your mic and it is found for you'}
           </span>
-          {isListening ? null : <span className="enck-sing-action">Listen again</span>}
-        </div>
-        {pickerRow}
-        {tiles}
-        {buttonsRow}
-      </div>
-    );
-  } else if (singing === 'banner') {
-    // A large Find by singing button on top; choosing by hand underneath
-    const heroTitle = isListening ? 'Listening…' : found ? `Found ${foundName}` : 'Find by singing';
-    const heroSub = isListening
-      ? 'Sing into the mic you want to add'
-      : found
-        ? `${found.device} · Press to listen again`
-        : cantListen
-          ? "Can't listen to the inputs right now"
-          : heardNothing
-            ? 'No voice heard. Sing a little louder and try again.'
-            : 'Sing into your mic and it is found for you';
-    body = (
-      <div className="flex flex-col gap-6">
-        <button
-          type="button"
-          className={`enc-btn enck-sing-hero ${isListening ? 'is-listening' : ''} ${zone === 'sing' ? 'is-focus' : ''}`}
-          onClick={() => {
-            setZone('sing');
-            if (isListening) setIsListening(false);
-            else listenAgain();
-          }}
-        >
-          <SingDisc state={isListening ? 'listening' : found ? 'found' : 'idle'} level={loudest} size={72} />
-          <span className="enck-sing-text">
-            <b>{heroTitle}</b>
-            <span>{heroSub}</span>
-          </span>
-        </button>
-        <p className="enck-sing-or">Or choose the input yourself</p>
-        {pickerRow}
-        {tiles}
-        {buttonsRow}
-      </div>
-    );
-  } else if (singing === 'screen' && stage === 'sing') {
-    // A screen of its own: one big listening mic
-    const bigTitle = found
-      ? `Found ${foundName}`
-      : cantListen
-        ? "Can't listen to the inputs right now"
-        : 'Sing into the mic you want to add';
-    const bigSub = found ? found.device : cantListen ? 'Choose the input yourself' : 'Any free input, on any interface';
-    body = (
-      <div className="flex flex-col gap-6">
-        <div className="enck-sing-stage">
-          <SingDisc state={isListening ? 'listening' : found ? 'found' : 'idle'} level={loudest} size={140} />
-          <b>{bigTitle}</b>
-          <span>{bigSub}</span>
-        </div>
-        {buttonsRow}
-      </div>
-    );
-  } else if (singing === 'button') {
-    // Find by singing first, with what it heard beside it; then the interface and its inputs
-    body = (
-      <div className="flex flex-col gap-6">
-        <button
-          type="button"
-          className={`enc-btn enck-row enck-sing-line ${zone === 'sing' ? 'is-focus' : ''}`}
-          onClick={() => {
-            setZone('sing');
-            void handleToggleFindVoice();
-          }}
-        >
-          <SingDisc state={isListening ? 'listening' : found ? 'found' : 'idle'} level={loudest} size={56} />
-          <span className="enck-sing-text">
-            <b>{isListening ? 'Listening…' : found ? `Found ${foundName}` : 'Find by singing'}</b>
-            <span>
-              {isListening
-                ? 'Sing into the mic you want to add'
-                : found
-                  ? found.device
-                  : cantListen
-                    ? "Can't listen to the inputs right now. Choose the input below."
-                    : heardNothing
-                      ? 'No voice heard. Sing a little louder, or choose the input below.'
-                      : 'Sing into your mic and it is found for you'}
-            </span>
-          </span>
-          <span className="enck-sing-action">{isListening ? 'Stop' : found ? 'Listen again' : 'Start'}</span>
-        </button>
-        <p className="enck-sing-divider">or choose the input yourself</p>
-        {pickerRow}
-        {tiles}
-        {buttonsRow}
-      </div>
-    );
-  } else {
-    body = (
-      <div className="flex flex-col gap-6">
-        {pickerRow}
-        {tiles}
-        {/* Status / feedback line */}
-        <p className="m-0 text-[21px] font-bold text-[var(--enc-text-2)] min-h-[28px]">
-          {foundText ? foundText : isListening ? 'Sing into the mic you want to add.' : ' '}
-        </p>
-        {buttonsRow}
-      </div>
-    );
-  }
+        </span>
+        <span className="enck-sing-action">{isListening ? 'Stop' : found ? 'Listen again' : 'Start'}</span>
+      </button>
+      <p className="enck-sing-divider">or choose the input yourself</p>
+      {pickerRow}
+      {tiles}
+      {buttonsRow}
+    </div>
+  );
 
   return (
     <Overlay title={title} scope="input-chooser" onClose={handleBack}>

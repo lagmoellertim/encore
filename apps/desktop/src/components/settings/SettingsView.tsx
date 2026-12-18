@@ -28,7 +28,7 @@ import { WhatsNewCard } from './about/WhatsNewCard';
 import { CreditsCard } from './about/CreditsCard';
 import { LicencesCard } from './about/LicencesCard';
 import { MicPageView } from './MicPageView';
-import { InputChooserView, type FindBySinging } from './InputChooserView';
+import { InputChooserView } from './InputChooserView';
 import { CalibrateLatencyView } from './CalibrateLatencyView';
 import type { CalibrationProgress } from './calibrationModel';
 import { VocalSplittingView, vocalSplittingSubtitle, type VocalSplittingViewProps } from './VocalSplittingView';
@@ -45,8 +45,6 @@ export type SettingsVocalSplittingProps = Omit<VocalSplittingViewProps, 'onBack'
  */
 
 export interface SettingsViewProps extends PluginsSectionProps {
-  /** How the input chooser offers Find by singing (design exploration; the workbench switches it). */
-  inputChooserSinging?: FindBySinging;
   settings: FullSettings;
   mics: Mic[];
   /** Live level of every mic, by mic number. */
@@ -129,7 +127,6 @@ export function SettingsView({
   onWatchInputDevices,
   onListenFreeInputs,
   onFindVoice,
-  inputChooserSinging,
   onAddMic,
   onChangeInput,
   onCalibrateOpen,
@@ -656,7 +653,6 @@ export function SettingsView({
 
           {/* Input Chooser Modal */}
           <InputChooserView
-            singing={inputChooserSinging}
             isOpen={chooserOpen}
             targetMic={chooserTargetMic}
             configuredMics={mics}
