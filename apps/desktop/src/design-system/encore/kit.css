@@ -12,7 +12,7 @@
 .enck-nav-item,
 .enck-button,
 .enck-iconbtn,
-.enck-cell {
+.enck-tile {
   outline: 3px solid transparent;
   outline-offset: 3px;
   transition:
@@ -25,7 +25,7 @@
 .enck-nav-item.is-focus,
 .enck-button.is-focus,
 .enck-iconbtn.is-focus,
-.enck-cell.is-focus {
+.enck-tile.is-focus {
   outline-color: var(--enc-ivory);
 }
 .enck-row.is-adjusting,
@@ -33,7 +33,7 @@
   outline-color: var(--enc-text-3);
 }
 [data-input-device='mouse']
-  :is(.enck-row, .enck-nav-item, .enck-button, .enck-iconbtn, .enck-cell).is-focus:not(:focus-visible) {
+  :is(.enck-row, .enck-nav-item, .enck-button, .enck-iconbtn, .enck-tile).is-focus:not(:focus-visible) {
   outline-color: transparent;
 }
 
@@ -300,6 +300,24 @@
   color: var(--enc-ivory);
   white-space: nowrap;
 }
+/* fill: arrows at the row's ends, the value centered in the space between, clipped rather than pushing */
+.enck-picker.is-fill {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+}
+.enck-picker.is-fill.is-adjusting {
+  transform: none;
+}
+.enck-picker.is-fill .enck-picker-value {
+  flex: 1;
+  min-width: 0;
+}
+.enck-picker.is-fill .enck-picker-value b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .enck-picker-value.is-color {
   flex-direction: row;
   justify-content: center;
@@ -485,61 +503,149 @@
 }
 
 /* Input grid */
-.enck-grid {
-  display: grid;
-  grid-template-columns: repeat(16, 56px);
-  gap: 8px;
-}
-.enck-cell {
+/* InputTiles' frame: two rows and a peek of the third at most, the rest scrolls, with Encore's own bar beside the
+   tiles (the system bar stays hidden on macOS until you scroll). The 6 px padding, taken back by the negative
+   margin, leaves room for the focus ring so the scroll edge doesn't cut it. */
+.enck-tiles-frame {
   position: relative;
-  height: 64px;
-  border-radius: var(--enc-r-s);
+}
+.enck-tiles-scroll {
+  margin: -6px;
+  padding: 6px;
+}
+.enck-tiles-frame.is-scrolling {
+  padding-right: 22px;
+}
+.enck-tiles-frame.is-scrolling .enck-tiles-scroll {
+  /* two rows and a third of the next, so it's plain there is more */
+  max-height: calc(2 * 96px + 2 * 12px + 32px + 6px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.enck-tiles-frame.is-scrolling .enck-tiles-scroll::-webkit-scrollbar {
+  display: none;
+}
+.enck-tiles-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 6px;
+  border-radius: var(--enc-r-pill);
+  background: var(--enc-raised);
+}
+.enck-tiles-bar i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: inherit;
+  background: var(--enc-line);
+  transition: top 0.12s var(--enc-ease-out);
+}
+.enc-reduce-motion .enck-tiles-bar i {
+  transition: none;
+}
+/* InputTiles: the tiles share the card's width (fewer inputs, wider tiles), up to 8 a row, 96 px tall. Each
+   shows its number and, under it, a horizontal level bar. */
+.enck-tiles {
+  display: grid;
+  grid-auto-rows: 96px;
+  gap: 12px;
+}
+.enck-tile {
+  position: relative;
+  min-width: 0;
+  padding: 0 16px;
+  border-radius: var(--enc-r-l);
   background: var(--enc-raised);
   color: var(--enc-text-2);
   font-family: var(--enc-display);
-  font-size: 20px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
 }
-.enck-cell.is-selected {
+:where(html[data-input-device='mouse']) .enck-tile:hover:not(.is-used):not(.is-selected) {
+  background: var(--enc-raised-2);
+}
+.enck-tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 26px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.enck-tiles.is-wide .enck-tile-label {
+  font-size: 24px;
+}
+/* The level: a rounded bar in the accent (the logo's vermilion), deepening to bright as it rises, with a soft glow. */
+.enck-tile-level {
+  align-self: stretch;
+  height: 8px;
+  border-radius: var(--enc-r-pill);
+  background: rgba(244, 239, 230, 0.08);
+}
+.enck-tiles.is-wide .enck-tile {
+  padding: 0 28px;
+}
+.enck-tile-level b {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--enc-accent), var(--enc-accent-bright));
+  box-shadow: 0 0 12px rgba(255, 64, 30, 0.45);
+  transition: width 60ms linear;
+}
+/* Selected: the ivory tile with ink type, like every chosen thing in Encore. The focus ring is the only outline. */
+.enck-tile.is-selected {
   background: var(--enc-ivory);
   color: var(--enc-ink);
 }
-.enck-cell.is-used {
-  opacity: 0.45;
+.enck-tile.is-selected .enck-tile-level {
+  background: rgba(20, 17, 15, 0.14);
+}
+.enck-tile.is-selected .enck-tile-level b {
+  box-shadow: none;
+}
+/* Taken by another mic: greyed out, its level grey too, and not selectable. Hovering it says which mic has it. */
+.enck-tile.is-used {
+  color: var(--enc-text-off);
   cursor: default;
 }
-.enck-cell.is-lit:not(.is-selected) {
-  color: var(--enc-ivory);
+.enck-tile.is-used .enck-tile-level {
+  opacity: 0.6;
+}
+.enck-tile.is-used .enck-tile-level b {
+  background: var(--enc-text-off);
+  box-shadow: none;
+}
+.enck-tile-tip.is-below {
+  top: 100%;
+}
+.enck-tile-tip {
+  display: none;
+  font-family: var(--enc-body);
+  letter-spacing: 0;
+  left: 50%;
+  top: 0;
+}
+:where(html[data-input-device='mouse']) .enck-tile.is-used:hover {
+  z-index: 3;
+}
+:where(html[data-input-device='mouse']) .enck-tile.is-used:hover .enck-tile-tip {
+  display: block;
+}
+.enck-tile.is-lit:not(.is-selected) {
   background: var(--enc-raised-2);
 }
-.enck-cell-dot {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.enck-cell-level {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 7px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(244, 239, 230, 0.12);
-  overflow: hidden;
-}
-.enck-cell-level b {
-  display: block;
-  height: 100%;
-  background: #2fbf8f;
-}
-.enck-cell.is-selected .enck-cell-level {
-  background: rgba(20, 17, 15, 0.15);
+.enc-reduce-motion .enck-tile-level b {
+  transition: none;
 }
 
 /* ---------------------------------------------------------------- mics */

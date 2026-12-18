@@ -122,6 +122,106 @@
   color: var(--enc-ink);
 }
 
+/* Input chooser, Find by singing: the row on top, its mic disc, and the rule under it */
+.enck-sing-disc {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  background: var(--enc-raised-2);
+  color: var(--enc-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.enck-sing-disc.is-listening {
+  background: var(--enc-accent);
+  color: var(--enc-ivory);
+}
+.enck-sing-disc.is-found {
+  background: var(--enc-ivory);
+  color: var(--enc-ink);
+}
+.enck-sing-disc > svg {
+  position: relative;
+}
+/* The ring: breathes while listening, and swells with the loudest free input */
+.enck-sing-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--enc-accent);
+  opacity: calc(0.18 + var(--level, 0) * 0.3);
+  transform: scale(calc(1.15 + var(--level, 0) * 0.45));
+  transition: transform 90ms linear;
+  animation: enck-sing-breathe 1.6s ease-in-out infinite;
+}
+@keyframes enck-sing-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(240, 76, 40, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(240, 76, 40, 0);
+  }
+}
+.enc-reduce-motion .enck-sing-ring {
+  animation: none;
+  transition: none;
+}
+.enck-sing-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+}
+.enck-sing-text b {
+  font-family: var(--enc-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--enc-ivory);
+}
+.enck-sing-text span {
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--enc-text-3);
+}
+
+/* The Find by singing row */
+.enck-sing-line {
+  min-height: 96px;
+  gap: 20px;
+}
+.enck-sing-action {
+  flex: none;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--enc-text-2);
+}
+
+/* The rule between singing and choosing by hand, with its words in the middle */
+.enck-sing-divider {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--enc-text-4);
+  white-space: nowrap;
+}
+.enck-sing-divider::before,
+.enck-sing-divider::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--enc-rule);
+}
+
 /* Plugins: the list's gap before its actions, and a plugin's page */
 .enck-plugin-gap {
   height: 10px;

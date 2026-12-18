@@ -1,5 +1,6 @@
 import {
   createElement,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -15,7 +16,7 @@ import { Glyph, cx, type Hint } from './components';
 import { Emoji } from './emoji';
 import { Icon, type IconName, type IconProps } from './icons';
 import { micColor, micColorName } from './mics';
-import { stepMicColor } from './logic';
+import { inputTileLayout, stepMicColor } from './logic';
 
 /*
  * Encore's screen and control components (2026-11-14). They keep the props of the components the screens were
@@ -579,6 +580,7 @@ export function Picker({
   onChange,
   label,
   adjusting,
+  fill,
   className,
 }: {
   options: string[];
@@ -587,13 +589,15 @@ export function Picker({
   label?: string;
   focused?: boolean;
   adjusting?: boolean;
+  /** Takes the whole width: arrows at the ends, the value centered between them, so a longer name moves nothing. */
+  fill?: boolean;
   className?: string;
 }) {
   const i = clamp(value, 0, Math.max(0, options.length - 1));
   const set = (n: number) => onChange?.((n + options.length) % options.length);
   return (
     <div
-      className={cx('enck-picker', adjusting && 'is-adjusting', className)}
+      className={cx('enck-picker', fill && 'is-fill', adjusting && 'is-adjusting', className)}
       role="group"
       aria-label={label}
       onClick={(e) => e.stopPropagation()}
@@ -808,11 +812,19 @@ export function MicColorGrid({
 }
 
 /** An interface's inputs as numbered cells, 16 a row, each with a thin live level; inputs other mics use show their colour. */
-export function InputGrid({
+/** Rows InputTiles shows whole; more scroll, with a peek of the next (kit.css .enck-tiles-scroll follows this). */
+const INPUT_TILES_VISIBLE_ROWS = 2;
+
+/**
+ * The inputs of one interface as tiles that share the card's width: fewer inputs make wider tiles. Each tile
+ * has its number and a horizontal level bar under it; wide tiles name the input ("Input 1").
+ */
+export function InputTiles({
   inputs,
   selected = 1,
   onSelect,
   used = {},
+  usedBy = {},
   litChannel,
   levels = {},
   focused,
@@ -822,45 +834,91 @@ export function InputGrid({
   selected?: number;
   onSelect?: (channel: number) => void;
   used?: Record<number, MicColor> | Map<number, MicColor>;
+  /** The number of the mic on each used input, to name it on the tile. */
+  usedBy?: Record<number, number>;
   litChannel?: number | null;
   levels?: Record<number, number>;
   focused?: boolean;
   className?: string;
 }) {
   const usedMap: Record<number, MicColor> = used instanceof Map ? Object.fromEntries(used.entries()) : used;
-  const cells = [];
+  const { columns, rows } = inputTileLayout(inputs);
+  const wide = columns <= 4;
+  const scrolls = rows > INPUT_TILES_VISIBLE_ROWS;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // A taken tile's tooltip opens below it when there's no room above inside the scrolling frame
+  const [tipBelow, setTipBelow] = useState<number | null>(null);
+  // Encore's own scroll bar: system scroll bars on macOS stay hidden until you scroll, so nothing would say there is more
+  const [thumb, setThumb] = useState({ top: 0, size: 1 });
+  const measure = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollHeight <= el.clientHeight) return setThumb({ top: 0, size: 1 });
+    setThumb({ top: el.scrollTop / el.scrollHeight, size: el.clientHeight / el.scrollHeight });
+  }, []);
+  useEffect(measure, [measure, inputs, scrolls]);
+
+  // Keep the selected input in view as the cursor moves through rows that scroll
+  useEffect(() => {
+    if (!scrolls) return;
+    scrollRef.current?.querySelector('.enck-tile.is-selected')?.scrollIntoView({ block: 'nearest' });
+  }, [scrolls, selected, inputs]);
+  const tiles = [];
   for (let c = 1; c <= inputs; c++) {
     const mic = usedMap[c];
     const on = c === selected;
-    cells.push(
+    tiles.push(
       <button
         key={c}
         type="button"
         className={cx(
-          'enc-btn enck-cell',
+          'enc-btn enck-tile',
           mic && 'is-used',
           on && 'is-selected',
           on && focused && 'is-focus',
           litChannel === c && 'is-lit'
         )}
         {...focusAttrs(on && focused)}
-        disabled={!!mic}
+        // aria-disabled, not disabled: a disabled button gets no hover, and the hover shows who has the input
+        aria-disabled={mic ? true : undefined}
         tabIndex={-1}
         aria-pressed={on}
-        aria-label={`Input ${c}${mic ? `, used by the ${mic} mic` : ''}${litChannel === c ? ', sound coming in' : ''}`}
+        aria-label={`Input ${c}${mic ? `, used by ${usedBy[c] ? `Mic ${usedBy[c]}` : `the ${mic} mic`}` : ''}${litChannel === c ? ', sound coming in' : ''}`}
         onClick={() => !mic && onSelect?.(c)}
+        onPointerEnter={(e) => {
+          if (!mic || !scrolls || !scrollRef.current) return;
+          const room = e.currentTarget.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top;
+          setTipBelow(room < 60 ? c : null);
+        }}
       >
-        {mic ? <i className="enck-cell-dot" style={{ background: micColor(mic) }} aria-hidden="true" /> : null}
-        <span>{c}</span>
-        <span className="enck-cell-level" aria-hidden="true">
+        <span className="enck-tile-label">{wide ? `Input ${c}` : c}</span>
+        <span className="enck-tile-level" aria-hidden="true">
           <b style={{ width: `${Math.round(clamp(levels[c] ?? 0, 0, 1) * 100)}%` }} />
         </span>
+        {mic ? (
+          <span className={cx('enck-emoji-tip enck-tile-tip', tipBelow === c && 'is-below')} role="tooltip">
+            {usedBy[c] ? `Used by Mic ${usedBy[c]}` : 'Used by another mic'}
+          </span>
+        ) : null}
       </button>
     );
   }
   return (
-    <div className={cx('enck-grid', className)} role="grid" aria-label="Audio inputs">
-      {cells}
+    <div className={cx('enck-tiles-frame', scrolls && 'is-scrolling', className)}>
+      <div ref={scrollRef} className="enck-tiles-scroll" onScroll={measure}>
+        <div
+          className={cx('enck-tiles', wide && 'is-wide')}
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          role="grid"
+          aria-label="Audio inputs"
+        >
+          {tiles}
+        </div>
+      </div>
+      {scrolls ? (
+        <span className="enck-tiles-bar" aria-hidden="true">
+          <i style={{ top: `${thumb.top * 100}%`, height: `${thumb.size * 100}%` }} />
+        </span>
+      ) : null}
     </div>
   );
 }
