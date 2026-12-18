@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (2026-12-18)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Features
+* feat(mics): redesign the input chooser around Find by singing by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/90
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.4.0...v0.5.0
+
 ## 0.4.0 (2026-12-17)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
