@@ -26,7 +26,9 @@ export function moveInputGrid(
   current: number,
   direction: 'left' | 'right' | 'up' | 'down',
   totalInputs: number,
-  usedChannels: Set<number> | number[] | Record<number, unknown>
+  usedChannels: Set<number> | number[] | Record<number, unknown>,
+  /** Inputs per row, as the grid draws them. */
+  columns = 16
 ): { next: number; leave?: 'up' | 'down' } {
   const usedSet =
     usedChannels instanceof Set
@@ -59,28 +61,41 @@ export function moveInputGrid(
   }
 
   if (direction === 'up') {
-    const target = current - 16;
+    const target = current - columns;
     if (target < 1) {
       return { next: current, leave: 'up' };
     }
     const sorted = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
-    if (sorted.length > 0 && Math.abs(sorted[0] - target) < 16) {
+    if (sorted.length > 0 && Math.abs(sorted[0] - target) < columns) {
       return { next: sorted[0] };
     }
     return { next: current, leave: 'up' };
   }
 
   if (direction === 'down') {
-    const target = current + 16;
+    const target = current + columns;
     if (target > totalInputs) {
       return { next: current, leave: 'down' };
     }
     const sorted = [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
-    if (sorted.length > 0 && Math.abs(sorted[0] - target) < 16) {
+    if (sorted.length > 0 && Math.abs(sorted[0] - target) < columns) {
       return { next: sorted[0] };
     }
     return { next: current, leave: 'down' };
   }
 
   return { next: current };
+}
+
+/** At most this many inputs a row in InputTiles. */
+const INPUT_TILES_PER_ROW = 8;
+
+/**
+ * How InputTiles lays out this many inputs: as few rows as fit 8 a row, the inputs shared evenly between them
+ * (12 is two rows of 6), and the tiles stretched across the row, so 1 input is one wide tile.
+ */
+export function inputTileLayout(inputs: number): { columns: number; rows: number } {
+  const n = Math.max(1, inputs);
+  const rows = Math.ceil(n / INPUT_TILES_PER_ROW);
+  return { columns: Math.ceil(n / rows), rows };
 }

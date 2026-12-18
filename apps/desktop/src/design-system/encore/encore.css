@@ -9,6 +9,9 @@
   --enc-ink: #14110f;
   --enc-ivory: #f4efe6;
   --enc-white: #ffffff;
+  /* The accent: the vermilion of the logo's spotlight beam (encore-symbol.svg), deep to bright */
+  --enc-accent: #f04c28;
+  --enc-accent-bright: #ff401e;
   /* Raised surfaces on the stage, lightest last */
   --enc-panel: #1b1714;
   --enc-raised: #211d1a;
