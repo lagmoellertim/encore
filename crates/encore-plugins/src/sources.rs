@@ -4,6 +4,7 @@ pub mod merge;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -32,6 +33,8 @@ pub struct StoreShelfData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
     pub more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
     pub loading: bool,
 }
 
@@ -42,6 +45,8 @@ pub struct StoreSearchResult {
     pub more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -138,26 +143,42 @@ impl SourceManager {
             ready
         };
 
+        // A merged page can contain different numbers of songs from each source.
+        // Only send each plugin its own opaque cursor, skipping exhausted sources.
+        let cursors = cursor
+            .and_then(|c| c.strip_prefix("sources:"))
+            .map(serde_json::from_str::<BTreeMap<String, String>>)
+            .transpose()
+            .map_err(|_| PluginError::Internal("Invalid source cursor".into()))?;
+        let target_sources: Vec<_> = target_sources
+            .into_iter()
+            .filter(|s| cursors.as_ref().is_none_or(|map| map.contains_key(&s.id)))
+            .collect();
         if target_sources.is_empty() {
             return Ok(StoreSearchResult {
                 songs: Vec::new(),
                 more: false,
                 next_cursor: None,
+                total: None,
             });
         }
 
-        let search_params = crate::protocol::SearchParams {
+        let mut search_params = crate::protocol::SearchParams {
             query: query.map(|q| q.to_string()),
             sort: sort.map(|s| s.to_string()),
             cursor: cursor.map(|c| c.to_string()),
             limit: limit.unwrap_or(30),
         };
 
+        let count = target_sources.len();
         let mut set = tokio::task::JoinSet::new();
         for source in target_sources {
             let host = self.host.clone();
             let src_id = source.id.clone();
             let src_name = source.name.clone();
+            if let Some(map) = &cursors {
+                search_params.cursor = map.get(&src_id).cloned();
+            }
             let params_val = serde_json::to_value(&search_params).unwrap_or(Value::Null);
 
             set.spawn(async move {
@@ -200,11 +221,18 @@ impl SourceManager {
                 songs: Vec::new(),
                 more: false,
                 next_cursor: None,
+                total: None,
             });
         }
 
-        let mut any_more = false;
-        let mut single_next_cursor = None;
+        let total = if cursor.is_none() && successful.len() == count {
+            successful
+                .iter()
+                .try_fold(0_u64, |sum, (_, _, page)| sum.checked_add(page.total?))
+        } else {
+            None
+        };
+        let mut next = BTreeMap::new();
 
         let mut raw_per_source = Vec::new();
         let mut per_source_songs = Vec::new();
@@ -217,11 +245,8 @@ impl SourceManager {
                         .insert((src_id.clone(), r.id.clone()), p.clone());
                 }
             }
-            if sr.next_cursor.is_some() {
-                any_more = true;
-                if successful.len() == 1 {
-                    single_next_cursor = sr.next_cursor.clone();
-                }
+            if let Some(token) = &sr.next_cursor {
+                next.insert(src_id, token);
             }
             raw_per_source.push((src_id.clone(), sr.results.clone()));
             let grouped = group_versions(src_id, src_name, sr.results.clone());
@@ -257,21 +282,14 @@ impl SourceManager {
             });
         }
 
-        let next_cursor = if successful.len() == 1 {
-            single_next_cursor
-        } else if any_more {
-            // Simple offset cursor for multi-source
-            let next_offset = cursor.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0)
-                + limit.unwrap_or(30) as usize;
-            Some(next_offset.to_string())
-        } else {
-            None
-        };
+        let next_cursor =
+            (!next.is_empty()).then(|| format!("sources:{}", serde_json::json!(next)));
 
         Ok(StoreSearchResult {
             songs: merged_songs,
-            more: any_more,
+            more: next_cursor.is_some(),
             next_cursor,
+            total,
         })
     }
 
@@ -310,11 +328,11 @@ impl SourceManager {
         let search_res = self
             .search(None, Some(sort), cursor, Some(30), cover_callback)
             .await?;
-        let total = search_res.songs.len() as u64;
         Ok(StoreShelfData {
             sort: sort.to_string(),
             songs: search_res.songs,
-            total: Some(total),
+            total: search_res.total,
+            next_cursor: search_res.next_cursor,
             more: search_res.more,
             loading: false,
         })
