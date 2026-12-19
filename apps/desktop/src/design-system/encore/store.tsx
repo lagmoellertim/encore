@@ -397,6 +397,7 @@ export interface StoreCardProps {
   errorMessage?: string;
   onPrimary?: () => void;
   onVersions?: () => void;
+  onArtist?: () => void;
   className?: string;
   style?: CSSProperties;
   song?: {
@@ -544,11 +545,24 @@ export function StoreCard(props: StoreCardProps) {
             {title}
           </Marquee>
         </h1>
-        <div className="encl-artist">
-          <Marquee key={artist} active={!still}>
-            {artist}
-          </Marquee>
-        </div>
+        {props.onArtist ? (
+          <button
+            type="button"
+            className="enc-btn encl-artist gs-artist"
+            onClick={props.onArtist}
+            aria-label={`Explore ${artist}`}
+          >
+            <Marquee key={artist} active={!still}>
+              {artist}
+            </Marquee>
+          </button>
+        ) : (
+          <div className="encl-artist">
+            <Marquee key={artist} active={!still}>
+              {artist}
+            </Marquee>
+          </div>
+        )}
       </div>
 
       {chips.length ? (

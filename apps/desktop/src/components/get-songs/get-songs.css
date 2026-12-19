@@ -539,3 +539,23 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.gs .gs-artist {
+  display: block;
+  text-align: start;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+.gs-artist-actions {
+  width: 720px;
+}
+.gs-artist-actions .enc-pill-btn {
+  align-self: flex-start;
+}
+.gs-artist-actions .gs-versions-head > div {
+  min-width: 0;
+  overflow: hidden;
+}

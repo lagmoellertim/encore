@@ -1,3 +1,4 @@
+import { sameArtist, similarSongs } from './artists';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAction, useInputDevice, useScope } from '../../input';
 import {
@@ -183,6 +184,14 @@ export function GetSongsView(props: GetSongsViewProps) {
   /* ---- Discover: shelves ---- */
   const blocked = usable.length === 0;
 
+  const [artistMenu, setArtistMenu] = useState<StoreSong | null>(null);
+  const [relatedTo, setRelatedTo] = useState<StoreSong | null>(null);
+  const [artistOnly, setArtistOnly] = useState('');
+  const catalog = useMemo(
+    () => Array.from(byKey.values()).filter((song) => usableIds.has(song.sourceId)),
+    [byKey, usableIds]
+  );
+  const related = useMemo(() => (artistMenu ? similarSongs(artistMenu, catalog) : undefined), [artistMenu, catalog]);
   const shown = useMemo(() => {
     return (shelves as LegacyShelf[]).map((s) => {
       const rawSongs: StoreSong[] = s.songs ?? s.results ?? [];
@@ -214,12 +223,23 @@ export function GetSongsView(props: GetSongsViewProps) {
     });
 
   /* ---- Category: See all full list ---- */
+  const similar = useMemo(() => (relatedTo ? similarSongs(relatedTo, catalog) : undefined), [relatedTo, catalog]);
   const catShelf =
-    view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
-  const catResults = useMemo(() => {
-    if (!catShelf) return [];
-    return catShelf.results.slice(0, 40);
-  }, [catShelf]);
+    view.kind === 'category' && view.shelfId === 'related' && similar && relatedTo
+      ? {
+          name: `More like ${relatedTo.artist}`,
+          why: `Other artists · ${similar.reason}`,
+          results: similar.songs,
+          total: similar.songs.length,
+          from: [],
+          sort: 'newest' as const,
+          more: false,
+          id: 'related',
+        }
+      : view.kind === 'category'
+        ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId)
+        : undefined;
+  const catResults = catShelf?.id === 'related' ? catShelf.results : (catShelf?.results.slice(0, 40) ?? []);
   const [catAt, setCatAt] = useState(0);
 
   /* ---- Search ---- */
@@ -231,16 +251,20 @@ export function GetSongsView(props: GetSongsViewProps) {
 
   const results = useMemo(() => {
     if (searchResults !== undefined && searchResults !== null) {
-      return searchResults;
+      return artistOnly ? searchResults.filter((song) => sameArtist(song.artist, artistOnly)) : searchResults;
     }
     const q = query.trim().toLowerCase();
     if (!q) return [];
     const all = Array.from(byKey.values());
     return all
       .filter((r) => usableIds.has(r.sourceId))
-      .filter((r) => r.title.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q))
+      .filter((r) =>
+        artistOnly
+          ? sameArtist(r.artist, artistOnly)
+          : r.title.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q)
+      )
       .slice(0, 30);
-  }, [searchResults, query, byKey, usableIds]);
+  }, [searchResults, query, byKey, usableIds, artistOnly]);
 
   const searching = tab === 'discover' && view.kind === 'search';
   useScope('gs-keys', searching && !typing && searchZone === 'keys');
@@ -326,7 +350,15 @@ export function GetSongsView(props: GetSongsViewProps) {
     setSearchRow(0);
   };
 
-  const goHome = () => setView({ kind: 'home' });
+  const goHome = () => {
+    setRelatedTo(null);
+    if (artistOnly) {
+      setArtistOnly('');
+      setQuery('');
+      onSearch?.('');
+    }
+    setView({ kind: 'home' });
+  };
 
   const openVersions = (r: StoreSong | undefined) => {
     if (!r) return;
@@ -337,7 +369,41 @@ export function GetSongsView(props: GetSongsViewProps) {
     setVersionsOf(r);
   };
 
-  const enabled = { enabled: !versionsOf };
+  const enabled = { enabled: !versionsOf && !artistMenu };
+
+  const artistActions = artistMenu
+    ? [
+        {
+          label: `More by ${artistMenu.artist}`,
+          detail: 'Search all song sources',
+          run: () => {
+            openSearch();
+
+            setArtistOnly(artistMenu.artist);
+            setQuery(artistMenu.artist);
+            setSearchZone('results');
+            onSearch?.(artistMenu.artist);
+          },
+        },
+        ...(related?.songs.length
+          ? [
+              {
+                label: `More like ${artistMenu.artist}`,
+                detail: `Other artists · ${related.reason}`,
+                run: () => {
+                  goHome();
+                  setCatAt(0);
+                  setRelatedTo(artistMenu);
+                  setView({ kind: 'category', shelfId: 'related' });
+                },
+              },
+            ]
+          : []),
+        ...(artistMenu.versions?.length > 1
+          ? [{ label: 'Versions', detail: 'Choose a chart', run: () => openVersions(artistMenu) }]
+          : []),
+      ]
+    : [];
 
   useAction(
     'move',
@@ -367,7 +433,7 @@ export function GetSongsView(props: GetSongsViewProps) {
         if (dir === 'down') {
           setCatAt((i) => {
             const next = i + cols < n ? i + cols : i;
-            if (next >= n - cols && catShelf) onLoadMore?.(catShelf.sort);
+            if (next >= n - cols && catShelf?.more) onLoadMore?.(catShelf.sort);
             return next;
           });
         }
@@ -426,7 +492,8 @@ export function GetSongsView(props: GetSongsViewProps) {
         }
         return;
       }
-      openVersions(focused);
+      if (focused?.artist.trim()) setArtistMenu(focused);
+      else openVersions(focused);
     },
     enabled
   );
@@ -441,7 +508,7 @@ export function GetSongsView(props: GetSongsViewProps) {
     () => {
       hoveredRef.current = false;
       if (tab === 'downloads') return setTab('discover');
-      if (view.kind === 'search' && !typing && searchZone === 'results') return setSearchZone('keys');
+      if (view.kind === 'search' && !artistOnly && !typing && searchZone === 'results') return setSearchZone('keys');
       if (view.kind !== 'home') return goHome();
       onBack();
     },
@@ -642,6 +709,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                 maxLength={40}
                 onChange={(e) => {
                   const val = e.target.value;
+                  setArtistOnly('');
                   setQuery(val);
                   setSearchRow(0);
                   onSearch?.(val);
@@ -669,12 +737,14 @@ export function GetSongsView(props: GetSongsViewProps) {
                   scope="gs-keys"
                   onChar={(ch) => {
                     const next = (query + ch.toLowerCase()).slice(0, 24);
+                    setArtistOnly('');
                     setQuery(next);
                     setSearchRow(0);
                     onSearch?.(next);
                   }}
                   onDelete={() => {
                     const next = query.slice(0, -1);
+                    setArtistOnly('');
                     setQuery(next);
                     onSearch?.(next);
                   }}
@@ -899,6 +969,7 @@ export function GetSongsView(props: GetSongsViewProps) {
           get(focused);
         }
       }}
+      onArtist={tab === 'discover' && focused.artist.trim() ? () => setArtistMenu(focused) : undefined}
       onVersions={() => openVersions(focused)}
     />
   ) : view.kind === 'home' && tab === 'discover' && !blocked && rows[rowAt] && col === rows[rowAt].results.length ? (
@@ -959,13 +1030,16 @@ export function GetSongsView(props: GetSongsViewProps) {
             ) : rows[rowAt] && view.kind === 'home' ? (
               <Hint action="confirm" label="See all" main />
             ) : null}
-            {focused &&
-            (Array.isArray(focused.versions)
-              ? focused.versions.length
-              : (((focused as LegacySong).versions as number | undefined) ?? 1)) > 1 ? (
+            {focused?.artist.trim() ? (
+              <Hint action="secondary" label="More" />
+            ) : focused &&
+              (Array.isArray(focused.versions)
+                ? focused.versions.length
+                : (((focused as LegacySong).versions as number | undefined) ?? 1)) > 1 ? (
               <Hint action="secondary" label="Versions" />
             ) : null}
             {!searching ? <Hint action="search" label="Search" /> : null}
+            {view.kind === 'home' ? <Hint action="options" label="Filters" /> : null}
           </>
         )}
       </div>
@@ -1002,6 +1076,11 @@ export function GetSongsView(props: GetSongsViewProps) {
       </div>
       {hints}
 
+      {artistMenu && (
+        <Overlay title={artistMenu.artist} scope="gs-artist" onClose={() => setArtistMenu(null)}>
+          <ArtistActions song={artistMenu} actions={artistActions} close={() => setArtistMenu(null)} />
+        </Overlay>
+      )}
       {versionsOf ? (
         <VersionsOverlay
           r={versionsOf}
@@ -1127,5 +1206,59 @@ function VersionsInner({
         </div>
       </footer>
     </div>
+  );
+}
+
+function ArtistActions({
+  song,
+  actions,
+  close,
+}: {
+  song: StoreSong;
+  actions: { label: string; detail: string; run: () => void }[];
+  close: () => void;
+}) {
+  const [at, setAt] = useState(0);
+  const pick = (index: number) => {
+    close();
+    actions[index].run();
+  };
+  useAction(
+    'move',
+    (dir) => {
+      if (dir === 'up') setAt((i) => Math.max(0, i - 1));
+      if (dir === 'down') setAt((i) => Math.min(actions.length - 1, i + 1));
+    },
+    { scope: 'gs-artist' }
+  );
+  useAction('confirm', () => pick(at), { scope: 'gs-artist' });
+  return (
+    <section className="gs-versions gs-artist-actions" style={{ '--song': cardColor(song.color) } as CSSProperties}>
+      <div className="gs-versions-head">
+        <RowCover cover={song.cover} title={song.title} />
+        <div>
+          <h2>{song.artist}</h2>
+          <span className="gs-versions-artist">{song.title}</span>
+        </div>
+      </div>
+      {actions.map(({ label, detail }, i) => (
+        <button
+          type="button"
+          key={label}
+          className={cx('enc-btn enck-row', i === at && 'is-focus')}
+          {...(i === at ? { 'data-focus': '' } : {})}
+          onMouseMove={() => setAt(i)}
+          onClick={() => pick(i)}
+        >
+          <span className="enck-row-label">
+            <span className="enck-row-title">{label}</span>
+            <span className="enck-row-sub">{detail}</span>
+          </span>
+        </button>
+      ))}
+      <button className="enc-btn enc-pill-btn" type="button" onClick={close}>
+        <Glyph action="back" /> Back
+      </button>
+    </section>
   );
 }
