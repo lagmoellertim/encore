@@ -216,10 +216,7 @@ export function GetSongsView(props: GetSongsViewProps) {
   /* ---- Category: See all full list ---- */
   const catShelf =
     view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
-  const catResults = useMemo(() => {
-    if (!catShelf) return [];
-    return catShelf.results.slice(0, 40);
-  }, [catShelf]);
+  const catResults = catShelf?.results ?? [];
   const [catAt, setCatAt] = useState(0);
 
   /* ---- Search ---- */
@@ -326,7 +323,21 @@ export function GetSongsView(props: GetSongsViewProps) {
     setSearchRow(0);
   };
 
-  const goHome = () => setView({ kind: 'home' });
+  const goHome = () => {
+    props.onEndBrowse?.();
+    setCatAt(0);
+    setQuery('');
+    setSearchRow(0);
+    setView({ kind: 'home' });
+  };
+  const browsing = view.kind === 'home' ? rows[rowAt] : catShelf;
+  const prefetch = tab === 'discover' && browsing?.more && !browsing.loading ? browsing.sort : null;
+  const { onPrefetch } = props;
+  useEffect(() => {
+    if (!prefetch || !onPrefetch) return;
+    const timer = window.setTimeout(() => onPrefetch(prefetch), 300);
+    return () => window.clearTimeout(timer);
+  }, [prefetch, onPrefetch, browsing?.results.length]);
 
   const openVersions = (r: StoreSong | undefined) => {
     if (!r) return;
@@ -683,7 +694,15 @@ export function GetSongsView(props: GetSongsViewProps) {
                 <p className="encl-help">Searches every song source at once. Press Done to go to the results.</p>
               </div>
             )}
-            <div className="encl-results" aria-label="Results" ref={resultsRef}>
+            <div
+              className="encl-results"
+              aria-label="Results"
+              ref={resultsRef}
+              onScroll={(e) => {
+                const box = e.currentTarget;
+                if (box.scrollHeight - box.scrollTop <= box.clientHeight + 150) onLoadMoreResults?.();
+              }}
+            >
               {results.map((r, row) => {
                 const on = row === searchFocusRow;
                 const p = primary(r);
@@ -761,7 +780,15 @@ export function GetSongsView(props: GetSongsViewProps) {
             <span>Discover</span>
           </button>
         </div>
-        <div className="gs-cat" ref={catRef}>
+        <div
+          className="gs-cat"
+          ref={catRef}
+          onScroll={(e) => {
+            const box = e.currentTarget;
+            if (catShelf.more && box.scrollHeight - box.scrollTop <= box.clientHeight + 200)
+              onLoadMore?.(catShelf.sort);
+          }}
+        >
           <div className="gs-cat-grid">
             {catResults.map((r, i) => (
               <div key={songKey(r)} data-cat-index={i}>

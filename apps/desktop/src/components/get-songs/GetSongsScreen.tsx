@@ -75,6 +75,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewPlayingRef = useRef<boolean>(false);
+  const firstPages = useRef(new Map<StoreSort, { length: number; more: boolean; total?: number }>());
+  const buffered = useRef(new Map<StoreSort, ReturnType<typeof storeShelf>>());
   const shelfCursorsRef = useRef<Record<string, string | null>>({});
   const searchCursorRef = useRef<string | null>(null);
   const currentQueryRef = useRef<string>('');
@@ -154,6 +156,9 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   // 3. Load shelves when sources change
   useEffect(() => {
+    firstPages.current.clear();
+    shelfCursorsRef.current = {};
+    buffered.current.clear();
     const readySources = sources.filter((s) => (s.readiness ? s.readiness.ready : true));
     if (readySources.length === 0) {
       setShelves([]);
@@ -185,7 +190,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       storeShelf(sort, null)
         .then((res) => {
           if (cancelled) return;
-          shelfCursorsRef.current[sort] = res.songs.length.toString();
+          firstPages.current.set(sort, { length: res.songs.length, more: res.more, total: res.total ?? undefined });
+          shelfCursorsRef.current[sort] = res.more ? res.songs.length.toString() : null;
           setShelves((prev) =>
             prev.map((sh) =>
               sh.sort === sort
@@ -212,14 +218,29 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     };
   }, [sources]);
 
-  // 4. Load more songs on a shelf
+  const handlePrefetch = useCallback((sort: StoreSort) => {
+    const cursor = shelfCursorsRef.current[sort];
+    if (!cursor || buffered.current.has(sort)) return;
+    const page = storeShelf(sort, cursor);
+    buffered.current.set(sort, page);
+    void page.catch(() => {
+      if (buffered.current.get(sort) === page) buffered.current.delete(sort);
+    });
+  }, []);
+
   const handleLoadMore = useCallback((sort: StoreSort) => {
+    const cursors = shelfCursorsRef.current;
+    const cursor = cursors[sort];
+    if (!cursor) return;
+    cursors[sort] = null;
     setShelves((prev) => prev.map((sh) => (sh.sort === sort ? { ...sh, loading: true } : sh)));
-    const cursor = shelfCursorsRef.current[sort] ?? null;
-    storeShelf(sort, cursor)
+    const page = buffered.current.get(sort) ?? storeShelf(sort, cursor);
+    buffered.current.delete(sort);
+    page
       .then((res) => {
+        if (cursors !== shelfCursorsRef.current) return;
         const nextOffset = ((cursor ? parseInt(cursor, 10) : 0) + res.songs.length).toString();
-        shelfCursorsRef.current[sort] = nextOffset;
+        cursors[sort] = res.more && nextOffset !== cursor ? nextOffset : null;
 
         setShelves((prev) =>
           prev.map((sh) => {
@@ -237,18 +258,40 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
         );
       })
       .catch((err) => {
+        if (cursors !== shelfCursorsRef.current) return;
+        cursors[sort] = cursor;
         console.warn(`Failed to load more for shelf ${sort}:`, err);
         setShelves((prev) => prev.map((sh) => (sh.sort === sort ? { ...sh, loading: false } : sh)));
       });
   }, []);
 
+  const endBrowse = useCallback(() => {
+    // Drop buffered pages and invalidate pending responses together.
+    buffered.current.clear();
+    const first = new Map(firstPages.current);
+    shelfCursorsRef.current = Object.fromEntries(
+      [...first].map(([sort, page]) => [sort, page.more ? String(page.length) : null])
+    );
+    setShelves((prev) =>
+      prev.map((sh) => {
+        const page = first.get(sh.sort);
+        return page
+          ? { ...sh, songs: sh.songs.slice(0, page.length), more: page.more, total: page.total, loading: false }
+          : sh;
+      })
+    );
+    currentQueryRef.current = '';
+    searchCursorRef.current = null;
+    setSearchResults(null);
+  }, []);
+
   // 5. Search
   const handleSearch = useCallback((query: string) => {
     currentQueryRef.current = query;
+    searchCursorRef.current = null;
     const trimmed = query.trim();
     if (!trimmed) {
       setSearchResults(null);
-      searchCursorRef.current = null;
       return;
     }
 
@@ -271,6 +314,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     const query = currentQueryRef.current.trim();
     if (!cursor || !query) return;
 
+    searchCursorRef.current = null;
     storeSearch(query, cursor)
       .then((res) => {
         if (currentQueryRef.current.trim() !== query) return;
@@ -282,7 +326,10 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
           return [...prev, ...newSongs];
         });
       })
-      .catch((err) => console.warn('Failed to load more search results:', err));
+      .catch((err) => {
+        if (currentQueryRef.current.trim() === query) searchCursorRef.current = cursor;
+        console.warn('Failed to load more search results:', err);
+      });
   }, []);
 
   // 6. Preview audio management (150ms debounce)
@@ -397,6 +444,8 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       previewPlaying={previewPlaying}
       reduceMotion={settings.reduce_motion}
       start={initialTab === 'downloads' ? { view: 'downloads' } : { view: 'discover' }}
+      onEndBrowse={endBrowse}
+      onPrefetch={handlePrefetch}
       onLoadMore={handleLoadMore}
       onSearch={handleSearch}
       onLoadMoreResults={handleLoadMoreResults}

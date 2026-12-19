@@ -539,3 +539,18 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.gs .encl-results,
+.gs .gs-cat,
+.gs .gs-home,
+.gs .gs-row-track {
+  scrollbar-width: none;
+}
+.gs .encl-results,
+.gs .gs-cat,
+.gs .gs-home {
+  overflow-y: auto;
+}
+.gs .gs-row-track {
+  overflow-x: auto;
+}

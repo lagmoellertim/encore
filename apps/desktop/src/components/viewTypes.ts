@@ -681,6 +681,8 @@ export interface GetSongsViewProps {
   openVersions?: string | null;
   loading?: boolean;
   toasts?: { id: number | string; message: string }[];
+  onEndBrowse?: () => void;
+  onPrefetch?: (sort: StoreSort) => void;
   onLoadMore?: (sort: StoreSort) => void;
   onSearch?: (query: string) => void;
   onLoadMoreResults?: () => void;
