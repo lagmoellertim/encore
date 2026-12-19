@@ -1,3 +1,4 @@
+import { rankedDecade } from './collections';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAction, useInputDevice, useScope } from '../../input';
 import {
@@ -199,11 +200,14 @@ export function GetSongsView(props: GetSongsViewProps) {
     });
   }, [shelves, usable, usableIds]);
 
-  const rows = shown.filter((s) => loading || s.results.length);
+  const rows = shown
+    .filter((s) => loading || s.results.length)
+    .map((s) => (s.id.startsWith('decade-') ? { ...s, results: s.results.slice(0, Math.max(1, cols - 1)) } : s));
   const focusRows = loading ? [] : rows.map((s, i) => (s.results.length ? i : -1)).filter((i) => i >= 0);
-  const [rowAt, setRowAt] = useState(() => focusRows[0] ?? 0);
+  const [selectedRow, setRowAt] = useState(0);
+  const rowAt = Math.min(selectedRow, Math.max(0, rows.length - 1));
   const [colAt, setColAt] = useState<number[]>(() => rows.map(() => 0));
-  const col = colAt[rowAt] ?? 0;
+  const col = Math.min(colAt[rowAt] ?? 0, rows[rowAt]?.results.length ?? 0);
   // The column list starts empty while the shelves load, so a row past its end must grow it, or the move is lost.
   const setCol = (row: number, c: number) =>
     setColAt((prev) => {
@@ -214,13 +218,26 @@ export function GetSongsView(props: GetSongsViewProps) {
     });
 
   /* ---- Category: See all full list ---- */
-  const catShelf =
-    view.kind === 'category' ? shown.find((s) => s.id === view.shelfId || s.sort === view.shelfId) : undefined;
+  const catShelf = view.kind === 'category' ? shown.find((s) => s.id === view.shelfId) : undefined;
   const catResults = useMemo(() => {
     if (!catShelf) return [];
-    return catShelf.results.slice(0, 40);
-  }, [catShelf]);
-  const [catAt, setCatAt] = useState(0);
+    if (catShelf.id.startsWith('decade-'))
+      return rankedDecade(
+        catShelf.results,
+        shelves.find((s) => !s.id && s.sort === 'views')
+      );
+    return catShelf.results;
+  }, [catShelf, shelves]);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const catAt = Math.max(
+    0,
+    catResults.findIndex((song) => song.key === selectedKey)
+  );
+  const setCatAt = (index: number) => setSelectedKey(catResults[index]?.key ?? null);
+  const firstKey = catResults[0]?.key;
+  useEffect(() => {
+    if (!selectedKey && firstKey) setSelectedKey(firstKey);
+  }, [firstKey, selectedKey]);
 
   /* ---- Search ---- */
   const [query, setQuery] = useState(start?.view === 'search' ? start.query : '');
@@ -361,16 +378,12 @@ export function GetSongsView(props: GetSongsViewProps) {
       }
       if (view.kind === 'category') {
         const n = catResults.length;
-        if (dir === 'left') setCatAt((i) => Math.max(0, i - 1));
-        if (dir === 'right') setCatAt((i) => Math.min(n - 1, i + 1));
-        if (dir === 'up') setCatAt((i) => (i - cols >= 0 ? i - cols : i));
-        if (dir === 'down') {
-          setCatAt((i) => {
-            const next = i + cols < n ? i + cols : i;
-            if (next >= n - cols && catShelf) onLoadMore?.(catShelf.sort);
-            return next;
-          });
-        }
+        if (dir === 'left') return setCatAt(Math.max(0, catAt - 1));
+        if (dir === 'up') return setCatAt(catAt >= cols ? catAt - cols : catAt);
+        const step = dir === 'down' ? cols : 1;
+        const next = catAt + step < n ? catAt + step : catAt;
+        if (next >= n - cols && catShelf?.more && !catShelf.loading) onLoadMore?.(catShelf.sort);
+        setCatAt(next);
         return;
       }
       if (!focusRows.length) return;
@@ -402,6 +415,10 @@ export function GetSongsView(props: GetSongsViewProps) {
         if (!r) return;
         if (j.state === 'failed') onRetry(j.id);
         else if (j.state === 'done') onSing(j.songId ?? r.inLibrary ?? j.resultId);
+        return;
+      }
+      if (catShelf?.more && !catResults.length && !catShelf.loading) {
+        onLoadMore?.(catShelf.sort);
         return;
       }
       if (view.kind === 'home' && rows[rowAt] && col === rows[rowAt].results.length) {
@@ -762,6 +779,16 @@ export function GetSongsView(props: GetSongsViewProps) {
           </button>
         </div>
         <div className="gs-cat" ref={catRef}>
+          {!catResults.length && catShelf.more && (
+            <Button
+              variant="primary"
+              action="confirm"
+              focused
+              onClick={() => !catShelf.loading && onLoadMore?.(catShelf.sort)}
+            >
+              {catShelf.loading ? 'Finding songs…' : 'Load more songs'}
+            </Button>
+          )}
           <div className="gs-cat-grid">
             {catResults.map((r, i) => (
               <div key={songKey(r)} data-cat-index={i}>
@@ -912,7 +939,10 @@ export function GetSongsView(props: GetSongsViewProps) {
         <button
           type="button"
           className="enc-btn encl-sing"
-          onClick={() => setView({ kind: 'category', shelfId: rows[rowAt].id })}
+          onClick={() => {
+            setSelectedKey(null);
+            setView({ kind: 'category', shelfId: rows[rowAt].id });
+          }}
         >
           <Glyph action="confirm" className="encl-sing-badge" />
           <span>See all</span>

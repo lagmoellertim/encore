@@ -1,9 +1,11 @@
+import { discoveryShelves } from './collections';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
 import { GetSongsView } from './GetSongsView';
 import type { DownloadJob, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
 import {
+  queryLibrary,
   storeSources,
   storeShelf,
   storeSearch,
@@ -22,6 +24,17 @@ import {
 } from '../../services/api';
 
 const ALL_SORTS: StoreSort[] = ['newest', 'views', 'rating'];
+
+const VIEWED_KEY = 'encore.discover.viewed';
+
+function readViewed(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(VIEWED_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((key): key is string => typeof key === 'string').slice(0, 24) : [];
+  } catch {
+    return [];
+  }
+}
 
 function mapSong(s: StoreSong): StoreSong {
   return {
@@ -73,6 +86,23 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   const [searchResults, setSearchResults] = useState<StoreSong[] | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState<boolean>(false);
 
+  const [artists, setArtists] = useState<string[]>([]);
+  // Snapshot at entry: the row shouldn't reorder under the cursor while browsing.
+  const [viewed] = useState(readViewed);
+  const [focusedKey, setFocusedKey] = useState<string>();
+  useEffect(() => {
+    if (!focusedKey) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const keys = [focusedKey, ...readViewed().filter((key) => key !== focusedKey)].slice(0, 24);
+        localStorage.setItem(VIEWED_KEY, JSON.stringify(keys));
+      } catch {
+        // Browsing also works with local storage disabled.
+      }
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [focusedKey]);
+  const collections = useMemo(() => discoveryShelves(shelves, artists, viewed), [shelves, artists, viewed]);
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewPlayingRef = useRef<boolean>(false);
   const shelfCursorsRef = useRef<Record<string, string | null>>({});
@@ -81,6 +111,21 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   // 1. Initial load of sources & downloads
   useEffect(() => {
+    Promise.all(
+      ['favorites', 'recent'].map((shelf) =>
+        queryLibrary({
+          shelf,
+          sort: shelf === 'recent' ? 'last_played' : 'relevance',
+          text: null,
+          offset: 0,
+          limit: 100,
+        })
+          .then((page) => page.songs.map((song) => song.artist))
+          .catch(() => [])
+      )
+    )
+      .then((groups) => setArtists(groups.flat()))
+      .catch(console.warn);
     storeSources()
       .then((srcs) => {
         setSources(srcs as StoreSource[]);
@@ -287,6 +332,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
 
   // 6. Preview audio management (150ms debounce)
   const handleFocusSong = useCallback((song: StoreSong | null) => {
+    setFocusedKey(song?.key);
     if (previewTimerRef.current) {
       clearTimeout(previewTimerRef.current);
       previewTimerRef.current = null;
@@ -391,7 +437,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   return (
     <GetSongsView
       sources={sources}
-      shelves={shelves}
+      shelves={collections}
       searchResults={searchResults}
       jobs={jobs}
       previewPlaying={previewPlaying}
