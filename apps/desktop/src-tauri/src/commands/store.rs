@@ -159,12 +159,25 @@ pub async fn store_preview_play(
     result_id: String,
 ) -> Result<(), AppError> {
     if state.sing_session.lock().is_some() {
-        return Ok(());
+        return Err(AppError::internal("Cannot preview while singing"));
     }
 
+    let generation = state.audio_engine.reserve_preview();
     let sample_url = state
         .source_manager
         .get_sample_url(&source_id, &result_id)
+        .or_else(|| {
+            // hasPreview describes the whole group, not just its top-ranked version.
+            state
+                .find_cached_song(&source_id, &result_id)?
+                .versions
+                .iter()
+                .find_map(|v| {
+                    state
+                        .source_manager
+                        .get_sample_url(&source_id, &v.result_id)
+                })
+        })
         .or_else(|| {
             #[cfg(debug_assertions)]
             if source_id == "fake-source" {
@@ -178,7 +191,6 @@ pub async fn store_preview_play(
         });
 
     if let Some(url) = sample_url {
-        let generation = state.audio_engine.reserve_preview();
         if let Some(cached_file) = state.source_manager.covers().fetch_sample(&url).await {
             let path = cached_file.to_string_lossy().to_string();
             // Samples play at the level of the songs: measured on their first play.
@@ -187,6 +199,9 @@ pub async fn store_preview_play(
             let gain = tokio::task::spawn_blocking(move || loudness.gain_for_clip(&clip))
                 .await
                 .unwrap_or(encore_audio::loudness::UNMEASURED_SONG_GAIN);
+            if state.sing_session.lock().is_some() {
+                return Err(AppError::internal("Cannot preview while singing"));
+            }
             return state
                 .audio_engine
                 .play_reserved_preview_with_gain(generation, path, None, None, None, None, gain)
