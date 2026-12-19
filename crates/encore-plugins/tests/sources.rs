@@ -380,17 +380,16 @@ async fn test_cover_caching_and_color_callback() {
 
     // Wait for async cover processing
     let start_wait = Instant::now();
-    while delivered_covers.lock().unwrap().is_empty()
+    let expected = page1.songs.iter().filter(|s| s.cover.is_some()).count();
+    while delivered_covers.lock().unwrap().len() < expected
         && start_wait.elapsed() < Duration::from_secs(5)
     {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
     let first_covers = delivered_covers.lock().unwrap().clone();
-    assert!(
-        !first_covers.is_empty(),
-        "covers must arrive through the callback"
-    );
+    assert!(expected > 0);
+    assert_eq!(first_covers.len(), expected);
     for c in &first_covers {
         assert!(
             c.color.starts_with('#'),
@@ -423,7 +422,7 @@ async fn test_cover_caching_and_color_callback() {
         .expect("search page 1 second time");
 
     let start_wait2 = Instant::now();
-    while delivered_second.lock().unwrap().is_empty()
+    while delivered_second.lock().unwrap().len() < expected
         && start_wait2.elapsed() < Duration::from_secs(5)
     {
         tokio::time::sleep(Duration::from_millis(50)).await;
