@@ -937,6 +937,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
       }}
       onRandom={pickRandom}
       onBack={() => openTab('main-menu')}
+      onOpenGetSongs={() => openTab('get-songs')}
       jobs={jobs as unknown as ViewDownloadJob[]}
       freshSongs={freshSongs}
       onCancelJob={(id) => void downloadsCancel(id).catch(console.warn)}
