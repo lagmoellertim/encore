@@ -31,6 +31,9 @@ pub struct StoreVersion {
 #[serde(rename_all = "camelCase")]
 pub struct StoreSong {
     pub key: String,
+    /// Match tier and typo distance, so later search pages can be merged in order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search_rank: Option<(u8, usize)>,
     pub source_id: String,
     pub source_name: String,
     pub title: String,
@@ -64,6 +67,63 @@ pub struct StoreSong {
     pub in_library: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub added_at: Option<String>,
+}
+
+/// Rank a merged page once per song. Keep plugin-only matches (aliases, lyrics,
+/// etc.) at the end, preserving the interleaved source order on ties.
+pub(super) fn rank_search_results(songs: &mut [StoreSong], query: &str) {
+    use encore_store::search::{match_song_candidate, query_words};
+    let words = query_words(query);
+    if words.is_empty() {
+        return;
+    }
+    for song in &mut *songs {
+        song.search_rank = match_song_candidate(&song.key, &song.title, &song.artist, 0, &words)
+            .map(|m| {
+                let artist = query_words(&song.artist);
+                let tier = if artist == words {
+                    0
+                } else if query_words(&song.title) == words {
+                    1
+                } else if words
+                    .iter()
+                    .all(|word| artist.iter().any(|a| a.starts_with(word)))
+                {
+                    2
+                } else {
+                    3 + m.tier
+                };
+                (tier, m.dist)
+            });
+    }
+    songs.sort_by_key(|song| {
+        song.search_rank
+            .map(|rank| (rank, std::cmp::Reverse(song.views.unwrap_or_default())))
+            .unwrap_or(((u8::MAX, 0), std::cmp::Reverse(0)))
+    });
+}
+
+#[test]
+fn search_prefers_artist_then_views_and_keeps_source_only_matches() {
+    let results = serde_json::from_value(serde_json::json!([
+        {"id":"alias","artist":"Alias","title":"Other","views":9000},
+        {"id":"title","artist":"ABBA","title":"Dancing Queen","views":5000},
+        {"id":"exact","artist":"Band","title":"Queen","views":4000},
+        {"id":"artist","artist":"Queen","title":"One","rating":1.0,"views":1},
+        {"id":"alternate","artist":"Queen","title":"One","rating":0.5,"views":200},
+        {"id":"popular","artist":"Queen","title":"Two","views":100},
+        {"id":"tie","artist":"Queen","title":"Three","views":100}
+    ]))
+    .unwrap();
+    let mut songs = group_versions("source", "Source", results);
+    rank_search_results(&mut songs, "queen");
+    let ids: Vec<_> = songs
+        .iter()
+        .map(|s| s.versions[0].result_id.as_str())
+        .collect();
+    assert_eq!(ids, ["artist", "popular", "tie", "exact", "title", "alias"]);
+    assert_eq!(songs[0].views, Some(200));
+    assert_eq!(songs[0].versions[0].views, Some(1));
 }
 
 /// Groups versions per source by normalized title and artist. Best-rated version leads.
@@ -151,6 +211,7 @@ pub fn group_versions(
             .or_else(|| list.iter().find_map(|r| r.added_at.clone()));
 
         songs.push(StoreSong {
+            search_rank: None,
             key: format!("{}:{}:{}", source_id, norm_artist, norm_title),
             source_id: source_id.to_string(),
             source_name: source_name.to_string(),
@@ -165,7 +226,9 @@ pub fn group_versions(
             languages,
             creator: leading.creator.clone(),
             rating: leading.rating,
-            views: leading.views,
+            // The best-rated chart isn't necessarily the most viewed. Avoid
+            // counting the same audience twice by taking the peak, not the sum.
+            views: list.iter().filter_map(|r| r.views).max(),
             duet,
             duration_ms,
             has_video,

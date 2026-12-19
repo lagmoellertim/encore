@@ -25,6 +25,7 @@ import {
 } from '../../services/api';
 import { events } from '../../ipc/bindings';
 import { useAudioPreview } from '../../hooks/useAudioPreview';
+import { mergeSearchPages } from '../../lib/searchPages';
 import { useSettings } from '../../hooks/useSettings';
 import { createSource } from '../../lib/source';
 import { DOWNLOADS_SHELF, LibraryView, type LibraryViewData } from './LibraryView';
@@ -726,8 +727,7 @@ export function LibraryScreen({ frame, active }: { frame?: ScreenSlots; active?:
         const songs = withCovers(page.songs);
         setSourceResults((prev) => {
           if (!cursor) return songs;
-          const seen = new Set(prev.map((x) => x.key));
-          return [...prev, ...songs.filter((x) => !seen.has(x.key))];
+          return mergeSearchPages(prev, songs);
         });
         srcCursor.current = page.nextCursor ?? null;
         srcMoreRef.current = page.more && !!page.nextCursor;

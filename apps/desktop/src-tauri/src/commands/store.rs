@@ -216,6 +216,7 @@ pub async fn downloads_start(
                 .unwrap_or_else(|| source_id.clone());
 
             StoreSong {
+                search_rank: None,
                 key: format!("{}:{}", source_id, result_id),
                 source_id: source_id.clone(),
                 source_name,

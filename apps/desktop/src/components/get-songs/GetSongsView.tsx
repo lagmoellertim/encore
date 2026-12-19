@@ -227,7 +227,7 @@ export function GetSongsView(props: GetSongsViewProps) {
   const [searchZone, setSearchZone] = useState<'keys' | 'results'>(
     start?.view === 'search' && start.query ? 'results' : 'keys'
   );
-  const [searchRow, setSearchRow] = useState(0);
+  const [searchKey, setSearchKey] = useState<string | null>(null);
 
   const results = useMemo(() => {
     if (searchResults !== undefined && searchResults !== null) {
@@ -242,6 +242,11 @@ export function GetSongsView(props: GetSongsViewProps) {
       .slice(0, 30);
   }, [searchResults, query, byKey, usableIds]);
 
+  // A more popular result on a later page can move the song being previewed.
+  const searchRow = Math.max(
+    0,
+    results.findIndex((song) => song.key === searchKey)
+  );
   const searching = tab === 'discover' && view.kind === 'search';
   useScope('gs-keys', searching && !typing && searchZone === 'keys');
 
@@ -323,7 +328,7 @@ export function GetSongsView(props: GetSongsViewProps) {
     setTab('discover');
     setView({ kind: 'search' });
     setSearchZone(typing ? 'results' : 'keys');
-    setSearchRow(0);
+    setSearchKey(null);
   };
 
   const goHome = () => setView({ kind: 'home' });
@@ -349,13 +354,12 @@ export function GetSongsView(props: GetSongsViewProps) {
         return;
       }
       if (view.kind === 'search') {
-        if (dir === 'up') setSearchRow((r) => Math.max(0, r - 1));
+        if (!results.length) return;
+        if (dir === 'up') setSearchKey(results[Math.max(0, searchRow - 1)].key);
         else if (dir === 'down') {
-          setSearchRow((r) => {
-            const next = Math.min(results.length - 1, r + 1);
-            if (next >= results.length - 3) onLoadMoreResults?.();
-            return next;
-          });
+          const next = Math.min(results.length - 1, searchRow + 1);
+          setSearchKey(results[next].key);
+          if (next >= results.length - 3) onLoadMoreResults?.();
         } else if (dir === 'left' && !typing) setSearchZone('keys');
         return;
       }
@@ -643,7 +647,7 @@ export function GetSongsView(props: GetSongsViewProps) {
                 onChange={(e) => {
                   const val = e.target.value;
                   setQuery(val);
-                  setSearchRow(0);
+                  setSearchKey(null);
                   onSearch?.(val);
                 }}
               />
@@ -670,12 +674,13 @@ export function GetSongsView(props: GetSongsViewProps) {
                   onChar={(ch) => {
                     const next = (query + ch.toLowerCase()).slice(0, 24);
                     setQuery(next);
-                    setSearchRow(0);
+                    setSearchKey(null);
                     onSearch?.(next);
                   }}
                   onDelete={() => {
                     const next = query.slice(0, -1);
                     setQuery(next);
+                    setSearchKey(null);
                     onSearch?.(next);
                   }}
                   onDone={() => results.length && setSearchZone('results')}
@@ -698,12 +703,12 @@ export function GetSongsView(props: GetSongsViewProps) {
                     onClick={() => {
                       setSearchZone('results');
                       if (on) get(r);
-                      else setSearchRow(row);
+                      else setSearchKey(r.key);
                     }}
                     onMouseEnter={() => {
                       hoveredRef.current = true;
                       setSearchZone('results');
-                      setSearchRow(row);
+                      setSearchKey(r.key);
                     }}
                   >
                     <RowCover cover={r.cover} title={r.title} />

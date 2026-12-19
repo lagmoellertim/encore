@@ -164,6 +164,20 @@ async fn test_fake_source_newest_pagination_query_and_versions() {
         );
     }
 
+    // The source lists Dancing Queen first by default. Sorting after the
+    // page is cut would miss the more popular result entirely.
+    let first = source_mgr
+        .search(
+            Some("queen"),
+            None,
+            None,
+            Some(1),
+            None::<fn(Vec<StoreCover>)>,
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.songs[0].title, "Bohemian Rhapsody");
+
     // Acceptance criterion 2:
     // search(query: "queen") finds "Bohemian Rhapsody" by Queen when the fake source matches it,
     // and a not-ready source is never asked.

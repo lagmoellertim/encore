@@ -1167,6 +1167,8 @@ export type StoreShelfData = {
 
 export type StoreSong = {
 	key: string,
+	/**  Match tier and typo distance, so later search pages can be merged in order. */
+	searchRank?: [number, number] | null,
 	sourceId: string,
 	sourceName: string,
 	title: string,
