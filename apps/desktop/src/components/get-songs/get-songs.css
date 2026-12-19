@@ -13,6 +13,63 @@
   gap: 16px;
 }
 
+.gs-find,
+.gs-tools {
+  display: flex;
+  gap: 12px;
+  flex: none;
+}
+.gs-find button,
+.gs-tools button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 650;
+  background: var(--enc-raised);
+  border-radius: var(--enc-r-pill);
+  padding: 0 22px;
+  height: 48px;
+  font-size: 19px;
+  color: var(--enc-text-2);
+}
+.gs-find button {
+  height: 72px;
+  font-family: var(--enc-display);
+  font-size: 26px;
+  padding: 0 26px;
+  color: var(--enc-ivory);
+  border-radius: var(--enc-r-xl);
+}
+.gs-find button:first-child {
+  flex: 1;
+  color: var(--enc-text-2);
+}
+.gs-find button:first-child > :last-child {
+  margin-inline-start: auto;
+}
+.gs-tools button {
+  display: block;
+  min-width: 0;
+  max-width: 235px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gs-tools button:nth-child(n + 4)::after {
+  content: ' ›';
+}
+.gs-find button:hover,
+.gs-tools button:hover {
+  background: var(--enc-raised-2);
+}
+.gs-tools button[aria-pressed='true'] {
+  background: var(--enc-ivory);
+  color: #211d1a;
+}
+.gs-tools button[data-focus] {
+  outline: 3px solid var(--song);
+  outline-offset: 4px;
+}
 /* Discover: shelves of covers, one row each, the current row in full light */
 /* The box is positioned so the rows' offsetTop is measured from it. The shelf below the focused one fades out at the
    bottom instead of ending in a hard cut, and the bottom padding lets the last shelf scroll up to the top. */
