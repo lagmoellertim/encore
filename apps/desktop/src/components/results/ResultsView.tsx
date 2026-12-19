@@ -339,7 +339,9 @@ export function ResultsView({ props, still = false }: { props: ResultsViewProps;
   // The race (with the chart): one sweep runs the chart and the rows, so each row shows the score its line has
   // reached; the rows re-sort as the scores climb, and the details that give the result away wait for the end.
   const racing = chart.length > 0;
-  const [p, skipRace] = useSweep(racing && !still, 450 + rows.length * 140, RACE_MS);
+  const held = props.raceAt ?? null;
+  const [swept, skipRace] = useSweep(racing && !still && held === null, 450 + rows.length * 140, RACE_MS);
+  const p = held ?? swept;
   const done = p >= 1;
   const samples = useMemo(
     () => new Map(chart.map((c) => [c.key, sampleSeries(c.points, progress?.duration_ms ?? 0, c.final)])),

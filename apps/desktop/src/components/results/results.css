@@ -291,20 +291,20 @@
   flex: none;
 }
 
-/* The score chart: each singer's line through the song, drawn by a sweep (ScoreChart) */
+/* The score chart (ScoreChart): flat, on the rows' raised card. Solid shapes in the mics' colours, solid rules, an
+   ivory pill for where the sweep is; no glows or gradients. */
 .encr-chart {
   flex: 1;
   min-height: 170px;
   position: relative;
-  border-radius: var(--enc-r-card);
-  background: rgba(244, 239, 230, 0.035);
+  border-radius: var(--enc-r-xl);
+  background: var(--enc-raised);
   overflow: hidden;
   animation: encr-chart-in 0.5s var(--enc-ease-out) 0.3s both;
 }
 .encr-chart svg {
   position: absolute;
   inset: 0;
-  overflow: visible;
 }
 @keyframes encr-chart-in {
   from {
@@ -313,82 +313,107 @@
   }
 }
 .encr-chart-grid line {
-  stroke: rgba(244, 239, 230, 0.08);
-  stroke-width: 1;
-  stroke-dasharray: 2 6;
+  stroke: var(--enc-rule);
+  stroke-width: 2;
+}
+.encr-chart-base {
+  stroke: var(--enc-line);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 .encr-chart-grid text,
-.encr-chart-time {
+.encr-chart-axis text {
   font-family: var(--enc-body);
   font-size: 14px;
   font-weight: 600;
   fill: var(--enc-text-4);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.2s ease;
 }
-.encr-chart-edge {
-  fill: none;
-  stroke: var(--enc-ink);
-  stroke-width: 8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* Where the sweep is: an ivory pill on the time line and a thin rule up through the plot */
+.encr-chart-now rect {
+  fill: var(--enc-ivory);
 }
-.encr-chart-line {
-  fill: none;
-  stroke: var(--c);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 8px var(--c));
+.encr-chart-axis .encr-chart-now text {
+  font-weight: 800;
+  fill: var(--enc-ink);
 }
 .encr-chart-playhead {
-  stroke: rgba(244, 239, 230, 0.35);
+  stroke: var(--enc-text-4);
   stroke-width: 2;
+  stroke-linecap: round;
+}
+/* Lines: a ribbon in the mic's colour, cut out of the card where it crosses another */
+.encr-chart-line,
+.encr-chart-cut {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.encr-chart-cut {
+  stroke: var(--enc-raised);
+  stroke-width: 14;
+}
+.encr-chart-line {
+  stroke: var(--c);
+  stroke-width: 6;
 }
 .encr-chart-head {
   fill: var(--c);
-  stroke: var(--enc-ink);
-  stroke-width: 3;
+  stroke: var(--enc-raised);
+  stroke-width: 4;
 }
-.encr-chart-halo {
+/* The score: a pill in the mic's colour with ink figures, as on the rows' fill */
+.encr-chart-pill rect {
   fill: var(--c);
-  opacity: 0.25;
 }
-/* At the end each head pulses once and settles */
-.encr-chart.is-done:not(.is-still) .encr-chart-halo {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: encr-chart-pulse 0.9s var(--enc-ease-out) both;
-}
-@keyframes encr-chart-pulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  100% {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
-.encr-chart-score {
+.encr-chart-pill text {
   font-family: var(--enc-display);
   font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  fill: var(--c);
+  letter-spacing: -0.01em;
+  fill: var(--enc-ink);
   font-variant-numeric: tabular-nums;
 }
-.encr-chart-name {
-  font-family: var(--enc-body);
-  font-size: 15px;
-  font-weight: 600;
-  fill: var(--enc-text-2);
+/* At the end each pill pops once and settles */
+.encr-chart.is-done:not(.is-still) .encr-chart-settle {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: encr-chart-settle 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes encr-chart-settle {
+  from {
+    scale: 0.85;
+  }
+}
+/* Who leads now: their line on top and thicker, the others a step back, an ivory ring on the head and the pill */
+.encr-chart-run {
+  transition: opacity 0.3s ease;
+}
+.encr-chart-run.is-behind {
+  opacity: 0.7;
+}
+.encr-chart-run.is-lead .encr-chart-line {
+  stroke-width: 8;
+}
+.encr-chart-head.is-lead {
+  stroke: var(--enc-ivory);
+  stroke-width: 3;
+}
+.encr-chart-pill.is-lead rect {
+  stroke: var(--enc-ivory);
+  stroke-width: 3;
 }
 .encr.is-still .encr-chart {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .encr-chart,
-  .encr-chart.is-done .encr-chart-halo {
+  .encr-chart.is-done .encr-chart-settle {
     animation: none;
+  }
+  .encr-chart-run {
+    transition: none;
   }
 }
 
