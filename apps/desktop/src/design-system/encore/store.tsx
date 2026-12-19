@@ -167,7 +167,7 @@ export function StoreTile(props: StoreTileProps) {
       {...(props.focused ? { 'data-focus': '' } : {})}
       aria-label={`${title} by ${artist}`}
       onClick={props.onClick}
-      onMouseEnter={props.onHover}
+      onMouseMove={props.onHover}
     >
       <span className="enck-art-wrap gs-art-wrap">
         {cover ? <img className="encl-art" src={cover} alt="" /> : <NoCover title={title} className="encl-art" />}
@@ -228,7 +228,7 @@ export function SeeAllTile({
       style={style}
       {...(focused ? { 'data-focus': '' } : {})}
       onClick={onClick}
-      onMouseEnter={onHover}
+      onMouseMove={onHover}
     >
       <span className="encl-art enck-seeall-art gs-seeall-art">
         <Icon name="forward" size={40} strokeWidth={2.4} />
@@ -296,17 +296,15 @@ export const StoreShelf = forwardRef<HTMLDivElement, StoreShelfProps>(function S
     if (!track) return;
     const tile = track.children[focusedIndex] as HTMLElement | undefined;
     if (!tile) return;
-    const left = tile.offsetLeft - track.offsetLeft;
-    const right = left + tile.offsetWidth;
-    const w = track.clientWidth;
-    const pitch = tile.offsetWidth + 20;
+    const first = track.children[0] as HTMLElement;
+    const left = tile.offsetLeft - first.offsetLeft;
+    const start = track.children[Math.max(0, focusedIndex - cols + 1)] as HTMLElement;
+    const minimum = start.offsetLeft - first.offsetLeft;
     const behavior: ScrollBehavior = still ? 'instant' : 'smooth';
-    if (right > track.scrollLeft + w - pitch * 0.5) {
-      track.scrollTo({ left: right - w + pitch * 0.5, behavior });
-    } else if (left < track.scrollLeft + pitch * 0.5) {
-      track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
+    if (track.scrollLeft < minimum || track.scrollLeft > left) {
+      track.scrollTo({ left: Math.max(minimum, Math.min(left, track.scrollLeft)), behavior });
     }
-  }, [focusedIndex, still]);
+  }, [focusedIndex, still, cols]);
 
   const multiSources = sources && sources.length > 1;
   const childrenCount = Children.count(children);
