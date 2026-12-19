@@ -2,6 +2,7 @@ import { Children, forwardRef, useLayoutEffect, useRef, useState, type CSSProper
 import { cx, Glyph, Marquee } from './components';
 import { Icon } from './icons';
 import { cardColor, minutes } from './song';
+import { reveal, stopGlide } from './storeScroll';
 import './store.css';
 
 /*
@@ -296,17 +297,13 @@ export const StoreShelf = forwardRef<HTMLDivElement, StoreShelfProps>(function S
     if (!track) return;
     const tile = track.children[focusedIndex] as HTMLElement | undefined;
     if (!tile) return;
-    const left = tile.offsetLeft - track.offsetLeft;
-    const right = left + tile.offsetWidth;
-    const w = track.clientWidth;
-    const pitch = tile.offsetWidth + 20;
-    const behavior: ScrollBehavior = still ? 'instant' : 'smooth';
-    if (right > track.scrollLeft + w - pitch * 0.5) {
-      track.scrollTo({ left: right - w + pitch * 0.5, behavior });
-    } else if (left < track.scrollLeft + pitch * 0.5) {
-      track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
-    }
-  }, [focusedIndex, still]);
+    const first = track.children[0] as HTMLElement;
+    const left = tile.offsetLeft - first.offsetLeft;
+    const start = track.children[Math.max(0, focusedIndex - cols + 1)] as HTMLElement;
+    const minimum = start.offsetLeft - first.offsetLeft;
+    // Reveal a whole column without nudging an already visible edge tile.
+    reveal(track, 'scrollLeft', minimum, left, still);
+  }, [focusedIndex, still, cols]);
 
   const multiSources = sources && sources.length > 1;
   const childrenCount = Children.count(children);
@@ -339,7 +336,12 @@ export const StoreShelf = forwardRef<HTMLDivElement, StoreShelfProps>(function S
           {emptyMessage ?? 'Nothing here right now. The sources are asked again when you come back.'}
         </div>
       ) : (
-        <div className="enck-shelf-track gs-row-track" ref={trackRef}>
+        <div
+          className="enck-shelf-track gs-row-track"
+          ref={trackRef}
+          onWheel={(event) => stopGlide(event.currentTarget)}
+          onTouchStart={(event) => stopGlide(event.currentTarget)}
+        >
           {children}
           {!loading && showSeeAll && onSeeAll ? (
             <SeeAllTile

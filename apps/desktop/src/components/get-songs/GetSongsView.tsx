@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { reveal, stopGlide } from '../../design-system/encore/storeScroll';
 import { useAction, useInputDevice, useScope } from '../../input';
 import {
   Button,
@@ -464,20 +465,9 @@ export function GetSongsView(props: GetSongsViewProps) {
     const box = homeRef.current;
     const rowEl = rowRefs.current[rowAt];
     if (!box || !rowEl) return;
-    const behavior: ScrollBehavior = still ? 'instant' : 'smooth';
-    box.scrollTo({ top: rowAt === 0 ? 0 : rowEl.offsetTop - HOME_PAD, behavior });
-    const track = rowEl.querySelector<HTMLDivElement>('.gs-row-track');
-    const tile = track?.children[col] as HTMLElement | undefined;
-    if (track && tile) {
-      const left = tile.offsetLeft - track.offsetLeft;
-      const right = left + tile.offsetWidth;
-      const w = track.clientWidth;
-      const pitch = tile.offsetWidth + 20;
-      if (right > track.scrollLeft + w - pitch * 0.5) track.scrollTo({ left: right - w + pitch * 0.5, behavior });
-      else if (left < track.scrollLeft + pitch * 0.5)
-        track.scrollTo({ left: Math.max(0, left - pitch * 0.5), behavior });
-    }
-  }, [tab, view.kind, rowAt, col, still]);
+    const top = rowAt === 0 ? 0 : rowEl.offsetTop - HOME_PAD;
+    reveal(box, 'scrollTop', top, top, still);
+  }, [tab, view.kind, rowAt, still]);
 
   const catRef = useRef<HTMLDivElement | null>(null);
   /* Search results and the Downloads list scroll inside their own box, so the focused row is kept in view there too. */
@@ -508,18 +498,35 @@ export function GetSongsView(props: GetSongsViewProps) {
     keepRowInView(jobsRef.current, jobsRef.current?.children[jobFocus]);
   }, [tab, jobFocus, jobList.length]);
 
+  const catKey = catResults[catAt]?.key ?? null;
+  const gridFocus = useRef<{ key: string | null; top: number } | null>(null);
   useLayoutEffect(() => {
-    if (view.kind !== 'category') return;
-    if (hoveredRef.current) {
-      hoveredRef.current = false;
+    if (view.kind !== 'category' || tab !== 'discover') {
+      gridFocus.current = null;
       return;
     }
     const box = catRef.current;
     const tile = box?.querySelector<HTMLElement>(`[data-cat-index="${catAt}"]`);
     if (!box || !tile) return;
-    const rowTop = (tile.offsetParent === box ? tile.offsetTop : 0) - HOME_PAD;
-    box.scrollTo({ top: Math.max(0, rowTop - tile.offsetHeight - 26), behavior: still ? 'instant' : 'smooth' });
-  }, [catAt, still, view.kind]);
+    const top = tile.offsetTop;
+    const previous = gridFocus.current;
+    gridFocus.current = { key: catKey, top };
+    if (hoveredRef.current) {
+      hoveredRef.current = false;
+      return;
+    }
+    // A re-ranked page moved the focused song. Compensate before paint
+    // instead of animating a second move through the newly inserted rows.
+    if (previous && previous.key === catKey && previous.top !== top) {
+      const anchored = box.scrollTop + top - previous.top;
+      reveal(box, 'scrollTop', anchored, anchored, true);
+      return;
+    }
+    // Keep visible rows still. The last 100px fade out under the bottom mask.
+    const max = top - HOME_PAD;
+    const min = Math.min(max, top + tile.offsetHeight + 100 - box.clientHeight);
+    reveal(box, 'scrollTop', min, max, still);
+  }, [catAt, catKey, still, view.kind, tab]);
 
   /* ---- Drawing ---- */
   const tabs = ['Discover', activeJobs ? `Downloads · ${activeJobs}` : 'Downloads'];
@@ -761,7 +768,12 @@ export function GetSongsView(props: GetSongsViewProps) {
             <span>Discover</span>
           </button>
         </div>
-        <div className="gs-cat" ref={catRef}>
+        <div
+          className="gs-cat"
+          ref={catRef}
+          onWheel={(event) => stopGlide(event.currentTarget)}
+          onTouchStart={(event) => stopGlide(event.currentTarget)}
+        >
           <div className="gs-cat-grid">
             {catResults.map((r, i) => (
               <div key={songKey(r)} data-cat-index={i}>
@@ -809,7 +821,12 @@ export function GetSongsView(props: GetSongsViewProps) {
   } else {
     body = (
       <section className="encl-left gs-left" aria-label="Discover">
-        <div className="gs-home" ref={homeRef}>
+        <div
+          className="gs-home"
+          ref={homeRef}
+          onWheel={(event) => stopGlide(event.currentTarget)}
+          onTouchStart={(event) => stopGlide(event.currentTarget)}
+        >
           {rows.map((s, i) => {
             const isRowCurrent = i === rowAt;
             return (
