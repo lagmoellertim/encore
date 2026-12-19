@@ -374,6 +374,32 @@ async function runGetSongsTest() {
     }
     console.log('  ✓ downloads_clear_finished cleared completed jobs');
 
+    await tools.evalJs('window.__shell.openTab("get-songs");');
+    await waitForCondition(
+      async () => await tools.evalJs(`return !!document.querySelector('.gs-primary')`),
+      'Discover card'
+    );
+    await tools.settle();
+    if (await tools.evalJs(`return !!document.querySelector('.gs-primary.is-sing')`)) {
+      await tools.press({ keys: ['ArrowRight'] });
+      await tools.settle();
+    }
+    await tools.click({ selector: '.gs-primary.is-get' });
+    await waitForCondition(
+      async () => await tools.evalJs(`return !!document.querySelector('.gs-primary.is-sing')`),
+      'Sing after download'
+    );
+    const installedId = await tools.evalJs(`return window.__getSongs.jobs.find(j => j.state === 'done').songId`);
+    if (!installedId) throw new Error('Completed download has no library ID');
+    await tools.press({ keys: ['Enter'] });
+    await waitForCondition(
+      async () =>
+        (await tools.readScreen()).current_screen === 'get-ready' &&
+        (await tools.evalJs('return window.__shell.route.songId')) === installedId,
+      'Get Ready for the installed song',
+      3000
+    );
+
     await tools.appStop();
     console.log('===> [Get Songs E2E Test] ALL TESTS PASSED CLEANLY! 🎉');
   } finally {
