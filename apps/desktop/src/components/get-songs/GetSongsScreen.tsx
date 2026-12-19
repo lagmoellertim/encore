@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '../../shell/ShellContext';
 import { useSettings } from '../../hooks/useSettings';
 import { GetSongsView } from './GetSongsView';
-import type { DownloadJob, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
+import type { DownloadJob, StoreFilters, StoreShelfData, StoreSong, StoreSort, StoreSource } from '../viewTypes';
 import {
   storeSources,
   storeShelf,
@@ -28,6 +28,11 @@ function mapSong(s: StoreSong): StoreSong {
     ...s,
     cover: s.cover ? (getMediaUrlSync(s.cover) ?? s.cover) : null,
   };
+}
+
+async function loadFilteredPage(filters: StoreFilters, cursor?: string) {
+  const page = await storeShelf('views', cursor, filters);
+  return { songs: (page.songs as StoreSong[]).map(mapSong), nextCursor: page.nextCursor };
 }
 
 function mapJob(j: DownloadJob): DownloadJob {
@@ -77,6 +82,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   const previewPlayingRef = useRef<boolean>(false);
   const shelfCursorsRef = useRef<Record<string, string | null>>({});
   const searchCursorRef = useRef<string | null>(null);
+  const searchFilters = useRef<StoreFilters | undefined>(undefined);
   const currentQueryRef = useRef<string>('');
 
   // 1. Initial load of sources & downloads
@@ -243,7 +249,9 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
   }, []);
 
   // 5. Search
-  const handleSearch = useCallback((query: string) => {
+  const handleSearch = useCallback((query: string, filters?: StoreFilters) => {
+    searchFilters.current = filters;
+    searchCursorRef.current = null;
     currentQueryRef.current = query;
     const trimmed = query.trim();
     if (!trimmed) {
@@ -252,14 +260,14 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       return;
     }
 
-    storeSearch(trimmed, null)
+    storeSearch(trimmed, null, false, filters)
       .then((res) => {
-        if (currentQueryRef.current.trim() !== trimmed) return;
+        if (filters !== searchFilters.current || currentQueryRef.current.trim() !== trimmed) return;
         setSearchResults((res.songs as StoreSong[]).map(mapSong));
         searchCursorRef.current = res.nextCursor ?? null;
       })
       .catch((err) => {
-        if (currentQueryRef.current.trim() !== trimmed) return;
+        if (filters !== searchFilters.current || currentQueryRef.current.trim() !== trimmed) return;
         console.warn('Failed to perform store search:', err);
         setSearchResults([]);
         searchCursorRef.current = null;
@@ -271,9 +279,10 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
     const query = currentQueryRef.current.trim();
     if (!cursor || !query) return;
 
-    storeSearch(query, cursor)
+    const filters = searchFilters.current;
+    storeSearch(query, cursor, false, filters)
       .then((res) => {
-        if (currentQueryRef.current.trim() !== query) return;
+        if (filters !== searchFilters.current || currentQueryRef.current.trim() !== query) return;
         searchCursorRef.current = res.nextCursor ?? null;
         setSearchResults((prev) => {
           if (!prev) return res.songs as StoreSong[];
@@ -398,6 +407,7 @@ export function GetSongsScreen({ initialTab }: GetSongsScreenProps) {
       reduceMotion={settings.reduce_motion}
       start={initialTab === 'downloads' ? { view: 'downloads' } : { view: 'discover' }}
       onLoadMore={handleLoadMore}
+      loadFilteredPage={sources.some((s) => s.sorts.includes('views')) ? loadFilteredPage : undefined}
       onSearch={handleSearch}
       onLoadMoreResults={handleLoadMoreResults}
       onFocusSong={handleFocusSong}

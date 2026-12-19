@@ -118,8 +118,8 @@ export const commands = {
 	pluginsOptionsSet: (id: string, values: { [key in string]: Value }) => typedError<OptionsError | null, AppError>(__TAURI_INVOKE("plugins_options_set", { id, values })),
 	pluginsOpenFolder: () => typedError<null, AppError>(__TAURI_INVOKE("plugins_open_folder")),
 	storeSources: () => typedError<SourceInfo[], AppError>(__TAURI_INVOKE("store_sources")),
-	storeShelf: (sort: string, cursor: string | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor })),
-	storeSearch: (query: string, cursor: string | null, excludeInLibrary: boolean | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor, excludeInLibrary })),
+	storeShelf: (sort: string, cursor: string | null, filters: StoreFilters | null) => typedError<StoreShelfData, AppError>(__TAURI_INVOKE("store_shelf", { sort, cursor, filters })),
+	storeSearch: (query: string, cursor: string | null, excludeInLibrary: boolean | null, filters: StoreFilters | null) => typedError<StoreSearchResult, AppError>(__TAURI_INVOKE("store_search", { query, cursor, excludeInLibrary, filters })),
 	storePreviewPlay: (sourceId: string, resultId: string) => typedError<null, AppError>(__TAURI_INVOKE("store_preview_play", { sourceId, resultId })),
 	downloadsStart: (sourceId: string, resultId: string) => typedError<string, AppError>(__TAURI_INVOKE("downloads_start", { sourceId, resultId })),
 	downloadsCancel: (id: string) => typedError<boolean, AppError>(__TAURI_INVOKE("downloads_cancel", { id })),
@@ -1101,12 +1101,16 @@ export type SongSummary = {
 };
 
 export type SourceInfo = {
+	metadataFilters?: boolean,
+	decadeFilter?: boolean,
 	id: string,
 	name: string,
 	sorts: string[],
 };
 
 export type SourceSpec = {
+	metadata_filters?: boolean,
+	decade_filter?: boolean,
 	sorts?: string[],
 };
 
@@ -1151,6 +1155,12 @@ export type StoreCoversEvent = {
 	covers: StoreCover[],
 };
 
+export type StoreFilters = {
+	decade?: number | null,
+	language?: string | null,
+	genre?: string | null,
+};
+
 export type StoreSearchResult = {
 	songs: StoreSong[],
 	more: boolean,
@@ -1159,6 +1169,7 @@ export type StoreSearchResult = {
 
 export type StoreShelfData = {
 	sort: string,
+	nextCursor?: string | null,
 	songs: StoreSong[],
 	total?: number | null,
 	more: boolean,

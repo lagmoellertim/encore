@@ -148,6 +148,16 @@ pub struct ShutdownParams {}
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchParams {
+    /// Language requested before pagination when `source.metadata_filters` is enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Genre requested before pagination when `source.metadata_filters` is enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    /// First year of a decade, e.g. 2020 for 2020–2029. Sources declaring
+    /// `source.decade_filter` apply this before sorting and pagination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decade: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -4,6 +4,7 @@ use tauri_specta::Event;
 
 use crate::error::AppError;
 use crate::state::AppState;
+use encore_plugins::sources::StoreFilters;
 use encore_plugins::{
     DownloadJob, SourceInfo, StoreCover, StoreSearchResult, StoreShelfData, StoreSong,
 };
@@ -89,6 +90,7 @@ pub async fn store_shelf(
     state: State<'_, AppState>,
     sort: String,
     cursor: Option<String>,
+    filters: Option<StoreFilters>,
 ) -> Result<StoreShelfData, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
@@ -102,11 +104,21 @@ pub async fn store_shelf(
         let _ = (StoreCoversEvent { covers: formatted }).emit(&app_handle);
     };
 
-    let shelf_data = state
-        .source_manager
-        .shelf(&sort, cursor.as_deref(), Some(cb))
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    let shelf_data = match filters {
+        Some(filters) => {
+            state
+                .source_manager
+                .filtered_page(&filters, cursor.as_deref(), Some(cb))
+                .await
+        }
+        None => {
+            state
+                .source_manager
+                .shelf(&sort, cursor.as_deref(), Some(cb))
+                .await
+        }
+    }
+    .map_err(|e| AppError::internal(e.to_string()))?;
 
     state.cache_store_songs(&shelf_data.songs);
 
@@ -121,6 +133,7 @@ pub async fn store_search(
     query: String,
     cursor: Option<String>,
     exclude_in_library: Option<bool>,
+    filters: Option<StoreFilters>,
 ) -> Result<StoreSearchResult, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
@@ -141,6 +154,7 @@ pub async fn store_search(
             cursor.as_deref(),
             Some(30),
             exclude_in_library.unwrap_or(false),
+            filters.as_ref(),
             Some(cb),
         )
         .await

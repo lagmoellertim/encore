@@ -163,6 +163,8 @@ export type PluginReadiness = {
 export type PluginStatus = "off" | "ready" | "running" | "unavailable" | "error";
 
 export type SourceSpec = {
+	metadata_filters?: boolean,
+	decade_filter?: boolean,
 	sorts?: string[],
 };
 

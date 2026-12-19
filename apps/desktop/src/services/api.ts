@@ -22,6 +22,7 @@ import type {
   StemsOverview,
   StemsSongChangedEvent,
   StoreCoversEvent,
+  StoreFilters,
   StoreSearchResult,
   StoreShelfData,
   StoreSourcesChangedEvent,
@@ -1334,16 +1335,21 @@ export async function storeSources(): Promise<SourceInfo[]> {
   return await unwrap(commands.storeSources());
 }
 
-export async function storeShelf(sort: string, cursor?: string | null): Promise<StoreShelfData> {
-  return await unwrap(commands.storeShelf(sort, cursor ?? null));
+export async function storeShelf(
+  sort: string,
+  cursor?: string | null,
+  filters?: StoreFilters
+): Promise<StoreShelfData> {
+  return await unwrap(commands.storeShelf(sort, cursor ?? null, filters ?? null));
 }
 
 export async function storeSearch(
   query: string,
   cursor?: string | null,
-  excludeInLibrary = false
+  excludeInLibrary = false,
+  filters?: StoreFilters
 ): Promise<StoreSearchResult> {
-  return await unwrap(commands.storeSearch(query, cursor ?? null, excludeInLibrary));
+  return await unwrap(commands.storeSearch(query, cursor ?? null, excludeInLibrary, filters ?? null));
 }
 
 export async function storePreviewPlay(sourceId: string, resultId: string): Promise<void> {
