@@ -7,8 +7,7 @@
  * 1. Rust workspace tests (including the pitch golden test, and every scene of the app drawn once)
  * 2. The generated files are fresh: the licence list and the plugin protocol
  * 3. The TypeScript code: types, lint, formatting, unit tests
- *
- * The suites in tests/ drive the earlier Tauri app and don't run here until they drive this one.
+ * 4. The dev harness can start and drive the app
  */
 
 import { execSync } from 'node:child_process';
@@ -47,10 +46,10 @@ async function main() {
   // Encore's ONNX Runtime, which every Rust build links (scripts/onnxruntime.ts).
   await ensureOnnxRuntime();
 
-  console.log('===> [1/3] Running Rust Workspace Tests...');
+  console.log('===> [1/4] Running Rust Workspace Tests...');
   execSync('cargo test --workspace', { stdio: 'inherit', env });
 
-  console.log('===> [2/3] Checking that the licence list and the plugin protocol are fresh...');
+  console.log('===> [2/4] Checking that the licence list and the plugin protocol are fresh...');
   execSync('cargo fetch --locked', { stdio: 'inherit', env });
   execSync('node scripts/licences.ts --check', { stdio: 'inherit', env });
   const openrpcPath = path.resolve('protocol/plugin-protocol.openrpc.json');
@@ -64,8 +63,11 @@ async function main() {
     );
   }
 
-  console.log('===> [3/3] Typechecking, linting, formatting and unit tests of the TypeScript code...');
+  console.log('===> [3/4] Typechecking, linting, formatting and unit tests of the TypeScript code...');
   execSync('just typecheck lint format-check-web check-view-purity test-frontend', { stdio: 'inherit', env });
+
+  console.log('===> [4/4] Driving the app with the dev harness...');
+  execSync('just test-harness', { stdio: 'inherit', env });
 
   console.log('===> All verification checks PASSED!');
 }

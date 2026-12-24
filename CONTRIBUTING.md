@@ -33,8 +33,7 @@ just ci
 
 `just format` fixes the formatting, and `just lint-fix` fixes what ESLint can.
 
-You can also run the full local verification suite, which also runs the app test suites in `tests/` against the real
-app (headless and muted):
+You can also run the full local verification suite, which also starts the real app without a window or sound and drives it:
 
 ```sh
 just verify
