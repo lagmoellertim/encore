@@ -257,8 +257,14 @@ fn act(command: Command) -> Answer {
             Ok(json!({ "width": width, "height": height }))
         }
         Command::Front => {
-            on.to_front()?;
-            crate::window::wait_for_focus().map(nothing)
+            // A Mac doesn't always do it when asked once
+            for _ in 0..5 {
+                on.to_front()?;
+                if crate::window::gets_focus() {
+                    return Ok(Value::Null);
+                }
+            }
+            Err("the window doesn't keep the focus".into())
         }
         Command::Picture { file } => on.picture(&file).map(nothing),
         Command::Parts => value(on.look()?),

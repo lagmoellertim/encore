@@ -38,18 +38,18 @@ pub fn is_focused() -> bool {
     FOCUS.lock().unwrap().is_here()
 }
 
-/// Waits until the window has the focus for good: while windows open and close, a Mac hands it back and forth, and a
-/// click in between is lost.
-pub fn wait_for_focus() -> Result<(), String> {
+/// Waits a second for the window to have the focus for good: while windows open and close, a Mac hands it back and
+/// forth, and a click in between is lost.
+pub fn gets_focus() -> bool {
     const FOR_GOOD: Duration = Duration::from_millis(500);
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(5) {
+    while start.elapsed() < Duration::from_secs(1) {
         if FOCUS.lock().unwrap().stayed(FOR_GOOD, Instant::now()) {
-            return Ok(());
+            return true;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    Err("the window doesn't keep the focus".into())
+    false
 }
 
 pub fn apply_window_mode(_app: &AppHandle, mode: WindowMode) {
