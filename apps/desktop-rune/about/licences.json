@@ -1216,11 +1216,6 @@
           "copyright": "Geoffroy Couprie, Pierre Chifflier"
         },
         {
-          "name": "cute-dsp",
-          "version": "0.0.41",
-          "copyright": "Copyright (c) 2025 CuteDSP / LogicCuteGuy"
-        },
-        {
           "name": "data-encoding",
           "version": "2.11.1",
           "copyright": "Copyright (c) 2015-2020 Julien Cretin"
@@ -1711,16 +1706,6 @@
           "name": "slab",
           "version": "0.4.12",
           "copyright": "Copyright (c) 2019 Carl Lerche"
-        },
-        {
-          "name": "specta",
-          "version": "2.0.0-rc.26",
-          "copyright": "Oscar Beaumont"
-        },
-        {
-          "name": "specta-macros",
-          "version": "2.0.0-rc.26",
-          "copyright": "Oscar Beaumont"
         },
         {
           "name": "synstructure",
@@ -2261,20 +2246,6 @@
           "name": "zlib-rs",
           "version": "0.6.8",
           "copyright": "(C) 2024 Trifecta Tech Foundation"
-        }
-      ]
-    },
-    {
-      "id": "BSD-2-Clause",
-      "name": "BSD 2-Clause",
-      "texts": [
-        "BSD-2-Clause"
-      ],
-      "components": [
-        {
-          "name": "Inflector",
-          "version": "0.11.4",
-          "copyright": "Josh Teeter"
         }
       ]
     },

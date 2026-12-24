@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Builds the universal macOS DMG from the arm64 and x64 Encore.app bundles.
 #
-# This is what `tauri build --target universal-apple-darwin` does, without
-# compiling both architectures a third time: every Mach-O file in the bundle
+# Nothing is compiled again for it: every Mach-O file in the bundle
 # (the app binary and the ffmpeg and uv sidecars) is merged with lipo, the app is
 # re-signed, and the result is packed into a DMG (background + Applications link).
 #

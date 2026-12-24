@@ -3,12 +3,6 @@
 version = 4
 
 [[package]]
-name = "Inflector"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe438c63458706e03479442743baae6c88256498e6431708f6dfc520a26515d3"
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -478,16 +472,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cute-dsp"
-version = "0.0.41"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c715b7b2b76ec5a41a93cc4c0ba95fb7871619e619d36eeb3af2dbe360eeda95"
-dependencies = [
- "num-complex",
- "num-traits",
-]
-
-[[package]]
 name = "dasp_sample"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -594,7 +578,6 @@ dependencies = [
  "anyhow",
  "cpal",
  "crossbeam-channel",
- "cute-dsp",
  "encore-core",
  "encore-stretch",
  "futures-util",
@@ -607,7 +590,6 @@ dependencies = [
  "rustfft",
  "serde",
  "serde_json",
- "specta",
  "symphonia",
  "thiserror 2.0.21",
  "tokio",
@@ -619,11 +601,9 @@ dependencies = [
 name = "encore-core"
 version = "0.5.0"
 dependencies = [
- "anyhow",
  "approx",
  "serde",
  "serde_json",
- "specta",
  "thiserror 2.0.21",
 ]
 
@@ -631,7 +611,6 @@ dependencies = [
 name = "encore-echo-plugin"
 version = "0.5.0"
 dependencies = [
- "serde",
  "serde_json",
 ]
 
@@ -639,7 +618,6 @@ dependencies = [
 name = "encore-fake-source-plugin"
 version = "0.5.0"
 dependencies = [
- "serde",
  "serde_json",
 ]
 
@@ -659,7 +637,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "specta",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -742,7 +719,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "specta",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -3636,29 +3612,6 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "specta"
-version = "2.0.0-rc.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed155e448f42fc4be7a5cbc12bd43f6c549981f7c32fcba429ff6bc57cc4f30c"
-dependencies = [
- "rustc_version",
- "serde_json",
- "specta-macros",
-]
-
-[[package]]
-name = "specta-macros"
-version = "2.0.0-rc.26"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b34b2516e16a9ddd3dc4e73cd6454cfe21fe209f8cb5a6f37346fe3774d759b3"
-dependencies = [
- "Inflector",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

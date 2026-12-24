@@ -25,7 +25,6 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Tauri
-**/src-tauri/target/
 
 # IDE & Editors
 .vscode/
@@ -62,5 +61,4 @@ packaging/flatpak/repo/
 *.tar.gz
 
 # Tauri sidecar binaries
-apps/desktop/src-tauri/binaries/
 

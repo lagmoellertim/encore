@@ -109,10 +109,10 @@ Supports Ubuntu 22.04+, Fedora 40+ and SteamOS 3+, on x86_64 and aarch64.
 - [FFmpeg](https://ffmpeg.org/) on your `PATH` (or set `ENCORE_FFMPEG`) for music videos during development
 - Platform build tools:
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
-  - **Windows**: Visual Studio C++ Build Tools and WebView2
+  - **Windows**: Visual Studio C++ Build Tools
   - **Linux (Debian/Ubuntu)**:
     ```sh
-    sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
+    sudo apt-get install -y build-essential cmake pkg-config curl libssl-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev
     ```
 
 ### Build and run
@@ -125,7 +125,7 @@ cd encore
 # Install the JavaScript dependencies
 just install
 
-# Build the frontend and start Encore
+# Build and start Encore
 just run
 
 # Or build the release binary
@@ -138,10 +138,10 @@ Run `just` to list every recipe, and `just ci` to run the checks CI runs.
 
 ```text
 encore/
-├── apps/desktop/        # Tauri v2 app: src-tauri/ (Rust backend) and src/ (React/TypeScript frontend)
+├── apps/desktop-rune/   # The app: a native Rust app, its screens drawn with Rune
+├── apps/desktop/        # The web components of the app before it, for the design workbench
 ├── crates/
 │   ├── encore-audio/    # Mic capture, playback, video, DSP and key shifting
-│   ├── encore-bindings/ # TypeScript IPC binding generator
 │   ├── encore-core/     # UltraStar parser, pitch detection and scoring
 │   ├── encore-plugins/  # JSON-RPC plugin host (test-plugins/ holds the fake plugins its tests run)
 │   ├── encore-stems/    # Vocal splitting

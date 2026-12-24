@@ -3,7 +3,7 @@ use crate::pitch::PitchResult;
 use crate::ultrastar::{NoteType, Song};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PipelineConfig {
     pub mic_latency_ms: f64,
     pub octave_tolerance: bool,
@@ -42,7 +42,7 @@ impl PipelineConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActiveNoteRef {
     pub part_index: usize,
     pub line_index: usize,
@@ -55,7 +55,7 @@ pub struct ActiveNoteRef {
     pub lyric: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GlitchInfo {
     pub song_ms: f64,
     pub delta: f32,
@@ -66,7 +66,7 @@ pub struct GlitchInfo {
     pub cause: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcessedPitchFrame {
     /// Compensated song position in milliseconds (song_ms - mic_latency_ms)
     pub mic_local_ms: f64,

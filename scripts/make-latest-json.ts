@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
 /**
- * Writes latest.json, the update manifest Tauri's updater reads from the newest published release
+ * Writes latest.json, the update manifest the app reads from the newest published release
  * (https://github.com/<repo>/releases/latest/download/latest.json).
  *
  * Usage: node scripts/make-latest-json.ts <release-artifacts-dir> <version> <owner/repo>
  *
  * Every package that updates itself has its signature next to it (`<file>.sig`, made by
- * `tauri build` with createUpdaterArtifacts). A platform the workflow switched off has no files
+ * packaging/sign-updates.sh). A platform the workflow switched off has no files
  * and is left out. The updater looks for `<os>-<arch>-<installer>` first, then `<os>-<arch>`.
  * Run it from the repository root: `notes` is CHANGELOG.md.
  */

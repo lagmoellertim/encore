@@ -8,7 +8,7 @@ use symphonia::core::formats::{SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::units::Time;
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaybackState {
     pub position_ms: f64,
     pub duration_ms: f64,

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]
 pub enum ConfirmButton {
@@ -11,7 +11,7 @@ pub enum ConfirmButton {
     Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]
 pub enum LaneMode {
@@ -20,7 +20,7 @@ pub enum LaneMode {
     Mic,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]
 pub enum WindowMode {
@@ -29,7 +29,7 @@ pub enum WindowMode {
     Fullscreen,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[derive(Default)]
 pub enum StemsMode {
@@ -39,7 +39,7 @@ pub enum StemsMode {
     All,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[derive(Default)]
 pub enum StemsRunOn {
@@ -50,7 +50,7 @@ pub enum StemsRunOn {
     AiAccelerator,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[derive(Default)]
 pub enum StemsSpeed {
@@ -63,7 +63,7 @@ pub enum StemsSpeed {
 /// The preview volume to start with: about 13 dB under the song while singing (see preview_volume_to_gain).
 pub const DEFAULT_PREVIEW_VOLUME: f32 = 0.6;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub video_default: bool,
@@ -81,7 +81,6 @@ pub struct Settings {
     pub window_mode: WindowMode,
     /// `Fullscreen` as a borderless window over the whole display (macOS). Not a `WindowMode` of its own: a version
     /// that doesn't know a mode can't read the settings and falls back to the defaults for all of them.
-    #[specta(skip)]
     pub window_borderless: bool,
     pub stems_model: Option<String>,
     pub stems_mode: StemsMode,
@@ -181,7 +180,7 @@ impl Settings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SettingsPatch {
     pub video_default: Option<bool>,
     pub reduce_motion: Option<bool>,
@@ -195,7 +194,6 @@ pub struct SettingsPatch {
     pub lane_mode: Option<LaneMode>,
     pub window_mode: Option<WindowMode>,
     #[serde(default)]
-    #[specta(skip)]
     pub window_borderless: Option<bool>,
     /// `None` leaves `stems_model` unchanged; `Some(None)` clears it; `Some(Some(id))` sets it.
     pub stems_model: Option<Option<String>>,

@@ -20,8 +20,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
-specta = { workspace = true }
-cute-dsp = "0.0.41"
 num-traits = "0.2"
 rustfft = "6.4"
 

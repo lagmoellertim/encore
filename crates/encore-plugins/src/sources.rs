@@ -16,7 +16,7 @@ pub use merge::{
     merge_by_added_at, normalize_string, StoreSong, StoreVersion,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceInfo {
     pub id: String,
@@ -24,7 +24,7 @@ pub struct SourceInfo {
     pub sorts: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreShelfData {
     pub sort: String,
@@ -35,7 +35,7 @@ pub struct StoreShelfData {
     pub loading: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreSearchResult {
     pub songs: Vec<StoreSong>,

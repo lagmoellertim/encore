@@ -12,9 +12,9 @@ have in mind, so no work gets lost.
    ```
 3. Install [**just**](https://just.systems/man/en/packages.html), the command runner every build, check and test goes
    through (for example `brew install just`, `cargo install just` or `winget install Casey.Just`).
-4. On Linux, install the system packages required by Tauri and audio/udev:
+4. On Linux, install the system packages for the build, audio and gamepads:
    ```sh
-   sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
+   sudo apt-get install -y build-essential cmake pkg-config curl libssl-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev
    ```
 5. Install JavaScript dependencies:
    ```sh

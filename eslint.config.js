@@ -6,14 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: [
-      '**/node_modules/**',
-      '**/target/**',
-      '**/dist/**',
-      'apps/desktop/src/ipc/**',
-      'apps/desktop/src-tauri/gen/**',
-      'protocol/**',
-    ],
+    ignores: ['**/node_modules/**', '**/target/**', '**/dist/**', 'apps/desktop/src/ipc/**', 'protocol/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
