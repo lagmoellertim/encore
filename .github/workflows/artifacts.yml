@@ -469,8 +469,72 @@ jobs:
           path: files/*.sig
           if-no-files-found: error
 
+  # Installed copies update themselves with the signed packages, on a server of the same machine.
+  try-updates:
+    needs: [version, sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macos-arm64
+            runner: macos-latest
+            wanted: ${{ inputs.macos }}
+            package: macos-arm64.app.tar.gz
+          - label: windows-x64
+            runner: windows-latest
+            wanted: ${{ inputs.windows }}
+            package: windows-x64-setup.exe
+          - label: linux-x86_64
+            runner: ubuntu-24.04
+            wanted: ${{ inputs.linux }}
+            package: linux-x86_64.AppImage
+    steps:
+      - uses: actions/checkout@v7
+        if: matrix.wanted
+      - uses: actions/setup-node@v7
+        if: matrix.wanted
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        if: matrix.wanted
+        with:
+          name: artifacts-${{ matrix.label }}
+          path: files
+      - uses: actions/download-artifact@v8
+        if: matrix.wanted
+        with:
+          name: artifacts-signatures
+          path: files
+      - name: Write latest.json
+        if: matrix.wanted
+        run: node scripts/make-latest-json.ts files "${{ needs.version.outputs.version }}" "${{ github.repository }}"
+      - name: Install what an X11 window needs
+        if: matrix.wanted && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb imagemagick mesa-vulkan-drivers libvulkan1 \
+            libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libasound2t64 libudev1
+      - name: Update
+        if: matrix.wanted && runner.os != 'Windows'
+        run: packaging/try-update.sh files "encore-$VERSION-${{ matrix.package }}" try/update-${{ matrix.label }}.png
+      - name: Update
+        if: matrix.wanted && runner.os == 'Windows'
+        shell: pwsh
+        run: packaging\try-update.ps1 -Files files -Package "encore-$env:VERSION-${{ matrix.package }}" -Picture try\update-${{ matrix.label }}.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && matrix.wanted }}
+        with:
+          name: try-update-${{ matrix.label }}
+          path: try
+          if-no-files-found: ignore
+
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, sign]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, sign, try-updates]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}

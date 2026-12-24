@@ -188,6 +188,7 @@ pub struct AppBackend {
     pub runtime: Option<std::sync::Arc<tokio::runtime::Runtime>>,
     pub app_state: Option<state::AppState>,
     pub about_state: Option<about::AboutState>,
+    pub updates: Option<std::sync::Arc<updates::UpdateService>>,
     pub library_folders: Vec<PathBuf>,
 }
 
@@ -207,6 +208,7 @@ impl AppBackend {
                 runtime: None,
                 app_state: None,
                 about_state: Some(about::AboutState { updated_from: None }),
+                updates: None,
                 library_folders: vec![paths::get_default_user_library_dir()],
             };
         }
@@ -319,6 +321,8 @@ impl AppBackend {
 
         let updated_from = about::record_run(&store, env!("CARGO_PKG_VERSION"));
         let about_state = Some(about::AboutState { updated_from });
+        let updates = updates::UpdateService::new(events.clone());
+        rt.spawn(std::sync::Arc::clone(&updates).watch());
         let gamepad = Some(GamepadService::start(events.clone()));
 
         // Background tasks mirroring src-tauri/src/lib.rs
@@ -473,6 +477,7 @@ impl AppBackend {
             runtime: Some(rt),
             app_state: Some(app_state),
             about_state,
+            updates: Some(updates),
             library_folders: initial_paths,
         }
     }

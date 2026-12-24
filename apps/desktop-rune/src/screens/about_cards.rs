@@ -1,5 +1,5 @@
 //! Settings › About's cards: What's new (`WhatsNewCard.tsx`), Credits (`CreditsCard.tsx`) and Licences
-//! (`LicencesCard.tsx`), and the "Encore is updated" toast that opens What's new.
+//! (`LicencesCard.tsx`), the Install card with what an update brings, and the "Encore is updated" toast that opens What's new.
 
 use crate::design::kit::MouseEnter;
 use crate::app::EncoreApp;
@@ -11,6 +11,7 @@ use crate::design::kit::{button, focus_ring, hint_el, icon, ButtonKind, ButtonSi
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display_tracked, lh, overline, tnum, R_CARD, R_L, R_M, R_PILL};
 use crate::input::{Direction, InputState, SemanticAction};
+use crate::screens::update_row::{self, UpdateAction};
 use rune::{col, el, row, text, Cursor, El, ScrollSource, Span};
 
 /// How far Up/Down scroll, in px at 1080p.
@@ -24,10 +25,14 @@ enum Btn {
     Older,
     Newer,
     Done,
+    Later,
+    Install,
 }
 
 enum Card {
+    /// `info.releases` starts with the ones an update would bring.
     WhatsNew { info: AboutInfo, at: usize, btn: Btn, from_update: bool },
+    Install { version: String, brings: Vec<Release>, note: String, btn: Btn },
     Credits(Credits),
     Licences { all: Licences, sel: usize, ring: usize, reading: bool },
 }
@@ -70,6 +75,7 @@ impl AboutCard {
     fn key(&self) -> String {
         match &self.card {
             Card::WhatsNew { at, .. } => format!("abt_notes_{at}"),
+            Card::Install { .. } => "abt_install".into(),
             Card::Credits(_) => "abt_credits".into(),
             Card::Licences { sel, .. } => format!("abt_text_{sel}"),
         }
@@ -88,9 +94,29 @@ fn info(app: &EncoreApp) -> AboutInfo {
 }
 
 pub fn open_whats_new(app: &mut EncoreApp, from_update: bool) {
-    let info = info(app);
+    let mut info = info(app);
+    let mut releases = upcoming(app);
+    releases.append(&mut info.releases);
+    info.releases = releases;
     let at = info.releases.iter().position(|r| r.version == info.version).unwrap_or(0);
     app.about_card = Some(AboutCard { card: Card::WhatsNew { info, at, btn: Btn::Done, from_update }, scroll: Scroller::default() });
+}
+
+/// What the update found brings, newest first.
+fn upcoming(app: &EncoreApp) -> Vec<Release> {
+    app.update_status.as_ref().map(|s| s.notes.clone()).unwrap_or_default()
+}
+
+/// What the update brings, with Not now and Install.
+pub fn open_install(app: &mut EncoreApp) {
+    let Some(status) = &app.update_status else { return };
+    let Some(version) = status.state.version().map(str::to_string) else { return };
+    let note = match status.install.manager() {
+        Some(m) => format!("{} installs it. Restart Encore when it is done.", m.name()),
+        None => "Encore restarts when it is done.".into(),
+    };
+    let card = Card::Install { version, brings: upcoming(app), note, btn: Btn::Install };
+    app.about_card = Some(AboutCard { card, scroll: Scroller::default() });
 }
 
 pub fn open_credits(app: &mut EncoreApp) {
@@ -169,7 +195,11 @@ fn press(app: &mut EncoreApp, b: Btn) {
     match b {
         Btn::Older => step_version(app, 1),
         Btn::Newer => step_version(app, -1),
-        Btn::Done => close(app),
+        Btn::Done | Btn::Later => close(app),
+        Btn::Install => {
+            close(app);
+            update_row::run(app, UpdateAction::Install);
+        }
     }
 }
 
@@ -222,6 +252,17 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
             SemanticAction::Next => step_version(app, -1),
             SemanticAction::Confirm => {
                 let b = focused(info, *at, *btn);
+                press(app, b);
+            }
+            _ => {}
+        },
+        Card::Install { btn, .. } => match action {
+            SemanticAction::Move(Direction::Up) => c.scroll.by(-SCROLL_STEP),
+            SemanticAction::Move(Direction::Down) => c.scroll.by(SCROLL_STEP),
+            SemanticAction::Move(Direction::Left) => *btn = Btn::Later,
+            SemanticAction::Move(Direction::Right) => *btn = Btn::Install,
+            SemanticAction::Confirm => {
+                let b = *btn;
                 press(app, b);
             }
             _ => {}
@@ -425,7 +466,7 @@ fn pager_button(m: StageMetrics, input: &InputState, b: Btn, on: bool, focus: bo
 /// The pointer over a button takes the focus along.
 fn hover_button(e: El, b: Btn) -> El {
     e.on_mouse_enter(move |app: &mut EncoreApp| {
-        if let Some(AboutCard { card: Card::WhatsNew { btn, .. }, .. }) = &mut app.about_card {
+        if let Some(AboutCard { card: Card::WhatsNew { btn, .. } | Card::Install { btn, .. }, .. }) = &mut app.about_card {
             *btn = b;
         }
     })
@@ -441,14 +482,24 @@ fn whats_new(m: StageMetrics, input: &InputState, c: &AboutCard, info: &AboutInf
     let release = info.releases.get(at);
     let f = focused(info, at, btn);
     let since = info.updated_from.as_deref().filter(|u| from_update && release.is_some_and(|r| about::is_newer(&r.version, u)));
+    let not_installed = |r: &Release| about::is_newer(&r.version, &info.version);
+    let waiting = release.is_some_and(not_installed);
     let over = match since {
-        Some(u) => format!("Updated from {u}"),
-        None => "What's new".to_string(),
+        Some(u) if !waiting => format!("Updated from {u}"),
+        _ if waiting => "Not installed yet".to_string(),
+        _ => "What's new".to_string(),
     };
     let u = usable(info, at);
     let mut dots = row().center_y().gap(m.px(8.0));
     for i in (0..info.releases.len()).rev() {
-        dots = dots.child(el().size(m.px(10.0), m.px(10.0)).radius(R_PILL).fill(if i == at { tokens::ivory() } else { tokens::line() }));
+        let dot = el().size(m.px(10.0), m.px(10.0)).radius(R_PILL);
+        dots = dots.child(if i == at {
+            dot.fill(tokens::ivory())
+        } else if not_installed(&info.releases[i]) {
+            dot.border(m.px(2.0), tokens::line())
+        } else {
+            dot.fill(tokens::line())
+        });
     }
     let head = row()
         .w_full()
@@ -460,7 +511,7 @@ fn whats_new(m: StageMetrics, input: &InputState, c: &AboutCard, info: &AboutInf
                 .child(text(over.to_uppercase()).mb(m.px(10.0)).font(overline(m.px(16.0))).color(tokens::text_3()).nowrap())
                 .child(title(m, format!("Encore {}", release.map_or(&info.version, |r| &r.version))))
                 .child(
-                    text(long_date(release.and_then(|r| r.date.as_deref())))
+                    text(if waiting { format!("You have {}", info.version) } else { long_date(release.and_then(|r| r.date.as_deref())) })
                         .mt(m.px(8.0))
                         .min_h(m.px(0.0))
                         .font(body(m.px(22.0), 400.0))
@@ -483,6 +534,52 @@ fn whats_new(m: StageMetrics, input: &InputState, c: &AboutCard, info: &AboutInf
             None => text("No notes for this version.").font(body(m.px(24.0), 400.0)).color(tokens::text_2()),
         }))
         .child(hover_button(foot(m, input, f == Btn::Done), Btn::Done))
+}
+
+/// The version an update installs, and all it brings.
+fn install(m: StageMetrics, input: &InputState, c: &AboutCard, version: &str, brings: &[Release], note: &str, btn: Btn) -> El {
+    let mut others: Vec<&str> = brings.iter().map(|r| r.version.as_str()).filter(|v| *v != version).collect();
+    others.reverse();
+    let current = env!("CARGO_PKG_VERSION");
+    let sub = if others.is_empty() {
+        format!("You have {current}")
+    } else {
+        format!("You have {current}. This also brings {}.", others.join(" and "))
+    };
+    let head = col()
+        .child(text("READY TO INSTALL").mb(m.px(10.0)).font(overline(m.px(16.0))).color(tokens::text_3()).nowrap())
+        .child(title(m, format!("Encore {version}")))
+        .child(text(sub).mt(m.px(8.0)).font(body(m.px(22.0), 400.0)).color(tokens::text_3()).nowrap());
+    let choice = |label: &str, kind, b| hover_button(focus_ring(m, input, button(m, label, kind, ButtonSize::L, None), btn == b), b).on_press(move |app: &mut EncoreApp| press(app, b));
+    card(m, 1160.0, false)
+        .child(head)
+        .child(scroller(m, c, NOTES_W, false, |w| match brings {
+            [] => text("This version came without notes.").font(body(m.px(24.0), 400.0)).color(tokens::text_2()),
+            [one] => notes(m, one, w),
+            all => all.iter().fold(col().w(m.px(w)).gap(m.px(48.0)), |list, r| {
+                let mut line = row()
+                    .w(m.px(w))
+                    .pb(m.px(14.0))
+                    .items_baseline()
+                    .gap(m.px(14.0))
+                    .child(text(format!("Encore {}", r.version)).font(display_tracked(m.px(30.0), 800.0, -0.02)).color(tokens::ivory()).nowrap());
+                if r.version == version {
+                    line = line.child(text("The new version").font(body(m.px(21.0), 500.0)).color(tokens::text_3()).nowrap());
+                }
+                let rule = el().w(m.px(w)).h(m.px(1.0)).fill(tokens::rule()).mb(m.px(22.0));
+                list.child(col().child(line).child(rule).child(notes(m, r, w)))
+            }),
+        }))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(m.px(14.0))
+                .child(text(note).font(body(m.px(21.0), 400.0)).color(tokens::text_3()).nowrap())
+                .child(el().grow(1.0))
+                .child(choice("Not now", ButtonKind::Secondary, Btn::Later))
+                .child(choice(&format!("Install {version}"), ButtonKind::Primary, Btn::Install)),
+        )
 }
 
 fn credits(m: StageMetrics, input: &InputState, c: &AboutCard, cr: &Credits) -> El {
@@ -620,6 +717,11 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp) -> Option<El
             hints.push((&["move"], if overflows { "Move · Scroll" } else { "Move" }));
             hints.push((&["confirm"], "Select"));
             whats_new(m, input, c, info, *at, *btn, *from_update)
+        }
+        Card::Install { version, brings, note, btn } => {
+            hints.push((&["move"], if overflows { "Move · Scroll" } else { "Move" }));
+            hints.push((&["confirm"], "Select"));
+            install(m, input, c, version, brings, note, *btn)
         }
         Card::Credits(cr) => {
             if overflows {

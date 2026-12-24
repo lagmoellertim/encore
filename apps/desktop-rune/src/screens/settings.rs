@@ -14,7 +14,7 @@ use crate::design::kit::{icon_stroke, hint_el, icon, screen_frame, stage_shell};
 use crate::design::stage::{StageMetrics, stage_w};
 use crate::design::tokens::{self, body, display_tracked, hex, hexa, lh, mic_color, overline, R_CARD, R_L, R_PILL, R_XL};
 use crate::input::{Direction, InputState, SemanticAction};
-use crate::screens::about_cards;
+use crate::screens::{about_cards, update_row};
 use crate::screens::file_picker::{self, Ask};
 use crate::screens::mic_setup;
 use crate::screens::plugins_section::{self, PluginsState};
@@ -310,7 +310,7 @@ fn audio_rows(app: &EncoreApp) -> Vec<AudioRow> {
     v
 }
 
-/// About's focusable rows: no Updates action in this build (the updater is not wired), so the cards.
+/// About's cards. The Updates row stands before them, and is focusable when it has an action.
 const ABOUT_ROWS: [(&str, &str); 3] = [
     ("What's new", "What changed in each version of Encore, newest first."),
     ("Credits", "The people who made Encore and helped along the way."),
@@ -430,7 +430,11 @@ fn section_rows(app: &EncoreApp, sec: usize) -> Vec<RowInfo> {
             v
         }
         PLUGINS => plugins_section::rows(&st.plugins),
-        _ => ABOUT_ROWS.iter().map(|(l, h)| RowInfo::new(*l, *h, Kind::Open)).collect(),
+        _ => {
+            let update = update_row::of(app);
+            let update = update.action.map(|_| RowInfo::new(update.label, update.help, Kind::Action));
+            update.into_iter().chain(ABOUT_ROWS.iter().map(|(l, h)| RowInfo::new(*l, *h, Kind::Open))).collect()
+        }
     }
 }
 
@@ -763,9 +767,11 @@ fn confirm_row(app: &mut EncoreApp) {
             }
         }
         PLUGINS => plugins_section::confirm(app, row),
-        ABOUT => match row {
-            0 => about_cards::open_whats_new(app, false),
-            1 => about_cards::open_credits(app),
+        // Without an action the Updates row isn't one of them
+        ABOUT => match row + usize::from(update_row::of(app).action.is_none()) {
+            0 => update_row::press(app),
+            1 => about_cards::open_whats_new(app, false),
+            2 => about_cards::open_credits(app),
             _ => about_cards::open_licences(app),
         },
         _ => {}
@@ -1423,13 +1429,22 @@ fn about_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, version
         r.build(m, input, usize::MAX).key(key).cursor(Cursor::Default)
     };
     let mut out = vec![plain(Row::new(m, "Version").detail(detail(version)))];
-    let dev = cfg!(debug_assertions);
-    out.push(plain(Row::new(m, "Updates").detail(detail(if dev { "Development build: no updates" } else { "This build doesn't check for updates" }))));
+    let update = update_row::of(app);
+    let mut line = Row::new(m, &update.label);
+    if !update.detail.is_empty() {
+        line = line.detail(detail(&update.detail));
+    }
+    let first = usize::from(update.action.is_some());
+    out.push(match update.action {
+        Some(action) => line.lead(row_icon(m, action.icon(), 48.0)).dimmed(update.busy).state(focus == Some(0), false).build(m, input, 0),
+        None => plain(line),
+    });
     for (i, (label, _)) in ABOUT_ROWS.iter().enumerate() {
         if i == 1 {
             out.push(el().h(m.px(22.0)));
         }
-        out.push(Row::new(m, label).opens().state(focus == Some(i), false).build(m, input, i));
+        let at = first + i;
+        out.push(Row::new(m, label).opens().state(focus == Some(at), false).build(m, input, at));
     }
     out
 }

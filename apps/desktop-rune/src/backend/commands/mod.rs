@@ -11,4 +11,3 @@ pub mod settings;
 pub mod singing;
 pub mod stems;
 pub mod store;
-pub mod updates;

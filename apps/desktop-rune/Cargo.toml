@@ -78,9 +78,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 serde = { workspace = true }
 serde_json = { workspace = true }
 base64 = "0.22"
+# Updates: asking for them, and checking who signed them
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+minisign-verify = "0.3"
 tokio = { workspace = true }
 crossbeam-channel = "0.5"
-notify = "9"
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }

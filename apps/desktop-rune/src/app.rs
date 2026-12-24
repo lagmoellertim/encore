@@ -73,6 +73,11 @@ pub struct EncoreApp {
     /// What's new, Credits or Licences, over Settings › About.
     pub about_card: Option<screens::about_cards::AboutCard>,
     pub updated_toast: screens::about_cards::UpdatedToast,
+    /// Where the updater is. None while it has said nothing: tests and previews have none.
+    pub update_status: Option<backend::updates::UpdateStatus>,
+    /// The version a toast announced, and that toast: a click on it opens Settings › About.
+    pub announced_update: Option<String>,
+    pub update_toast: Option<String>,
     pub get_ready: GetReadyState,
     pub sing: SingRuntimeState,
     pub results_focus: usize,
@@ -144,6 +149,9 @@ impl EncoreApp {
             mic_setup: None,
             about_card: None,
             updated_toast: Default::default(),
+            update_status: None,
+            announced_update: None,
+            update_toast: None,
             get_ready: GetReadyState::default(),
             sing: SingRuntimeState::default(),
             results_focus: 0,
@@ -229,12 +237,15 @@ impl EncoreApp {
     /// A click on a toast dismisses it, and opens what it is about.
     pub fn press_toast(&mut self, id: String) {
         let downloads = self.download_toasts.remove(&id);
-        if self.updated_toast.id.as_ref() == Some(&id) {
+        let updated = self.updated_toast.id.as_ref() == Some(&id);
+        if updated || self.update_toast.as_ref() == Some(&id) {
             self.dispatch(ShellAction::RemoveToast(id));
             self.switch_tab(TabRoute::Settings);
             if matches!(self.shell.route, ScreenRoute::Settings { .. }) {
                 self.settings_ui.section = screens::settings::ABOUT;
-                screens::about_cards::open_whats_new(self, true);
+                if updated {
+                    screens::about_cards::open_whats_new(self, true);
+                }
             }
             return;
         }
@@ -418,6 +429,7 @@ impl EncoreApp {
                     self.input.confirm_button = s.confirm_button;
                     self.backend.settings = s;
                 }
+                AppEvent::UpdateStatus(status) => screens::update_row::changed(self, status),
                 AppEvent::Then(then) => then.run(self),
                 AppEvent::Toast { message, kind } => {
                     let k = match kind {
@@ -1233,6 +1245,23 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
             a.shell.route = ScreenRoute::Settings { section: None };
             a.settings_ui.section = screens::settings::ABOUT;
             a.about_tab = 3;
+        }),
+        ("settings-update", |a| {
+            a.shell.route = ScreenRoute::Settings { section: None };
+            a.settings_ui.section = screens::settings::ABOUT;
+            screens::update_row::changed(a, screens::update_row::example());
+        }),
+        ("settings-update-install", |a| {
+            a.shell.route = ScreenRoute::Settings { section: None };
+            a.settings_ui.section = screens::settings::ABOUT;
+            a.update_status = Some(screens::update_row::example());
+            screens::about_cards::open_install(a);
+        }),
+        ("settings-update-notes", |a| {
+            a.shell.route = ScreenRoute::Settings { section: None };
+            a.settings_ui.section = screens::settings::ABOUT;
+            a.update_status = Some(screens::update_row::example());
+            screens::about_cards::open_whats_new(a, false);
         }),
         ("settings-input-chooser", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
