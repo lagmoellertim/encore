@@ -2,7 +2,7 @@ use crate::error::AppError;
 use crate::mics::{FirstVoiceResult, Mic, MicColor, MicListenRequest};
 use crate::state::AppState;
 use encore_audio::AudioDeviceInfo;
-pub fn mics_list(state: &AppState) -> Result<Vec<Mic>, AppError> {
+pub fn mics_list(state: &AppState) -> Vec<Mic> {
     state.mic_registry.list_mics()
 }
 pub fn mic_add(

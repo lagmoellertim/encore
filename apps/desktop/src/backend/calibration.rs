@@ -203,7 +203,7 @@ impl CalibrationManager {
         self.cancel_flag.store(false, Ordering::SeqCst);
 
         // Find connected mics for the requested device_ids
-        let mics_info = state.mic_registry.list_mics()?;
+        let mics_info = state.mic_registry.list_mics();
         let target_mics: Vec<_> = mics_info
             .iter()
             .filter(|m| m.status == MicStatus::Connected && device_ids.contains(&m.device_id))

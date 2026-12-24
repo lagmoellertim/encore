@@ -62,7 +62,7 @@ impl AppBackend {
         // get_ready_setup measures the video's bars on the Tokio runtime
         let _guard = self.runtime.as_ref().map(|rt| rt.enter());
         let setup = commands::get_ready::get_ready_setup(st, song.id.clone()).ok();
-        let mics = commands::mics::mics_list(st).unwrap_or_default();
+        let mics = commands::mics::mics_list(st);
         let names = commands::get_ready::names_list(st).unwrap_or_default();
         let emojis = commands::get_ready::names_emojis(st).unwrap_or_default();
         let chart = self.load_chart(song);

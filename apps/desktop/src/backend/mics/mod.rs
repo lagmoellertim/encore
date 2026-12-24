@@ -416,17 +416,45 @@ struct ActiveStream {
 
 struct RegistryInner {
     configured: Vec<MicRecord>,
-    devices: Vec<AudioDeviceInfo>,
+    /// `None` until the hardware has answered for the first time.
+    devices: Option<Vec<AudioDeviceInfo>>,
     leases: HashMap<String, Lease>,
     lease_generation: u64,
     streams: HashMap<(String, u32), ActiveStream>,
     levels_active: Arc<AtomicBool>,
 }
 
+impl RegistryInner {
+    fn known_devices(&self) -> &[AudioDeviceInfo] {
+        self.devices.as_deref().unwrap_or_default()
+    }
+}
+
 /// Called with every analysed hop of a numbered mic, including hops without a pitch that counts.
 pub type PitchCallback = Arc<dyn Fn(u32, &encore_audio::PitchHop) + Send + Sync>;
 type DesiredInputSpec = (Option<u32>, f32, MicListenMode, bool);
 
+/// How long the start waits for the list of input devices. A sound system that is stuck answers after
+/// minutes; the device watcher then brings the list later.
+const FIRST_LIST_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// What `list` answers, or `None` when it takes longer than `limit`.
+fn answer_within<T: Send + 'static>(
+    limit: std::time::Duration,
+    list: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(list());
+    });
+    rx.recv_timeout(limit).ok()
+}
+
+/// The configured mics and the streams they are heard with.
+///
+/// Opening a device or listing the devices can block for minutes when the system's sound is stuck. So
+/// what the UI thread calls (`list_mics`, `input_devices`, `set_gain`, `set_color`,
+/// `set_device_latency`) never touches the hardware; everything else belongs on a worker thread.
 pub struct MicRegistry {
     configuration_write: parking_lot::Mutex<()>,
     stream_sync: parking_lot::Mutex<()>,
@@ -440,7 +468,11 @@ pub struct MicRegistry {
 impl MicRegistry {
     pub fn new(store: Store, audio_engine: Option<Arc<encore_audio::AudioEngine>>) -> Arc<Self> {
         let initial_configured = store.list_mics().unwrap_or_default();
-        let initial_devices = encore_audio::list_input_devices().unwrap_or_default();
+        let initial_devices =
+            answer_within(FIRST_LIST_WAIT, encore_audio::list_input_devices).and_then(Result::ok);
+        if initial_devices.is_none() {
+            tracing::warn!("The input devices are not known yet; starting without them");
+        }
 
         let registry = Arc::new(Self {
             configuration_write: parking_lot::Mutex::new(()),
@@ -523,15 +555,20 @@ impl MicRegistry {
     /// The input devices as last seen by the device watcher or a fresh listing. Never enumerates
     /// hardware, so it answers at once.
     pub fn input_devices(&self) -> Vec<AudioDeviceInfo> {
-        self.inner.lock().devices.clone()
+        self.inner.lock().devices.clone().unwrap_or_default()
+    }
+
+    /// Whether the hardware has said which input devices there are.
+    pub fn devices_known(&self) -> bool {
+        self.inner.lock().devices.is_some()
     }
 
     /// Keeps the device list and tells the UI when it differs from the one it had.
     fn store_devices(&self, devices: Vec<AudioDeviceInfo>) {
         let changed = {
             let mut inner = self.inner.lock();
-            let changed = !same_devices(&inner.devices, &devices);
-            inner.devices = devices.clone();
+            let changed = !same_devices(inner.known_devices(), &devices);
+            inner.devices = Some(devices.clone());
             changed
         };
         if changed {
@@ -558,12 +595,36 @@ impl MicRegistry {
         nums
     }
 
-    pub fn list_mics(&self) -> Result<Vec<Mic>, AppError> {
-        // Query current hardware devices
-        if let Ok(devs) = encore_audio::list_input_devices() {
-            self.store_devices(devs);
-        }
-        self.refresh_matching()
+    /// The configured mics with the devices as last seen: answers at once, also while a device is
+    /// being opened. `mics_changed` reports every later change.
+    pub fn list_mics(&self) -> Vec<Mic> {
+        let inner = self.inner.lock();
+        let (resolved, _) = match_mics_to_devices(&inner.configured, inner.known_devices());
+        self.with_latency(resolved)
+    }
+
+    fn with_latency(&self, resolved: Vec<ResolvedMic>) -> Vec<Mic> {
+        resolved
+            .into_iter()
+            .map(|rm| {
+                let (latency_ms, calibrated) = self
+                    .store
+                    .get_device_latency_and_calibrated(&rm.device_id)
+                    .unwrap_or((50, false));
+                Mic {
+                    number: rm.number,
+                    device_id: rm.device_id,
+                    device_name: rm.device_name,
+                    channel: rm.channel,
+                    gain: rm.gain,
+                    color: rm.color,
+                    connected: rm.status == MicStatus::Connected,
+                    status: rm.status,
+                    latency_ms,
+                    calibrated,
+                }
+            })
+            .collect()
     }
 
     pub fn add_mic(
@@ -573,7 +634,7 @@ impl MicRegistry {
         color: Option<MicColor>,
     ) -> Result<u32, AppError> {
         let devs = {
-            let inner_devs = self.inner.lock().devices.clone();
+            let inner_devs = self.input_devices();
             if inner_devs.iter().any(|d| d.id == device_id) {
                 inner_devs
             } else {
@@ -638,7 +699,7 @@ impl MicRegistry {
         {
             let mut inner = self.inner.lock();
             inner.configured.push(record);
-            inner.devices = devs;
+            inner.devices = Some(devs);
         }
         drop(write);
 
@@ -664,7 +725,7 @@ impl MicRegistry {
 
     pub fn set_input(&self, number: u32, device_id: String, channel: u32) -> Result<(), AppError> {
         let devs = {
-            let inner_devs = self.inner.lock().devices.clone();
+            let inner_devs = self.input_devices();
             if inner_devs.iter().any(|d| d.id == device_id) {
                 inner_devs
             } else {
@@ -705,7 +766,7 @@ impl MicRegistry {
                 m.device_name = dev.display_name.clone();
                 m.channel = channel;
             }
-            inner.devices = devs;
+            inner.devices = Some(devs);
         }
         drop(write);
 
@@ -784,7 +845,7 @@ impl MicRegistry {
         self.store
             .set_device_latency(&device_id, ms, calibrated)
             .map_err(|e| AppError::internal(e.to_string()))?;
-        let _ = self.refresh_matching()?;
+        self.emit_mics_changed();
         Ok(())
     }
 
@@ -923,32 +984,11 @@ impl MicRegistry {
         ))
     }
 
-    fn refresh_matching(&self) -> Result<Vec<Mic>, AppError> {
+    fn refresh_matching(&self) -> Result<(), AppError> {
         let write = self.configuration_write.lock();
-        let (rebinds, current_mics) = {
+        let rebinds = {
             let inner = self.inner.lock();
-            let (resolved, rebinds) = match_mics_to_devices(&inner.configured, &inner.devices);
-
-            let mut mics = Vec::new();
-            for rm in resolved {
-                let (lat, calibrated) = self
-                    .store
-                    .get_device_latency_and_calibrated(&rm.device_id)
-                    .unwrap_or((50, false));
-                mics.push(Mic {
-                    number: rm.number,
-                    device_id: rm.device_id,
-                    device_name: rm.device_name,
-                    channel: rm.channel,
-                    gain: rm.gain,
-                    color: rm.color,
-                    connected: rm.status == MicStatus::Connected,
-                    status: rm.status,
-                    latency_ms: lat,
-                    calibrated,
-                });
-            }
-            (rebinds, mics)
+            match_mics_to_devices(&inner.configured, inner.known_devices()).1
         };
 
         // Persist any device rebindings to SQLite store
@@ -977,14 +1017,14 @@ impl MicRegistry {
 
         self.sync_streams();
         self.emit_mics_changed();
-        Ok(current_mics)
+        Ok(())
     }
 
     fn sync_streams(&self) {
         let _sync = self.stream_sync.lock();
         let (mics, leases) = {
             let inner = self.inner.lock();
-            let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
+            let (resolved, _) = match_mics_to_devices(&inner.configured, inner.known_devices());
             let leases: Vec<Lease> = inner.leases.values().cloned().collect();
             (resolved, leases)
         };
@@ -1245,30 +1285,7 @@ impl MicRegistry {
 
     fn emit_mics_changed(&self) {
         if let Some(ref app) = *self.app_handle.read() {
-            let mics = {
-                let inner = self.inner.lock();
-                let (resolved, _) = match_mics_to_devices(&inner.configured, &inner.devices);
-                let mut list = Vec::new();
-                for rm in resolved {
-                    let (lat, calibrated) = self
-                        .store
-                        .get_device_latency_and_calibrated(&rm.device_id)
-                        .unwrap_or((50, false));
-                    list.push(Mic {
-                        number: rm.number,
-                        device_id: rm.device_id,
-                        device_name: rm.device_name,
-                        channel: rm.channel,
-                        gain: rm.gain,
-                        color: rm.color,
-                        connected: rm.status == MicStatus::Connected,
-                        status: rm.status,
-                        latency_ms: lat,
-                        calibrated,
-                    });
-                }
-                list
-            };
+            let mics = self.list_mics();
             let _ = (MicsChangedEvent { mics }).emit(app);
         }
     }
@@ -1311,6 +1328,39 @@ mod tests {
 
         registry.update_devices(vec![bigger]);
         assert_eq!(registry.input_devices()[0].max_channels, 4);
+    }
+
+    #[test]
+    fn a_stuck_sound_system_keeps_neither_the_start_nor_the_mic_list_waiting() {
+        let short = std::time::Duration::from_millis(20);
+        let (_never, stuck) = std::sync::mpsc::channel::<()>();
+        assert!(answer_within(short, move || stuck.recv()).is_none());
+        assert_eq!(answer_within(FIRST_LIST_WAIT, || 7), Some(7));
+
+        let registry = MicRegistry::new(Store::open_in_memory().unwrap(), None);
+        registry.update_devices(vec![AudioDeviceInfo {
+            id: "usb".into(),
+            name: "USB".into(),
+            display_name: "USB".into(),
+            default: true,
+            max_channels: 1,
+        }]);
+        registry.add_mic("usb".into(), 1, None).unwrap();
+
+        // As while a device is being opened
+        let opening = registry.stream_sync.lock();
+        let (sent, received) = std::sync::mpsc::channel();
+        let ui = registry.clone();
+        let thread = std::thread::spawn(move || {
+            ui.set_device_latency("usb".into(), 30, None).unwrap();
+            sent.send((ui.list_mics(), ui.input_devices())).unwrap();
+        });
+        let answer = received.recv_timeout(std::time::Duration::from_secs(2));
+        drop(opening);
+        thread.join().unwrap();
+        let (mics, devices) = answer.expect("the list waited for the device to open");
+        assert_eq!((mics.len(), devices.len()), (1, 1));
+        assert!(mics[0].connected && mics[0].latency_ms == 30);
     }
 
     #[test]
@@ -1629,11 +1679,11 @@ mod tests {
         result
             .expect("gain update waited for the device to open")
             .unwrap();
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].gain, 0.1);
 
         assert!(registry.set_gain(1, 2.0).is_ok());
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].gain, 2.0);
     }
 
@@ -1686,7 +1736,7 @@ mod tests {
 
         // Mic 1 can take green (unused)
         assert!(registry.set_color(1, MicColor::Green).is_ok());
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].color, MicColor::Green);
     }
 
@@ -1789,7 +1839,7 @@ mod tests {
         assert!(registry.set_input(1, "dev-1".to_string(), 2).is_ok());
 
         // Verify mic 1 kept its number, color, and gain
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         let mic1 = mics.iter().find(|m| m.number == 1).unwrap();
         assert_eq!(mic1.channel, 2);
         assert_eq!(mic1.device_id, "dev-1");
@@ -1823,14 +1873,14 @@ mod tests {
         registry.refresh_matching().unwrap();
 
         // Initially not calibrated
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert!(!mics[0].calibrated);
 
         // Calibrated: Some(true)
         registry
             .set_device_latency("dev-1".to_string(), 30, Some(true))
             .unwrap();
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].latency_ms, 30);
         assert!(mics[0].calibrated);
 
@@ -1838,7 +1888,7 @@ mod tests {
         registry
             .set_device_latency("dev-1".to_string(), 45, None)
             .unwrap();
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].latency_ms, 45);
         assert!(mics[0].calibrated);
 
@@ -1846,7 +1896,7 @@ mod tests {
         registry
             .set_device_latency("dev-1".to_string(), 20, Some(false))
             .unwrap();
-        let mics = registry.list_mics().unwrap();
+        let mics = registry.list_mics();
         assert_eq!(mics[0].latency_ms, 20);
         assert!(!mics[0].calibrated);
     }

@@ -113,8 +113,13 @@ impl EncoreApp {
             ..Default::default()
         };
 
-        let known = backend.settings_mics();
-        let mic_status = known.iter().map(|m| (m.number, m.status)).collect();
+        // Mics that are only not known yet don't "come back" when the devices are
+        let mic_status = if backend.input_devices_known() {
+            let known = backend.settings_mics();
+            known.iter().map(|m| (m.number, m.status)).collect()
+        } else {
+            Default::default()
+        };
 
         let mut app = Self {
             backend,
@@ -336,7 +341,6 @@ impl EncoreApp {
                         self.input.pad_family = first.family;
                     }
                 }
-                // Reading the list again would send this event again
                 AppEvent::MicsChanged(ev) => {
                     self.mics_came_and_went(&ev.mics);
                     if self.settings_ui.open {

@@ -22,7 +22,7 @@ pub fn get_ready_setup_internal(
         .map_err(|e| AppError::internal(e.to_string()))?;
 
     let configured_mics: Vec<(u32, bool)> = mic_registry
-        .list_mics()?
+        .list_mics()
         .into_iter()
         .map(|m| (m.number, m.connected))
         .collect();

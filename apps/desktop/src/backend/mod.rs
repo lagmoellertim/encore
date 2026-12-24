@@ -564,10 +564,7 @@ impl AppBackend {
         let Some(st) = &self.app_state else {
             return seed_mics();
         };
-        st.mic_registry
-            .list_mics()
-            .map(Self::mic_slots)
-            .unwrap_or_default()
+        Self::mic_slots(st.mic_registry.list_mics())
     }
 
     pub fn mic_slots(list: Vec<mics::Mic>) -> Vec<MicSlotInfo> {
@@ -939,8 +936,15 @@ impl AppBackend {
     pub fn settings_mics(&self) -> Vec<mics::Mic> {
         self.app_state
             .as_ref()
-            .and_then(|st| commands::mics::mics_list(st).ok())
+            .map(commands::mics::mics_list)
             .unwrap_or_default()
+    }
+
+    /// Whether the hardware has said which input devices there are; until then every mic counts as missing.
+    pub fn input_devices_known(&self) -> bool {
+        self.app_state
+            .as_ref()
+            .is_none_or(|st| st.mic_registry.devices_known())
     }
 
     pub fn settings_folders(&self) -> Vec<commands::library::LibraryFolderInfo> {

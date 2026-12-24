@@ -9,7 +9,7 @@ use crate::screens::settings;
 use crate::shell::TabRoute;
 
 fn mic(s: &Screen, number: u32) -> Mic {
-    let all = cmd::mics_list(&s.state()).unwrap();
+    let all = cmd::mics_list(&s.state());
     let found = all.iter().find(|m| m.number == number).cloned();
     found.unwrap_or_else(|| panic!("no mic {number} in {all:?}"))
 }
@@ -174,7 +174,7 @@ fn the_delay_of_each_mic_is_measured_with_clicks() {
         );
     } else {
         // Its number was kept from the run before
-        if cmd::mics_list(&st).unwrap().is_empty() {
+        if cmd::mics_list(&st).is_empty() {
             cmd::mic_add(&st, "fake:1".into(), 1, None).unwrap();
         }
         let (_, found) = results(&measured(&s, &["fake:1"]), 15);
