@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -100,10 +101,21 @@ class Encore:
             self.process.stdin.flush()
             answer = answers.get(timeout=seconds * self.patience)
         except (OSError, queue.Empty) as e:
+            self._save_stacks()
             raise AssertionError(f"Encore didn't answer {cmd!r} (exit code {self.process.poll()})") from e
         if "error" in answer:
             raise Refused(answer["error"])
         return answer["ok"]
+
+    def _save_stacks(self) -> None:
+        """What every thread of an Encore that doesn't answer is doing, where gdb is there to ask."""
+        if not shutil.which("gdb"):
+            return
+        pids = subprocess.run(["pgrep", "-x", "encore"], capture_output=True, text=True).stdout.split()
+        with (self.out / "stacks.txt").open("w") as file:
+            for pid in pids:
+                ask = ["-ex", "set print frame-arguments none", "-ex", "thread apply all bt 40"]
+                subprocess.run(["sudo", "-n", "gdb", "-batch", "-p", pid, *ask], stdout=file, stderr=file, timeout=120)
 
     def until[T](self, what: str, check: Callable[[], T], seconds: float = 15) -> T:
         """Waits until `check` returns something, and returns it."""
