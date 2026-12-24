@@ -190,7 +190,7 @@ pub fn listen(wake: Waker) {
         // Unless it hangs
         std::thread::sleep(crate::app::QUIT_LIMIT + Duration::from_secs(4));
         clean_up();
-        std::process::exit(1);
+        crate::app::end_process(1);
     });
 }
 

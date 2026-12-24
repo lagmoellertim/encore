@@ -885,8 +885,22 @@ pub fn on_quit(app: &mut EncoreApp, cleanup: rune::QuitCleanup, _: &mut Tx) {
         crate::driver::clean_up();
         // Rune waits for this, but its own way out would only take longer: audio, gamepads and models close one by one
         let _until_here = cleanup;
-        std::process::exit(0);
+        end_process(0);
     });
+}
+
+/// Ends Encore from any thread. `exit` first takes the system's libraries apart, and the window's thread, which still
+/// uses them, then crashes (libX11 did in 1 of 150 quits). Whatever has to be finished is finished by now.
+pub fn end_process(code: i32) -> ! {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        // SAFETY: it only ends the process; no destructor and no exit handler runs
+        unsafe { libc::_exit(code) }
+    }
+    #[cfg(not(unix))]
+    std::process::exit(code)
 }
 
 /// The wheel brings the mouse back too, wherever it turns.
