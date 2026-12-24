@@ -4,7 +4,7 @@
 
 use crate::app::EncoreApp;
 use crate::backend::get_ready_data::{mic_color_name, GetReadyData};
-use crate::backend::video::FfmpegVideoStream;
+use crate::backend::video::{FfmpegVideoStream, Shown};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
 use crate::design::kit::{emoji, glyph_el, hint_el, stage_shell, GlyphKind};
@@ -376,9 +376,6 @@ pub struct SingRuntimeState {
     pub waiting_for_split: Option<f64>,
     /// When the mouse last did something: a still one is hidden after 3 s.
     pub mouse_at: f64,
-    /// The `mouse_at` the cursor was last put away for (macOS).
-    #[cfg(target_os = "macos")]
-    put_away_for: f64,
     /// Where each score pill is (window points), for the flight out of Get Ready.
     pub card_rects: HashMap<u32, [f32; 4]>,
     /// The last clock tick (seconds), the time base for the rating pops.
@@ -448,8 +445,6 @@ impl Default for SingRuntimeState {
             voiced: HashMap::new(),
             waiting_for_split: None,
             mouse_at: 0.0,
-            #[cfg(target_os = "macos")]
-            put_away_for: f64::NAN,
             now: 0.0,
             ratings: HashMap::new(),
             count_until: None,
@@ -530,6 +525,9 @@ impl SingRuntimeState {
         self.live_score_p2.set("0");
         self.live_time.set("0:00");
         self.video_path = video_path.map(str::to_string);
+        if let Some(mut old) = self.video_stream.take() {
+            old.stop();
+        }
         self.restart_video(0.0);
     }
 
@@ -583,11 +581,14 @@ impl SingRuntimeState {
     }
 
     fn restart_video(&mut self, at_ms: f64) {
+        // The picture stays until the first one from the new place
+        let mut shown = Shown::default();
         if let Some(mut old) = self.video_stream.take() {
             old.stop();
+            shown = old.shown().clone();
         }
         if let (Some(path), true) = (&self.video_path, self.video_on) {
-            self.video_stream = FfmpegVideoStream::start(path, self.videogap_ms, at_ms).ok();
+            self.video_stream = FfmpegVideoStream::start(path, self.videogap_ms, at_ms, shown).ok();
         }
     }
 
@@ -621,20 +622,13 @@ impl SingRuntimeState {
     }
 
     /// A still mouse goes from view while singing (useIdleCursor.ts).
-    fn mouse_is_idle(&self) -> bool {
+    pub fn mouse_is_idle(&self) -> bool {
         !self.paused_menu && self.now - self.mouse_at > 3.0
     }
 
     /// Runs the clock on from the last report and shows the video frame for it.
     pub fn tick_clock(&mut self, t: f64) {
         self.now = t;
-        #[cfg(target_os = "macos")]
-        if self.mouse_is_idle()
-            && self.put_away_for != self.mouse_at
-            && crate::backend::window::hide_still_cursor()
-        {
-            self.put_away_for = self.mouse_at;
-        }
         if self.playing && !self.paused_menu {
             let ahead = ((t - self.pos_at).clamp(0.0, 0.25)) * 1000.0;
             let to = self.pos_ms + ahead;
@@ -1202,6 +1196,26 @@ fn display_line(line: &Line) -> Vec<String> {
     out
 }
 
+/// The song's cover with the soft blur a video has, or a dark gradient.
+fn cover_ground(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem) -> El {
+    let (sw, sh) = (m.px(stage_w()), m.px(stage_h()));
+    let ground = el().key("encs_cover_bg");
+    let Some(path) = song.cover_path.as_deref() else {
+        return ground.size(sw, sh).absolute(0.0, 0.0).linear_gradient(
+            std::f32::consts::PI,
+            [(0.0, hex("#1C1924")), (1.0, hex("#0A0814"))],
+        );
+    };
+    let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
+    let ground = ground
+        .size(cw, ch)
+        .absolute((sw - cw) / 2.0, (sh - ch) / 2.0);
+    match assets.load_soft(path) {
+        Some(px) => ground.pixels_fit(&px, SurfaceFit::Fill),
+        None => ground,
+    }
+}
+
 /// The backdrop: the video (or the blurred cover), an 8 % scrim and the warm veil (`.encs-backdrop`, `.encs-veil`).
 fn backdrop(
     m: StageMetrics,
@@ -1216,12 +1230,24 @@ fn backdrop(
         .absolute(0.0, 0.0)
         .fill(hex("#07051A"))
         .clip_rounded(0.0);
-    let video = st
-        .video_on
-        .then_some(())
-        .and(st.video_stream.as_ref())
-        .filter(|v| !v.gave_up_waiting());
-    if let Some(vs) = video {
+    let video = st.video_on.then_some(()).and(st.video_stream.as_ref());
+    // The picture fades in over what was there, 0.3 s and slower towards the end (`FADE_MS`)
+    let there = video.map_or(0.0, |v| match v.age() {
+        Some(_) if st.still => 1.0,
+        Some(age) => rune::Easing::EASE_OUT.eval((age / 0.3).min(1.0) as f32),
+        None => 0.0,
+    });
+    // The cover shows without a video, or when the picture doesn't come for long
+    let cover = match video {
+        None => 1.0,
+        Some(v) if v.gave_up_waiting() => 1.0,
+        Some(v) if v.came_late() => 1.0 - there,
+        Some(_) => 0.0,
+    };
+    if cover > 0.0 {
+        b = b.child(cover_ground(m, assets, song).opacity(cover));
+    }
+    if let Some(vs) = video.filter(|_| there > 0.0) {
         // A picture of about the screen's shape fills it; any other is whole, with its own soft blur in the room left
         // free, and fades into it over 28 px
         let fit = vs.fitted((stage_w(), stage_h())).filter(|f| !f.fills());
@@ -1232,7 +1258,8 @@ fn backdrop(
                 el().key("encs_video_soft")
                     .size(cw, ch)
                     .absolute((sw - cw) / 2.0, (sh - ch) / 2.0)
-                    .native_surface(vs.soft_surface(), SurfaceFit::Fill),
+                    .native_surface(vs.soft_surface(), SurfaceFit::Fill)
+                    .opacity(there),
             );
             picture = el()
                 .key("encs_video")
@@ -1244,27 +1271,11 @@ fn backdrop(
                 picture.mask_fade_y(28.0 / f.h, 28.0 / f.h)
             };
         }
-        b = b.child(picture.native_surface(vs.surface(), SurfaceFit::Fill));
-    } else if let Some(cover) = song
-        .cover_path
-        .as_deref()
-        .and_then(|p| assets.load_cover(p))
-    {
-        let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
         b = b.child(
-            el().key("encs_cover_bg")
-                .size(cw, ch)
-                .absolute((sw - cw) / 2.0, (sh - ch) / 2.0)
-                .pixels_fit(&cover, SurfaceFit::Fill)
-                .blur(m.px(14.0))
-                .brightness(0.55)
-                .saturate(1.2),
+            picture
+                .native_surface(vs.surface(), SurfaceFit::Fill)
+                .opacity(there),
         );
-    } else {
-        b = b.child(el().size(sw, sh).absolute(0.0, 0.0).linear_gradient(
-            std::f32::consts::PI,
-            [(0.0, hex("#1C1924")), (1.0, hex("#0A0814"))],
-        ));
     }
     b.child(
         el().size(sw, sh)
@@ -2763,9 +2774,5 @@ pub fn render(
         root = root.child(pause_menu(m, input, song, st));
     }
     // No grain on Sing (`data-bg="plain"`)
-    // On a Mac the system hides it (`tick_clock`)
-    if cfg!(not(target_os = "macos")) && st.mouse_is_idle() {
-        root = root.cursor(Cursor::Hidden);
-    }
     stage_shell(assets, false, root)
 }

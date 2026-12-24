@@ -117,6 +117,8 @@ const COVER_PX: u32 = 1000;
 const THUMB_PX: u32 = 360;
 /// A tile of the menu's wall is about 500 px on the largest screens.
 const WALL_PX: u32 = 512;
+/// Instead of a size: the soft blur of a cover.
+const SOFT: u32 = 0;
 
 #[derive(Default)]
 struct Covers {
@@ -159,6 +161,12 @@ fn read_cover(key: &str) -> Option<Pixels> {
     let (most, path) = key.split_once('|')?;
     let most: u32 = most.parse().ok()?;
     let img = image::load_from_memory(&std::fs::read(path).ok()?).ok()?;
+    if most == SOFT {
+        let img = img.to_rgba8();
+        let size = (img.width() as usize, img.height() as usize);
+        let (w, h, px) = crate::backend::video::soft_still(&img, size);
+        return Some(Pixels::from_rgba(w, h, px));
+    }
     let img = if img.width().max(img.height()) > most {
         img.resize(most, most, image::imageops::FilterType::Triangle)
     } else {
@@ -454,6 +462,11 @@ impl AssetBank {
     /// through a library must not wait for its pictures. The view is drawn again once it is there.
     pub fn load_cover(&self, path: &str) -> Option<Pixels> {
         self.load_cover_at(path, COVER_PX)
+    }
+
+    /// A cover blurred and dimmed, for behind the singing.
+    pub fn load_soft(&self, path: &str) -> Option<Pixels> {
+        self.load_cover_at(path, SOFT)
     }
 
     /// A cover small enough for a tile of the library: hundreds of them scroll by.

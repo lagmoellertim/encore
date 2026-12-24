@@ -83,7 +83,8 @@ fn main() {
         // Encore is dark, whatever the system is: the buttons of its title bar too
         let app = App::new(spec)
             .app_id(APP_ID)
-            .color_scheme(rune::ColorScheme::Dark);
+            .color_scheme(rune::ColorScheme::Dark)
+            .on_window_event(app::on_window_event);
         [WindowSpec::from_app("main", app).options(options)]
     });
 }

@@ -213,12 +213,15 @@ impl InputState {
         self.device = InputDevice::Mouse;
     }
 
-    /// The pointer is at `(x, y)` (design px): a move of 6 px or more since the last report brings the mouse back.
+    /// The pointer is at `(x, y)` (design px): a move of 6 px or more brings the mouse back, also a slow one in many
+    /// small steps.
     /// Tells whether the device changed.
     pub fn pointer_at(&mut self, x: f32, y: f32) -> bool {
-        let prev = self.last_pointer.replace((x, y));
-        let moved =
-            prev.is_some_and(|(px, py)| (x - px).abs() + (y - py).abs() >= MOUSE_MOVE_THRESHOLD_PX);
+        let (px, py) = *self.last_pointer.get_or_insert((x, y));
+        let moved = (x - px).abs() + (y - py).abs() >= MOUSE_MOVE_THRESHOLD_PX;
+        if moved || self.device == InputDevice::Mouse {
+            self.last_pointer = Some((x, y));
+        }
         if moved && self.device != InputDevice::Mouse {
             self.device = InputDevice::Mouse;
             return true;
@@ -409,6 +412,17 @@ mod tests {
         assert_eq!(s.translate_pad(&south), Some(SemanticAction::Back));
         assert_eq!(s.glyph_name(GlyphAction::Confirm), "A");
         assert_eq!(s.glyph_name(GlyphAction::Search), "X");
+    }
+
+    #[test]
+    fn a_slow_move_brings_the_mouse_back_and_a_jolt_does_not() {
+        let mut s = InputState::default();
+        assert!(!s.pointer_at(100.0, 100.0));
+        assert!(!s.pointer_at(102.0, 100.0));
+        assert!(!s.pointer_at(100.0, 100.0));
+        let back = (1..=10).position(|i| s.pointer_at(100.0 + i as f32, 100.0));
+        assert_eq!(back, Some(5));
+        assert_eq!(s.device, InputDevice::Mouse);
     }
 
     #[test]

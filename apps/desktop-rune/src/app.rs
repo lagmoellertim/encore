@@ -97,6 +97,7 @@ pub struct EncoreApp {
     pub kitchen_sink: bool,
     pub ks: KitchenSinkState,
     pub last_t: f64,
+    cursor: crate::backend::window::CursorHide,
     placed: crate::backend::window::Placed,
     /// The next view follows from a poll. One that doesn't asks for a poll, so what it starts gets its frames.
     pub polled: std::cell::Cell<bool>,
@@ -174,6 +175,7 @@ impl EncoreApp {
             kitchen_sink: false,
             ks: KitchenSinkState::default(),
             last_t: 0.0,
+            cursor: Default::default(),
             placed: Default::default(),
             polled: std::cell::Cell::new(false),
             waker: None,
@@ -768,7 +770,8 @@ pub fn init() -> EncoreApp {
         if let Some(song) = app.songs.first_mut() {
             song.video_path = Some(path.clone());
         }
-        app.sing.video_stream = backend::video::FfmpegVideoStream::start(&path, 0.0, 0.0).ok();
+        app.sing.video_stream =
+            backend::video::FfmpegVideoStream::start(&path, 0.0, 0.0, Default::default()).ok();
     }
     app
 }
@@ -879,11 +882,28 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         app.sing.tick_clock(t);
         moving = true;
     }
+    let singing = matches!(app.shell.route, ScreenRoute::Sing { .. });
+    let hide = app.input.show_focus_ring() || (singing && app.sing.mouse_is_idle());
+    app.cursor.poll(hide, app.sing.mouse_at, tx);
     if moving {
         tx.wake_after(std::time::Duration::ZERO);
     }
     app.polled.set(dirty || moving);
     dirty || moving
+}
+
+/// The wheel brings the mouse back too, wherever it turns (InputRouter.tsx `onWheel`).
+pub fn on_window_event(app: &mut EncoreApp, ev: &rune::WindowEvent, tx: &mut Tx) -> bool {
+    if matches!(ev, rune::WindowEvent::Wheel { .. }) {
+        app.last_t = app.last_t.max(tx.clock());
+        app.sing.mouse_at = app.last_t;
+        if app.input.device != InputDevice::Mouse {
+            app.input.on_pointer_move();
+            return false;
+        }
+    }
+    tx.live_only();
+    false
 }
 
 pub fn on_key(app: &mut EncoreApp, ev: &KeyEvent, tx: &mut Tx) -> bool {

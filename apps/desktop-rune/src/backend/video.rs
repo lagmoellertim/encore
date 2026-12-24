@@ -6,7 +6,9 @@
 //! `VIDEOGAP`, pause, seek, and baked-in black bar cropping via `crop_insets` on the GPU).
 
 use encore_audio::video::{ffmpeg_path, os_hwaccel_name};
-use encore_audio::video_bars::measure_video_bars;
+use encore_audio::video_bars::{
+    detect_frame_bars, measure_video_bars, merge_bars, FrameBars, SeenBars,
+};
 use parking_lot::Mutex;
 use rune::native_surface::{ByteFrame, ColorInfo, Format, PlaneRecycler};
 use rune::NativeSurface;
@@ -18,9 +20,13 @@ use std::sync::{mpsc, Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-/// How long the first frame waits for the bars measured from the video's keyframes: usually Get Ready has measured
-/// them already, otherwise it takes a second or so. With bars left in, the picture would keep them for the whole song.
-const BARS_WAIT: Duration = Duration::from_secs(10);
+/// How long the first frame waits for the bars measured before: usually Get Ready has done it, and the answer is kept.
+const BARS_KEPT: Duration = Duration::from_millis(300);
+/// How long the video shows whole while its keyframes are measured, before its bars are taken from what plays instead
+/// (`BAR_SCAN_WAIT_MS` in VideoBackdrop.tsx).
+const BARS_WAIT: Duration = Duration::from_secs(3);
+/// How often a frame that plays is checked for bars.
+const BARS_CHECK: Duration = Duration::from_millis(400);
 /// Bars thinner than this share are left alone (`BAR_MIN` in videoBackdropUtils.ts).
 const BAR_MIN: f64 = 0.01;
 
@@ -31,26 +37,119 @@ pub fn set_runtime(handle: tokio::runtime::Handle) {
     let _ = RUNTIME.set(handle);
 }
 
-/// The bars baked into a video, kept from before or measured now. None when they can't be told, or `stop` came first.
-fn bars_of(ffmpeg: &std::path::Path, source: &str, stop: &AtomicBool) -> Option<(f64, f64)> {
-    let (tx, rx) = mpsc::channel();
-    let (bin, path) = (ffmpeg.to_path_buf(), source.to_string());
-    RUNTIME.get()?.spawn(async move {
-        let _ = tx.send(measure_video_bars(&bin, &path).await);
-    });
-    let since = Instant::now();
-    while !stop.load(Ordering::Relaxed) {
-        match rx.recv_timeout(Duration::from_millis(15)) {
-            Ok(bars) => return bars.map(|b| (b.x, b.y)),
-            Err(mpsc::RecvTimeoutError::Timeout) if since.elapsed() < BARS_WAIT => {}
-            Err(_) => {
-                tracing::warn!("The black bars of {source} were not measured in time");
-                return None;
+/// The bars baked into a video (`barsRef` in VideoBackdrop.tsx): measured from its keyframes, then from what plays,
+/// which only ever makes them thinner. A dark scene that looked like a bar lights up sooner or later.
+struct Bars {
+    known: SeenBars,
+    scan: Option<mpsc::Receiver<Option<FrameBars>>>,
+    since: Instant,
+    checked: Option<Instant>,
+}
+
+impl Bars {
+    fn measure(ffmpeg: &std::path::Path, source: &str, known: SeenBars) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let (bin, path) = (ffmpeg.to_path_buf(), source.to_string());
+        if let Some(rt) = RUNTIME.get() {
+            rt.spawn(async move {
+                let _ = tx.send(measure_video_bars(&bin, &path).await);
+            });
+        }
+        let mut bars = Self {
+            known,
+            scan: Some(rx),
+            since: Instant::now(),
+            checked: None,
+        };
+        bars.listen(BARS_KEPT);
+        bars
+    }
+
+    /// Takes the measured bars when they are there.
+    fn listen(&mut self, wait: Duration) {
+        let Some(rx) = &self.scan else { return };
+        match rx.recv_timeout(wait) {
+            Ok(found) => {
+                let found = found.map(|b| SeenBars {
+                    x: Some(b.x),
+                    y: Some(b.y),
+                });
+                self.known = merge_bars(self.known, found);
+                self.scan = None;
             }
+            Err(mpsc::RecvTimeoutError::Timeout) if self.since.elapsed() < BARS_WAIT => {}
+            Err(_) => self.scan = None,
         }
     }
-    None
+
+    /// The part of this frame to show.
+    fn cut(&mut self, luma: &[u8], (w, h): (u32, u32)) -> Cut {
+        self.listen(Duration::ZERO);
+        if self.scan.is_none() && self.checked.is_none_or(|at| at.elapsed() >= BARS_CHECK) {
+            self.checked = Some(Instant::now());
+            self.known = merge_bars(self.known, bars_in(luma, (w as usize, h as usize)));
+        }
+        cut(w, h, self.known)
+    }
 }
+
+/// Draws a frame small and measures its dark edges.
+fn bars_in(luma: &[u8], (w, h): (usize, usize)) -> Option<SeenBars> {
+    let sw = 256.min(w);
+    let sh = (sw * h / w).max(16).min(h);
+    let mut small = Vec::with_capacity(sw * sh * 4);
+    for y in 0..sh {
+        for x in 0..sw {
+            let mut sum = 0;
+            for k in 0..16 {
+                let px = (x * 4 + k % 4) * w / (sw * 4);
+                let py = (y * 4 + k / 4) * h / (sh * 4);
+                sum += luma[py * w + px] as u32;
+            }
+            let grey = ((sum as f32 / 16.0 - 16.0) * 1.1644).round() as u8;
+            small.extend([grey, grey, grey, 255]);
+        }
+    }
+    detect_frame_bars(&small, sw, sh)
+}
+
+/// The part of a frame without its bars, in pixels, all of them even.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Cut {
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+}
+
+fn cut(w: u32, h: u32, bars: SeenBars) -> Cut {
+    let bar = |share: Option<f64>, of: u32| match share {
+        Some(b) if b >= BAR_MIN => (of as f64 * b.min(0.4)).round() as u32 & !1,
+        _ => 0,
+    };
+    let (x, y) = (bar(bars.x, w), bar(bars.y, h));
+    Cut {
+        x,
+        y,
+        w: (w - 2 * x) & !1,
+        h: (h - 2 * y) & !1,
+    }
+}
+
+/// Copies the part to show out of a whole NV12 frame.
+fn copy_cut(from: &[Vec<u8>; 2], w: u32, c: Cut, to: &mut [Vec<u8>; 2]) {
+    for (plane, rows, top) in [(0, c.h, c.y), (1, c.h / 2, c.y / 2)] {
+        for row in 0..rows {
+            let src = ((top + row) * w + c.x) as usize;
+            let dst = (row * c.w) as usize;
+            let len = c.w as usize;
+            to[plane][dst..dst + len].copy_from_slice(&from[plane][src..src + len]);
+        }
+    }
+}
+
+/// After this long without a picture, the cover shows.
+const LONG_WAIT: Duration = Duration::from_secs(3);
 
 /// Frames decoded ahead.
 const QUEUED: usize = 8;
@@ -71,21 +170,11 @@ fn parse_video(description: &str) -> Option<(u32, u32, f64)> {
     (fps.is_finite() && fps > 0.0).then_some((size.0, size.1, fps.clamp(5.0, 60.0)))
 }
 
-/// The picture without its baked-in black bars, and its size on the way to the screen: its own, at most Full HD.
-fn crop_and_size(w: u32, h: u32, bars: Option<(f64, f64)>) -> ([u32; 4], (u32, u32)) {
-    let (bx, by) = bars.unwrap_or_default();
-    let (bx, by) = (
-        if bx < BAR_MIN { 0.0 } else { bx },
-        if by < BAR_MIN { 0.0 } else { by },
-    );
-    let (x, y) = (
-        (w as f64 * bx.clamp(0.0, 0.4)).round() as u32 & !1,
-        (h as f64 * by.clamp(0.0, 0.4)).round() as u32 & !1,
-    );
-    let (cw, ch) = ((w - 2 * x) & !1, (h - 2 * y) & !1);
-    let k = (1920.0 / cw as f64).min(1080.0 / ch as f64).min(1.0);
+/// The size of the frames on the way here: the video's own, at most Full HD.
+fn frame_size(w: u32, h: u32) -> (u32, u32) {
+    let k = (1920.0 / w as f64).min(1080.0 / h as f64).min(1.0);
     let even = |v: u32| (((v as f64 * k) / 2.0).round() as u32 * 2).max(2);
-    ([cw, ch, x, y], (even(cw), even(ch)))
+    (even(w), even(h))
 }
 
 fn ffmpeg_command(ffmpeg: &std::path::Path) -> Command {
@@ -131,27 +220,41 @@ struct QueuedNv12Frame {
     planes: [Vec<u8>; 2],
 }
 
-/// Active FFmpeg NV12 video stream synced to an `AudioClock` or manual song time.
-pub struct FfmpegVideoStream {
+/// What of a video is on the screen. It outlives the stream: after a seek the last picture stays until the next.
+#[derive(Clone, Default)]
+pub struct Shown {
     surface: NativeSurface,
     /// The same video small, blurred and dimmed, for the room the picture leaves free.
     soft: NativeSurface,
-    soft_blur: Mutex<Option<SoftBlur>>,
-    /// The size of the frame on show.
-    size: Mutex<Option<(u32, u32)>>,
+    soft_blur: Arc<Mutex<Option<SoftBlur>>>,
+    /// The size of the frame on show, and when the first came.
+    size: Arc<Mutex<Option<((u32, u32), Instant)>>>,
+    /// The bars found so far.
+    bars: Arc<Mutex<Option<SeenBars>>>,
+    last_id: Arc<AtomicU64>,
+}
+
+/// Active FFmpeg NV12 video stream synced to an `AudioClock` or manual song time.
+pub struct FfmpegVideoStream {
+    shown: Shown,
     started: Instant,
     queue: Arc<Mutex<VecDeque<QueuedNv12Frame>>>,
     stop: Arc<AtomicBool>,
     child: Arc<Mutex<Option<Child>>>,
     pool: Arc<Nv12Pool>,
-    next_id: AtomicU64,
     last_presented_id: AtomicU64,
     worker: Option<JoinHandle<()>>,
 }
 
 impl FfmpegVideoStream {
     /// Starts decoding from `start_ms` of the song, all of it in the background.
-    pub fn start(source_path: &str, videogap_ms: f64, start_ms: f64) -> Result<Self, String> {
+    /// `shown`: what is on the screen of the same video.
+    pub fn start(
+        source_path: &str,
+        videogap_ms: f64,
+        start_ms: f64,
+        shown: Shown,
+    ) -> Result<Self, String> {
         let ffmpeg = ffmpeg_path().ok_or_else(|| "FFmpeg not found on system PATH".to_string())?;
         let source = source_path.to_string();
         let queue = Arc::new(Mutex::new(VecDeque::<QueuedNv12Frame>::with_capacity(
@@ -163,10 +266,12 @@ impl FfmpegVideoStream {
         let worker = {
             let (queue, stop, child, pool) =
                 (queue.clone(), stop.clone(), child.clone(), pool.clone());
+            let found = shown.bars.clone();
             thread::Builder::new()
                 .name("encore-ffmpeg-nv12".into())
                 .spawn(move || {
-                    let bars = bars_of(&ffmpeg, &source, &stop);
+                    let known = found.lock().unwrap_or(SeenBars { x: None, y: None });
+                    let mut bars = Bars::measure(&ffmpeg, &source, known);
                     if stop.load(Ordering::Relaxed) {
                         return;
                     }
@@ -175,7 +280,8 @@ impl FfmpegVideoStream {
                         if decode(
                             &ffmpeg,
                             &source,
-                            bars,
+                            &mut bars,
+                            &found,
                             videogap_ms,
                             start_ms,
                             hw,
@@ -192,37 +298,50 @@ impl FfmpegVideoStream {
                 .map_err(|e| format!("Failed to spawn ffmpeg reader thread: {e}"))?
         };
         Ok(Self {
-            surface: NativeSurface::new(),
-            soft: NativeSurface::new(),
-            soft_blur: Mutex::new(None),
-            size: Mutex::new(None),
+            shown,
             started: Instant::now(),
             queue,
             stop,
             child,
             pool,
-            next_id: AtomicU64::new(1),
             last_presented_id: AtomicU64::new(0),
             worker: Some(worker),
         })
     }
 
     pub fn surface(&self) -> &NativeSurface {
-        &self.surface
+        &self.shown.surface
     }
 
     pub fn soft_surface(&self) -> &NativeSurface {
-        &self.soft
+        &self.shown.soft
+    }
+
+    pub fn shown(&self) -> &Shown {
+        &self.shown
+    }
+
+    /// Seconds since the first picture came.
+    pub fn age(&self) -> Option<f64> {
+        let size = self.shown.size.lock();
+        size.map(|(_, at)| at.elapsed().as_secs_f64())
     }
 
     /// Whether the picture has been on its way for so long that something else should show meanwhile.
     pub fn gave_up_waiting(&self) -> bool {
-        self.size.lock().is_none() && self.started.elapsed() > Duration::from_secs(3)
+        self.shown.size.lock().is_none() && self.started.elapsed() > LONG_WAIT
+    }
+
+    /// Whether something else showed before the first picture came.
+    pub fn came_late(&self) -> bool {
+        let size = self.shown.size.lock();
+        size.is_some_and(|(_, at)| at.saturating_duration_since(self.started) > LONG_WAIT)
     }
 
     /// How the picture lies on a screen of this size. None before the first frame.
     pub fn fitted(&self, screen: (f32, f32)) -> Option<Fitted> {
-        self.size.lock().map(|size| fit_video(screen, size))
+        let size = self.shown.size.lock();
+        size.map(|(size, _)| fit_video(screen, size))
     }
 
     /// Presents the latest decoded frame whose `song_ms <= target_ms` and recycles superseded ones.
@@ -248,10 +367,14 @@ impl FfmpegVideoStream {
         };
 
         if let Some(frame) = chosen {
-            let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            *self.size.lock() = Some(frame.size);
+            let id = self.shown.last_id.fetch_add(1, Ordering::Relaxed) + 1;
+            {
+                let mut size = self.shown.size.lock();
+                let since = size.map_or_else(Instant::now, |s| s.1);
+                *size = Some((frame.size, since));
+            }
             if !fit_video(screen, frame.size).fills() {
-                let mut soft = self.soft_blur.lock();
+                let mut soft = self.shown.soft_blur.lock();
                 if !(still && soft.is_some()) {
                     let small = soft
                         .get_or_insert_with(SoftBlur::default)
@@ -263,13 +386,14 @@ impl FfmpegVideoStream {
                         ColorInfo::default(),
                         [small, Vec::new()],
                     );
-                    if let Err(e) = self.soft.push_bytes(small, id) {
+                    if let Err(e) = self.shown.soft.push_bytes(small, id) {
                         tracing::warn!("the blur around the video: {e}");
                     }
                 }
             }
             let recycler: Arc<dyn PlaneRecycler> = self.pool.clone();
             let ok = self
+                .shown
                 .surface
                 .push_bytes_with_recycler(
                     ByteFrame::new(
@@ -400,22 +524,53 @@ impl SoftBlur {
                 *old += (new.clamp(0.0, 255.0) - *old) * alpha;
             }
         }
-        let mut small = self.blended.clone();
-        let mut other = small.clone();
-        for _ in 0..3 {
-            box_blur(&small, &mut other, SOFT_W, SOFT_H, 1, SOFT_W);
-            box_blur(&other, &mut small, SOFT_H, SOFT_W, SOFT_W, 1);
-        }
-        small
-            .iter()
-            .flat_map(|[r, g, b]| {
-                let grey = 0.213 * r + 0.715 * g + 0.072 * b;
-                let look =
-                    |c: &f32| (0.55 * (grey + 1.2 * (c - grey))).round().clamp(0.0, 255.0) as u8;
-                [look(r), look(g), look(b), 255]
-            })
-            .collect()
+        soften(self.blended.clone())
     }
+}
+
+/// The blur of a still picture (`drawSoftBlurStill`), RGBA in and out: the song's cover, when there is no video.
+pub fn soft_still(rgba: &[u8], (w, h): (usize, usize)) -> (u32, u32, Vec<u8>) {
+    let step = (w as f32 / SOFT_W as f32).min(h as f32 / SOFT_H as f32);
+    let (left, top) = (
+        (w as f32 - step * SOFT_W as f32) / 2.0,
+        (h as f32 - step * SOFT_H as f32) / 2.0,
+    );
+    let small = (0..SOFT_W * SOFT_H)
+        .map(|i| {
+            let mut sum = [0.0f32; 3];
+            for k in 0..64 {
+                let at = |start: f32, n: usize, k: usize, most: usize| {
+                    ((start + step * (n as f32 + (k as f32 + 0.5) / 8.0)) as usize).min(most - 1)
+                };
+                let (x, y) = (
+                    at(left, i % SOFT_W, k % 8, w),
+                    at(top, i / SOFT_W, k / 8, h),
+                );
+                for (c, s) in sum.iter_mut().enumerate() {
+                    *s += rgba[(y * w + x) * 4 + c] as f32 / 64.0;
+                }
+            }
+            sum
+        })
+        .collect();
+    (SOFT_W as u32, SOFT_H as u32, soften(small))
+}
+
+/// Blurs the small picture, dims it to 55 % and gives it 120 % colour (`softBlurPixels`), as RGBA.
+fn soften(mut small: Vec<[f32; 3]>) -> Vec<u8> {
+    let mut other = small.clone();
+    for _ in 0..3 {
+        box_blur(&small, &mut other, SOFT_W, SOFT_H, 1, SOFT_W);
+        box_blur(&other, &mut small, SOFT_H, SOFT_W, SOFT_W, 1);
+    }
+    small
+        .iter()
+        .flat_map(|[r, g, b]| {
+            let grey = 0.213 * r + 0.715 * g + 0.072 * b;
+            let look = |c: &f32| (0.55 * (grey + 1.2 * (c - grey))).round().clamp(0.0, 255.0) as u8;
+            [look(r), look(g), look(b), 255]
+        })
+        .collect()
 }
 
 /// One box blur (two samples to each side) along `lines` lines of `len` samples; the edges repeat.
@@ -447,7 +602,8 @@ fn box_blur(
 fn decode(
     ffmpeg: &std::path::Path,
     source: &str,
-    bars: Option<(f64, f64)>,
+    bars: &mut Bars,
+    found: &Mutex<Option<SeenBars>>,
     videogap_ms: f64,
     start_ms: f64,
     hwaccel: Option<&str>,
@@ -467,7 +623,7 @@ fn decode(
         tracing::warn!("ffmpeg can't read the video {source}");
         return true;
     };
-    let ([cw, ch, cx, cy], size) = crop_and_size(w, h, bars);
+    let size = frame_size(w, h);
     let from_s = (start_ms + videogap_ms).max(0.0) / 1000.0;
     let mut cmd = ffmpeg_command(ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error"]);
@@ -475,10 +631,7 @@ fn decode(
         cmd.args(["-hwaccel", hw]);
     }
     cmd.args(["-ss", &format!("{from_s:.3}"), "-i", source, "-an", "-vf"])
-        .arg(format!(
-            "fps={fps},crop={cw}:{ch}:{cx}:{cy},scale={}:{}",
-            size.0, size.1
-        ))
+        .arg(format!("fps={fps},scale={}:{}", size.0, size.1))
         .args(["-f", "rawvideo", "-pix_fmt", "nv12", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -494,23 +647,26 @@ fn decode(
     }
     let origin_ms = from_s * 1000.0 - videogap_ms;
     let mut n: u64 = 0;
+    let mut whole = pool.take(size.0, size.1);
     while !stop.load(Ordering::Relaxed) {
         if queue.lock().len() >= QUEUED {
             thread::sleep(std::time::Duration::from_millis(6));
             continue;
         }
-        let mut planes = pool.take(size.0, size.1);
         let read = out
-            .read_exact(&mut planes[0])
-            .and_then(|_| out.read_exact(&mut planes[1]));
+            .read_exact(&mut whole[0])
+            .and_then(|_| out.read_exact(&mut whole[1]));
         if read.is_err() {
-            pool.recycle(planes);
             return n > 0 || stop.load(Ordering::Relaxed);
         }
+        let part = bars.cut(&whole[0], size);
+        *found.lock() = Some(bars.known);
+        let mut planes = pool.take(part.w, part.h);
+        copy_cut(&whole, size.0, part, &mut planes);
         let song_ms = origin_ms + n as f64 * 1000.0 / fps;
         n += 1;
         queue.lock().push_back(QueuedNv12Frame {
-            size,
+            size: (part.w, part.h),
             song_ms,
             frame_id: n,
             planes,
@@ -576,20 +732,61 @@ mod tests {
         );
     }
 
+    fn seen(x: f64, y: f64) -> SeenBars {
+        SeenBars {
+            x: Some(x),
+            y: Some(y),
+        }
+    }
+
     #[test]
     fn cuts_bars_and_fits_full_hd() {
+        let c = |w, h, bars| {
+            let c = cut(w, h, bars);
+            [c.w, c.h, c.x, c.y]
+        };
+        assert_eq!(c(1280, 720, seen(0.0, 0.125)), [1280, 540, 0, 90]);
+        assert_eq!(c(1280, 720, seen(0.004, 0.0)), [1280, 720, 0, 0]);
         assert_eq!(
-            crop_and_size(1920, 1080, None),
-            ([1920, 1080, 0, 0], (1920, 1080))
-        );
-        assert_eq!(
-            crop_and_size(1280, 720, Some((0.0, 0.125))),
-            ([1280, 540, 0, 90], (1280, 540))
-        );
-        assert_eq!(
-            crop_and_size(1280, 720, Some((0.004, 0.0))).0,
+            c(1280, 720, SeenBars { x: None, y: None }),
             [1280, 720, 0, 0]
         );
-        assert_eq!(crop_and_size(3840, 2160, None).1, (1920, 1080));
+        assert_eq!(frame_size(3840, 2160), (1920, 1080));
+        assert_eq!(frame_size(640, 344), (640, 344));
+    }
+
+    #[test]
+    fn a_frame_shows_its_bars_and_loses_them() {
+        // Bright, with 20 black rows above and below
+        let (w, h) = (320usize, 180usize);
+        let mut whole = [vec![200u8; w * h], vec![128u8; w * h / 2]];
+        whole[0][..w * 20].fill(16);
+        whole[0][w * 160..].fill(16);
+        let found = bars_in(&whole[0], (w, h)).unwrap();
+        assert_eq!(found.x, Some(0.0));
+        let part = cut(w as u32, h as u32, found);
+        assert_eq!((part.x, part.w), (0, 320));
+        assert!((20..=22).contains(&part.y), "{part:?}");
+        let mut planes = [
+            vec![0; (part.w * part.h) as usize],
+            vec![0; (part.w * part.h / 2) as usize],
+        ];
+        copy_cut(&whole, w as u32, part, &mut planes);
+        assert!(planes[0].iter().all(|&y| y == 200));
+        // A later scene lights up there: the bars were none
+        whole[0].fill(200);
+        let later = bars_in(&whole[0], (w, h));
+        assert_eq!(merge_bars(found, later), seen(0.0, 0.0));
+    }
+
+    #[test]
+    fn the_covers_blur_is_the_cover_dimmed() {
+        let (w, h, px) = soft_still(&[128, 128, 128, 255].repeat(300 * 300), (300, 300));
+        assert_eq!((w, h, px.len()), (160, 90, 160 * 90 * 4));
+        assert!(
+            px.chunks(4).all(|p| p == [70, 70, 70, 255]),
+            "{:?}",
+            &px[..4]
+        );
     }
 }

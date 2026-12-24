@@ -254,10 +254,38 @@ fn borderless(on: bool) -> bool {
     true
 }
 
+/// Hides the mouse cursor while a keyboard or pad is in use, and on Sing after a while without moving.
+#[derive(Default)]
+pub struct CursorHide {
+    /// When the mouse last did something, as the cursor was put away.
+    #[cfg(target_os = "macos")]
+    put_away_for: Option<f64>,
+}
+
+impl CursorHide {
+    /// `mouse_at`: when the mouse last did something.
+    #[cfg(target_os = "macos")]
+    pub fn poll(&mut self, hide: bool, mouse_at: f64, _tx: &mut rune::Tx) {
+        if !hide {
+            // The wheel and a click bring it back without a move
+            if self.put_away_for.take().is_some() {
+                objc2_app_kit::NSCursor::setHiddenUntilMouseMoves(false);
+            }
+        } else if self.put_away_for != Some(mouse_at) && hide_still_cursor() {
+            self.put_away_for = Some(mouse_at);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn poll(&mut self, hide: bool, _mouse_at: f64, tx: &mut rune::Tx) {
+        tx.set_cursor(hide.then_some(rune::Cursor::Hidden));
+    }
+}
+
 /// Puts the mouse cursor away until the mouse moves. The system itself brings it back then, whichever app is in front:
 /// a cursor hidden by the window stayed hidden over it after a switch to another app. False when it couldn't yet.
 #[cfg(target_os = "macos")]
-pub fn hide_still_cursor() -> bool {
+fn hide_still_cursor() -> bool {
     let Some(mtm) = objc2::MainThreadMarker::new() else {
         return false;
     };
