@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, spike/rune-eval] # the spike only until it is merged
-  pull_request:
     branches: [main]
+  # Whatever it goes into: pull requests can build on each other
+  pull_request:
 
 env:
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
