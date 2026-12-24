@@ -1,0 +1,82 @@
+name: Update paths
+
+# Takes a real 0.5.0, the last release with Tauri, to the newest packages of this branch in every way it can update, and
+# the new app through Homebrew and Flatpak. Nothing is published: github.com, the tap and the Flatpak repository are
+# stand-ins on the test machine (packaging/update-paths).
+on:
+  push:
+    paths:
+      - packaging/update-paths/**
+      - .github/workflows/update-paths.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: update-paths-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ANNOUNCED: 0.5.99 # newer than every installed copy here
+
+jobs:
+  update:
+    name: ${{ matrix.how }}, from ${{ matrix.from }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { how: direct, from: 0.5.0, runner: macos-latest, packages: macos-arm64, old: '*-macos-arm64.app.tar.gz' }
+          - { how: direct, from: 0.5.0, runner: windows-latest, packages: windows-x64, old: '*-windows-x64-setup.exe' }
+          - { how: direct, from: 0.5.0, runner: ubuntu-24.04, packages: linux-x86_64, old: '*-linux-x86_64.AppImage' }
+          - { how: homebrew, from: 0.5.0, runner: macos-latest, packages: macos-arm64, old: '*-macos-arm64.dmg' }
+          - { how: homebrew, from: new, runner: macos-latest, packages: macos-arm64, old: '*-macos-arm64.dmg' }
+          - { how: flatpak, from: 0.5.0, runner: ubuntu-24.04, packages: flatpak-x86_64, old: '*-linux-x86_64.flatpak' }
+          - { how: flatpak, from: new, runner: ubuntu-24.04, packages: flatpak-x86_64, old: '*-linux-x86_64.flatpak' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Get 0.5.0 and the newest packages
+        run: |
+          run=$(gh run list --workflow artifacts.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          echo "packages of run $run"
+          gh run download "$run" -n "artifacts-${{ matrix.packages }}" -D files
+          gh run download "$run" -n artifacts-signatures -D files
+          # The manifest needs a package that updates itself; the package managers only read its version
+          if [[ "${{ matrix.packages }}" == flatpak-* ]]; then gh run download "$run" -n artifacts-linux-x86_64 -D files; fi
+          gh release download v0.5.0 -p "encore-0.5.0${{ matrix.old }}" -D files/old
+          gh api repos/lagmoellertim/homebrew-tap/contents/Casks/encore.rb -H 'Accept: application/vnd.github.raw' > files/old/encore.rb
+          echo "VERSION=$(node -p "require('./apps/desktop/package.json').version")" >> "$GITHUB_ENV"
+          ls -la files files/old
+      - name: Install what the test needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb imagemagick xdotool openbox dbus-x11 ostree flatpak \
+            xdg-desktop-portal xdg-desktop-portal-gtk mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libegl1 libfuse2t64 \
+            libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libasound2t64 libudev1 libwebkit2gtk-4.1-0
+      - name: Stand in for the release page
+        run: packaging/update-paths/stand-in.sh files "$VERSION" "$ANNOUNCED"
+      - name: Update
+        if: runner.os != 'Windows'
+        run: packaging/update-paths/update.sh ${{ matrix.how }} ${{ matrix.from }} files try
+      - name: Update
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: packaging\update-paths\update.ps1 -Files files -Pictures try
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: update-${{ matrix.how }}-from-${{ matrix.from }}-${{ runner.os }}
+          path: try
+          if-no-files-found: ignore

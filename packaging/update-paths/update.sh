@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Takes an installed Encore through a whole update to the packages in a folder, on macOS and Linux (Windows: update.ps1).
+#
+# Usage: update.sh <direct|homebrew|flatpak> <from> <folder> <folder for pictures>
+#   from     "0.5.0": the released 0.5.0, found in <folder>/old and driven by its keys as a person would. stand-in.sh ran.
+#            "new": the packages' own version, which updates by itself (ENCORE_TRY_UPDATE)
+#   folder   the packages, latest.json (announcing $ANNOUNCED) and what stand-in.sh left
+# Env: VERSION (of the packages), ANNOUNCED
+set -euo pipefail
+HOW=$1 FROM=$2 FILES=$(cd "$3" && pwd) PICTURES=$4
+ID=de.lagmoellertim.encore
+mkdir -p "$PICTURES"
+PICTURES=$(cd "$PICTURES" && pwd)
+if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
+  exec dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' "$0" "$HOW" "$FROM" "$FILES" "$PICTURES"
+fi
+LOG=$PICTURES/encore.log
+step=0
+fail() { echo "::error::$*"; picture failed; tail -c 5000 "$LOG" || true; tail -n 20 "$RUNNER_TEMP/release-page.log" || true; exit 1; }
+
+if [[ $(uname) == Darwin ]]; then
+  picture() { step=$((step + 1)); screencapture -x "$PICTURES/$step-$1.png" || true; }
+  key() { case $1 in Return) c=36 ;; Next) c=121 ;; esac; osascript -e "tell application \"System Events\" to key code $c"; }
+  running() { pgrep -x encore > /dev/null; }
+else
+  openbox > /dev/null 2>&1 &
+  picture() { step=$((step + 1)); import -window root "$PICTURES/$step-$1.png" || true; }
+  key() { xdotool key "$1"; }
+  running() { pgrep -x encore > /dev/null; }
+fi
+# within <seconds> <command>...: until it succeeds
+within() { local n=$1; shift; for _ in $(seq "$n"); do if "$@"; then return 0; fi; sleep 1; done; return 1; }
+
+# Each way: the old copy installed, the update made available, and how to start and recognise it
+case $HOW in
+  direct)
+    if [[ $(uname) == Darwin ]]; then
+      APP=/Applications/Encore.app
+      tar -xzf "$FILES/old/encore-0.5.0-macos-arm64.app.tar.gz" -C /Applications
+      mkdir "$RUNNER_TEMP/wanted"
+      tar -xzf "$FILES/encore-$VERSION-macos-arm64.app.tar.gz" -C "$RUNNER_TEMP/wanted"
+      start() { "$APP/Contents/MacOS/encore"; }
+      installed() { cmp -s "$RUNNER_TEMP/wanted/Encore.app/Contents/MacOS/encore" "$APP/Contents/MacOS/encore"; }
+    else
+      APP=$HOME/Encore.AppImage
+      install -m755 "$FILES/old/encore-0.5.0-linux-x86_64.AppImage" "$APP"
+      start() { "$APP"; }
+      installed() { cmp -s "$FILES/encore-$VERSION-linux-x86_64.AppImage" "$APP"; }
+    fi
+    ;;
+  homebrew)
+    # A tap of this machine: the cask as published, then changed the way publish.yml changes it
+    git -c init.defaultBranch=main init -q "$RUNNER_TEMP/tap"
+    mkdir "$RUNNER_TEMP/tap/Casks"
+    cask=$RUNNER_TEMP/tap/Casks/encore.rb
+    cp "$FILES/old/encore.rb" "$cask"
+    new=encore-$VERSION-macos-arm64.dmg
+    sum=$(shasum -a 256 "$FILES/$new" | cut -d' ' -f1)
+    commit() { git -C "$RUNNER_TEMP/tap" add -A; git -C "$RUNNER_TEMP/tap" -c user.name=test -c user.email=test@localhost commit -qm "$1"; }
+    ours() { sed -i '' -E -e "s/^(  version )\"[^\"]*\"/\1\"$1\"/" -e "s/(arm: +)\"[0-9a-f]{64}\"/\1\"$sum\"/" -e "s#^  url .*#  url \"http://127.0.0.1:8123/$new\"#" "$cask"; }
+    if [[ $FROM == new ]]; then ours "$VERSION"; else sed -i '' -E "s#^  url .*#  url \"http://127.0.0.1:8123/old/encore-0.5.0-macos-arm64.dmg\"#" "$cask"; fi
+    commit old
+    brew --version
+    brew tap lagmoellertim/tap "file://$RUNNER_TEMP/tap"
+    brew trust lagmoellertim/tap || true
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask lagmoellertim/tap/encore
+    brew list --cask --versions encore
+    ours "$ANNOUNCED"
+    commit new
+    start() { /Applications/Encore.app/Contents/MacOS/encore; }
+    installed() { brew list --cask --versions encore 2> /dev/null | grep -qF "$ANNOUNCED"; }
+    ;;
+  flatpak)
+    REPO=$RUNNER_TEMP/repo
+    ref=app/$ID/x86_64/master
+    new=$FILES/encore-$VERSION-linux-x86_64.flatpak
+    ostree --repo="$REPO" init --mode=archive-z2
+    if [[ $FROM == new ]]; then old=$new; else old=$FILES/old/encore-0.5.0-linux-x86_64.flatpak; fi
+    flatpak build-import-bundle "$REPO" "$old"
+    flatpak build-update-repo --default-branch=master "$REPO"
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --user --no-gpg-verify encore "file://$REPO"
+    flatpak install --user -y --noninteractive encore $ID
+    before=$(flatpak info --user --show-commit $ID)
+    if [[ $FROM == new ]]; then
+      # The same content as a newer version of it
+      flatpak build-commit-from --force --src-ref="$ref" --subject=newer "$REPO" "$ref"
+    else
+      flatpak build-import-bundle "$REPO" "$new"
+    fi
+    flatpak build-update-repo --default-branch=master "$REPO"
+    wanted=$(ostree --repo="$REPO" rev-parse "$ref")
+    echo "installed $before, the repository has $wanted"
+    [[ $before != "$wanted" ]] || fail "the repository has nothing newer"
+    flatpak permission-set flatpak updates $ID yes
+    # A window without a compositor, and the stand-in's certificate
+    flatpak override --user --socket=x11 $ID
+    mkdir -p "$HOME/.var/app/$ID"
+    if [[ -e $FILES/ca.crt ]]; then
+      cp "$FILES/ca.crt" "$HOME/.var/app/$ID/ca.crt"
+      flatpak override --user --env=SSL_CERT_FILE="$HOME/.var/app/$ID/ca.crt" $ID
+    fi
+    start() { flatpak run ${ENCORE_TRY_UPDATE:+--env=ENCORE_TRY_UPDATE=$ENCORE_TRY_UPDATE} --env=RUST_LOG=info $ID; }
+    installed() { [[ $(flatpak info --user --show-commit $ID 2> /dev/null) == "$wanted" ]]; }
+    ;;
+esac
+
+if installed; then fail "the new version is there before the update"; fi
+export RUST_LOG=info
+if [[ $FROM == new ]]; then export ENCORE_TRY_UPDATE=http://127.0.0.1:8123/latest.json; fi
+start > "$LOG" 2>&1 &
+unset ENCORE_TRY_UPDATE
+within 60 running || fail "Encore didn't start"
+old=$(pgrep -x encore | sort | tr '\n' ' ')
+if [[ $FROM != new ]]; then
+  sleep 25
+  picture menu
+  key Return # an empty library: the menu starts on Settings
+  sleep 5
+  for _ in 1 2 3 4 5 6 7; do key Next; sleep 0.7; done
+  sleep 1
+  picture about
+  key Return
+  sleep 3
+  picture card
+  key Return
+fi
+within 400 installed || fail "the update wasn't installed"
+echo "installed"
+if [[ $FROM != new ]]; then
+  sleep 12
+  picture installed
+  key Return # Restart to finish
+fi
+new_runs() { local p; for p in $(pgrep -x encore); do case " $old " in *" $p "*) ;; *) return 0 ;; esac; done; return 1; }
+old_gone() { local p; for p in $old; do if kill -0 "$p" 2> /dev/null; then return 1; fi; done; }
+within 60 new_runs || fail "the new version wasn't started"
+within 30 old_gone || fail "the old version is still running"
+sleep 15
+picture new
+new_runs || fail "the new version ended by itself"
+if [[ $HOW == flatpak ]]; then flatpak ps --columns=application,commit,runtime; fi
+if [[ $(uname) == Darwin ]]; then codesign --verify --deep --strict /Applications/Encore.app; fi
+grep -a updates "$LOG" || true
+echo "updated from $FROM ($HOW), and the new version runs"
+pkill -x encore || true
