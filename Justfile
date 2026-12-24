@@ -112,17 +112,17 @@ test-rust crate="": onnxruntime
 test-frontend:
     node apps/desktop/scripts/test-unit.ts
 
-# Run one app test suite from tests/ against the real app (e.g. `just test-app smokewalk`)
+# Use a running Encore as a person does: this checkout's, or a finished one (`just test-app --encore <program>`)
 [group('test')]
-test-app suite *args:
-    node tests/{{ suite }}.ts {{ args }}
+test-app *args:
+    uv run --project tests/app pytest tests/app {{ args }}
 
-# Run everything: all checks and tests, bindings freshness, release leak checks and the app test suites
+# Run all checks and tests, and check that generated files are fresh
 [group('test')]
 verify:
     node scripts/verify.ts
 
-# Capture layout measurements and screenshots of a screen (e.g. `just capture sing`)
+# Take pictures of the app's scenes without a window (e.g. `just capture sing`, or all without a name)
 [group('test')]
 capture *args:
     node tools/dev-harness/capture.ts {{ args }}
