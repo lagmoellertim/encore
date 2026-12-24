@@ -381,8 +381,25 @@ begin
   end;
 end;
 
+procedure SendKey(Key, Scan: Byte; Flags, Extra: DWORD); external 'keybd_event@user32.dll stdcall';
+function BringToFront(Window: HWND): BOOL; external 'SetForegroundWindow@user32.dll stdcall';
+
+// The Encore that started this update has closed, and Windows gave the front to some other program. It lets a program take
+// it back only right after a key was pressed, so press Alt (18; 2 is letting go). What Setup starts then comes in front too.
+procedure ComeForward;
+begin
+  if WizardSilent or not HasOption('/UPDATE') then
+    Exit;
+  SendKey(18, 0, 0, 0);
+  if not BringToFront(WizardForm.Handle) then
+    Log('Windows kept another program in front');
+  SendKey(18, 0, 2, 0);
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if CurPageID = wpInstalling then
+    ComeForward;
   // Setup always stops at "Ready to install" when it isn't silent. Opening the installer was the click.
   if CurPageID = wpReady then
     PostMessage(WizardForm.Handle, WM_COMMAND, 0, WizardForm.NextButton.Handle);
@@ -402,6 +419,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    ComeForward;
     // The earlier installer's entry in Installed apps: this one has its own
     RegDeleteKeyIncludingSubkeys(HKCU, UninstallRoot + 'Encore');
     RegDeleteKeyIncludingSubkeys(HKCU, EarlierFolderKey);
