@@ -72,9 +72,4 @@ impl LiveStemsRegistry {
             map.remove(&p.to_string_lossy().to_string());
         }
     }
-
-    /// Clears all registered sessions.
-    pub fn clear(&self) {
-        self.sessions.lock().clear();
-    }
 }

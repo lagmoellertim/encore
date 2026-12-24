@@ -2,7 +2,6 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TabRoute {
-    MainMenu,
     Library,
     Settings,
     GetSongs,
@@ -12,13 +11,8 @@ pub enum TabRoute {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverlayId {
     Search,
-    Players,
-    Confirm,
     Pause,
-    FilePicker,
     SongMenu,
-    EmojiPicker,
-    NamePicker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -138,10 +132,6 @@ pub enum ShellTransition {
         direct: Option<(String, i32, bool)>,
     },
     BackToLibrary,
-    ShowDebugResults {
-        result_id: String,
-        song_id: String,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,7 +140,6 @@ pub enum ShellAction {
     Back,
     PushOverlay(OverlayId),
     PopOverlay,
-    CloseAllOverlays,
     AddToast(ToastItem),
     RemoveToast(String),
 }
@@ -173,7 +162,6 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
                         "main-menu" | "library" | "settings" | "get-songs" | "get-ready" | "events"
                     ) {
                         next.route = match tab {
-                            TabRoute::MainMenu => ScreenRoute::MainMenu,
                             TabRoute::Library => ScreenRoute::Library { shelf },
                             TabRoute::Settings => ScreenRoute::Settings { section },
                             TabRoute::GetSongs => ScreenRoute::GetSongs { tab: get_songs_tab },
@@ -241,12 +229,6 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
                         next.overlays.clear();
                     }
                 }
-                ShellTransition::ShowDebugResults { result_id, song_id } => {
-                    if cur != "sing" {
-                        next.route = ScreenRoute::Results { result_id, song_id };
-                        next.overlays.clear();
-                    }
-                }
                 ShellTransition::BackToLibrary => {
                     next.route = ScreenRoute::Library { shelf: None };
                     next.overlays.clear();
@@ -284,9 +266,6 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
         }
         ShellAction::PopOverlay => {
             next.overlays.pop();
-        }
-        ShellAction::CloseAllOverlays => {
-            next.overlays.clear();
         }
         ShellAction::AddToast(toast) => {
             next.toasts.push(toast);

@@ -3,7 +3,7 @@
 
 use crate::backend::{
     self, events::AppEvent, events::AppEvents, AppBackend, DownloadItem, LibrarySongItem,
-    MicSlotInfo, PartyEventItem, PluginItem, StemModelItem, StoreSongItem,
+    MicSlotInfo, PartyEventItem, StoreSongItem,
 };
 use crate::design::assets::AssetBank;
 use crate::design::kit::toast_stack;
@@ -40,17 +40,14 @@ pub struct EncoreApp {
     /// Whether each mic was there when last heard of.
     mic_status: std::collections::HashMap<u32, backend::mics::MicStatus>,
     pub events: Vec<PartyEventItem>,
-    pub plugins: Vec<PluginItem>,
     pub store_songs: Vec<StoreSongItem>,
     pub downloads: Vec<DownloadItem>,
-    pub stems: Vec<StemModelItem>,
 
     // Per-screen state
     /// The main menu's button that was moved to. `None` until then: see `menu_at`.
     pub menu_focus: Option<MainMenuEntry>,
     pub library: LibraryState,
     pub search_edit: TextEdit,
-    pub name_edit: TextEdit,
     pub store_search_edit: TextEdit,
     /// The dialog over the screen (confirm, text prompt); while open it has the input.
     pub dialog: Option<crate::design::dialog::Dialog>,
@@ -82,7 +79,6 @@ pub struct EncoreApp {
     pub update_toast: Option<String>,
     pub get_ready: GetReadyState,
     pub sing: SingRuntimeState,
-    pub results_focus: usize,
     pub results: screens::results::ResultsState,
     pub events_ui: screens::events::EventsState,
     pub get_songs_idx: usize,
@@ -111,9 +107,7 @@ impl EncoreApp {
         let songs = backend.load_library_songs();
         let events = backend.load_events();
         let mics = backend.load_mics();
-        let plugins = backend.load_plugins();
         let downloads = backend.load_downloads();
-        let stems = backend.load_stems_models();
         let active_song_id = songs.first().map(|s| s.id.clone()).unwrap_or_default();
         let input = InputState {
             confirm_button: backend.settings.confirm_button,
@@ -134,14 +128,11 @@ impl EncoreApp {
             mics,
             mic_status,
             events,
-            plugins,
             store_songs: backend::seed_store_songs(),
             downloads,
-            stems,
             menu_focus: None,
             library: LibraryState::new(),
             search_edit: TextEdit::new(""),
-            name_edit: TextEdit::new(""),
             store_search_edit: TextEdit::new(""),
             dialog: None,
             picker: None,
@@ -162,7 +153,6 @@ impl EncoreApp {
             update_toast: None,
             get_ready: GetReadyState::default(),
             sing: SingRuntimeState::default(),
-            results_focus: 0,
             results: Default::default(),
             events_ui: Default::default(),
             get_songs_idx: 0,
@@ -321,11 +311,16 @@ impl EncoreApp {
             MainMenuEntry::Sing => self.switch_tab(TabRoute::Library),
             MainMenuEntry::Events => self.switch_tab(TabRoute::Events),
             MainMenuEntry::Settings => self.switch_tab(TabRoute::Settings),
-            MainMenuEntry::Quit if self.backend.settings.reduce_motion => std::process::exit(0),
+            MainMenuEntry::Quit if self.backend.settings.reduce_motion => self.quit(),
             MainMenuEntry::Quit => {
                 self.quitting.get_or_insert(self.last_t);
             }
         }
+    }
+
+    /// Quits at the next frame, without the main menu's fade.
+    pub fn quit(&mut self) {
+        self.quitting = Some(f64::NEG_INFINITY);
     }
 
     pub fn drain_backend_events(&mut self) -> bool {
@@ -473,7 +468,6 @@ impl EncoreApp {
                 }
                 AppEvent::StorePreview { key } => screens::library::on_source_preview(self, key),
                 AppEvent::PluginsChanged(_) => {
-                    self.plugins = self.backend.load_plugins();
                     if self.settings_ui.open {
                         screens::plugins_section::refresh(self);
                     }
@@ -497,16 +491,10 @@ impl EncoreApp {
                 }
                 AppEvent::StemsOverview(ov) => {
                     screens::vocal_splitting::on_overview(self, ov);
-                    self.stems = self.backend.load_stems_models();
                 }
                 AppEvent::StoreResults(items) => {
                     self.store_songs = items;
                     self.get_songs_idx = 0;
-                }
-                AppEvent::CalibrationResult(msg) => {
-                    self.calibrating = false;
-                    self.mics = self.backend.load_mics();
-                    self.push_toast(msg, ToastKind::Success);
                 }
                 AppEvent::SettingsChanged(s) => {
                     self.input.confirm_button = s.confirm_button;
@@ -517,8 +505,6 @@ impl EncoreApp {
                 AppEvent::Toast { message, kind } => {
                     let k = match kind {
                         backend::events::ToastKind::Info => ToastKind::Info,
-                        backend::events::ToastKind::Success => ToastKind::Success,
-                        backend::events::ToastKind::Warning => ToastKind::Warning,
                         backend::events::ToastKind::Error => ToastKind::Error,
                     };
                     self.push_toast(message, k);
@@ -687,7 +673,7 @@ impl EncoreApp {
                             event_id: None,
                         }))
                     }
-                    MainMenuEntry::Quit => std::process::exit(0),
+                    MainMenuEntry::Quit => self.quit(),
                 },
                 _ => {}
             },
@@ -805,7 +791,7 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     }
     if let Some(t0) = app.quitting {
         if t - t0 >= screens::moves::QUIT_S {
-            std::process::exit(0);
+            tx.quit();
         }
         moving = true;
     }
@@ -891,6 +877,19 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
 }
 
 /// The wheel brings the mouse back too, wherever it turns.
+/// How long quitting may take. The windows are gone by then.
+pub const QUIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// However Encore quits: its main menu, Cmd+Q, the window's close button or an update.
+pub fn on_quit(app: &mut EncoreApp, cleanup: rune::QuitCleanup, _: &mut Tx) {
+    app.backend.clean_up(move || {
+        crate::driver::clean_up();
+        // Rune waits for this, but its own way out would only take longer: audio, gamepads and models close one by one
+        let _until_here = cleanup;
+        std::process::exit(0);
+    });
+}
+
 pub fn on_window_event(app: &mut EncoreApp, ev: &rune::WindowEvent, tx: &mut Tx) -> bool {
     if matches!(ev, rune::WindowEvent::Wheel { .. }) {
         app.last_t = app.last_t.max(tx.clock());
@@ -1715,7 +1714,6 @@ mod tests {
         assert_eq!(rt.state.get_ready.key_shift, 1);
 
         // Start Singing
-        rt.state.get_ready.focused_item = 0;
         rt.state.handle_action(SemanticAction::Confirm);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.shell.route.screen_name(), "sing");

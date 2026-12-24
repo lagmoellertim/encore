@@ -20,9 +20,9 @@ mod shell;
 #[cfg(test)]
 mod tests;
 
-pub use backend::{
+use backend::{
     about, calibration, commands, error, gamepad, library, loudness, mics, paths, singing, state,
-    stems, updates, video_bars, window,
+    stems, updates, window,
 };
 
 use app::{init, on_key, poll, scenes, setup, view, EncoreApp};
@@ -53,9 +53,6 @@ fn main() {
     driver::close_other_ways_in();
     #[cfg(target_os = "linux")]
     name_the_xauthority_file();
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .try_init();
 
     let mut spec = AppSpec::<EncoreApp> {
         title: "Encore".into(),
@@ -103,7 +100,8 @@ fn main() {
         let app = App::new(spec)
             .app_id(APP_ID)
             .color_scheme(rune::ColorScheme::Dark)
-            .on_window_event(app::on_window_event);
+            .on_window_event(app::on_window_event)
+            .on_quit_cleanup(app::QUIT_LIMIT, app::on_quit);
         [WindowSpec::from_app("main", app).options(options)]
     };
     match driver::start_args() {

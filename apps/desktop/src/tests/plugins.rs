@@ -136,7 +136,7 @@ fn search_asks_a_source_that_comes_back_and_gets_a_song() {
     };
     let mut s = Screen::real();
     let ready = |s: &mut Screen| {
-        let all = crate::commands::store::store_sources(&s.state()).unwrap();
+        let all = s.state().source_manager.ready_sources();
         all.iter().any(|i| i.id == "fake-source")
     };
     s.until("source", 15, ready);
@@ -184,7 +184,7 @@ fn vocal_splitting_is_set_up_used_and_removed() {
     const NONE: &str = "Gives every song a guide vocal you can turn down";
     let mut s = Screen::real();
     let st = s.state();
-    let overview = || stems::stems_overview(&st).unwrap();
+    let overview = || st.stems_controller.overview();
     section(&mut s, settings::AUDIO);
     if run == "set up" {
         s.until_said(NONE);

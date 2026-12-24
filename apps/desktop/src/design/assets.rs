@@ -10,7 +10,6 @@ static EMOJIS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/emojis.rs"
 pub const BRICOLAGE_WOFF2: &[u8] = include_bytes!("../../assets/bricolage.woff2");
 pub const INTER_WOFF2: &[u8] = include_bytes!("../../assets/inter.woff2");
 pub const GRAIN_PNG: &[u8] = include_bytes!("../../assets/grain.png");
-pub const MIC_EMOJI_WEBP: &[u8] = include_bytes!("../../assets/mic_emoji.webp");
 pub const SYMBOL_PNG: &[u8] = include_bytes!("../../assets/encore-symbol.png");
 
 pub const FONTS: &[&[u8]] = &[BRICOLAGE_WOFF2, INTER_WOFF2];
@@ -289,14 +288,7 @@ pub struct AssetBank {
     pub grain_dark: Pixels,
     /// The grain's white specks only (the light half of that overlay).
     pub grain_light: Pixels,
-    pub mic_emoji: Pixels,
     pub symbol_mark: Pixels,
-    /// The main menu's veil.
-    pub menu_veil: Pixels,
-    /// The main menu's soft light from above.
-    pub menu_beam: Pixels,
-    /// The dark halo behind the main menu's logo.
-    pub menu_logo_halo: Pixels,
     pub sample_emojis: Vec<(String, Pixels)>,
     covers: Arc<Mutex<Covers>>,
     menu_shade: Arc<Mutex<MenuShade>>,
@@ -365,56 +357,12 @@ impl AssetBank {
     pub fn load() -> Self {
         let grain = decode_pixels(GRAIN_PNG).unwrap_or_default();
         let (grain_dark, grain_light) = split_grain(GRAIN_PNG);
-        let mic_emoji = decode_pixels(MIC_EMOJI_WEBP).unwrap_or_default();
         let symbol_mark = decode_pixels(SYMBOL_PNG).unwrap_or_default();
-        // ellipse 66% 72% at 50% 48%, rgba(20,17,15, 0.88/0.68/0.72/1.0)
-        let menu_veil = bake_radial_gradient(
-            480,
-            270,
-            0.50,
-            0.48,
-            0.66,
-            0.72,
-            &[
-                (0.00, [20, 17, 15], 0.88),
-                (0.40, [20, 17, 15], 0.68),
-                (0.62, [20, 17, 15], 0.72),
-                (0.98, [20, 17, 15], 1.00),
-            ],
-        );
-        // ellipse 40% 62% at 50% 22%, rgba(244,239,230,0.16) -> transparent 70%
-        let menu_beam = bake_radial_gradient(
-            320,
-            180,
-            0.50,
-            0.22,
-            0.40,
-            0.62,
-            &[(0.00, [244, 239, 230], 0.16), (0.70, [244, 239, 230], 0.00)],
-        );
-        // ellipse 50% 50% at 50% 42%, rgba(20,17,15,0.92 -> 0.70 -> 0)
-        let menu_logo_halo = bake_radial_gradient(
-            240,
-            180,
-            0.50,
-            0.42,
-            0.50,
-            0.50,
-            &[
-                (0.00, [20, 17, 15], 0.92),
-                (0.45, [20, 17, 15], 0.70),
-                (1.00, [20, 17, 15], 0.00),
-            ],
-        );
         let mut bank = Self {
             grain,
             grain_dark,
             grain_light,
-            mic_emoji,
             symbol_mark,
-            menu_veil,
-            menu_beam,
-            menu_logo_halo,
             sample_emojis: Vec::new(),
             covers: Arc::default(),
             menu_shade: Arc::default(),

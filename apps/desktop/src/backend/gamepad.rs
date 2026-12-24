@@ -4,8 +4,6 @@ use sdl3_sys as sdl;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -244,34 +242,13 @@ fn emit_stick_edge(
     }
 }
 
-pub struct GamepadService {
-    running: Arc<AtomicBool>,
-    thread_handle: Option<thread::JoinHandle<()>>,
-}
-
-impl GamepadService {
-    pub fn start(app: AppHandle) -> Self {
-        let running = Arc::new(AtomicBool::new(true));
-        let thread_running = running.clone();
-
-        let thread_handle = thread::Builder::new()
-            .name("gamepad-service".to_string())
-            .spawn(move || {
-                run_gamepad_loop(app, thread_running);
-            })
-            .ok();
-
-        Self {
-            running,
-            thread_handle,
-        }
-    }
-
-    pub fn stop(&mut self) {
-        self.running.store(false, Ordering::Relaxed);
-        if let Some(handle) = self.thread_handle.take() {
-            let _ = handle.join();
-        }
+/// Reads the gamepads for as long as Encore runs.
+pub fn start(app: AppHandle) {
+    let started = thread::Builder::new()
+        .name("gamepad-service".to_string())
+        .spawn(move || run_gamepad_loop(app));
+    if let Err(e) = started {
+        tracing::error!("no gamepads: their thread didn't start: {e}");
     }
 }
 
@@ -415,7 +392,7 @@ fn init_sdl() -> bool {
     ok
 }
 
-fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
+fn run_gamepad_loop(app: AppHandle) {
     use sdl::events::*;
 
     if !init_sdl() {
@@ -426,7 +403,7 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
     let mut pads: HashMap<sdl::joystick::SDL_JoystickID, OpenPad> = HashMap::new();
     let mut first_pass = true;
 
-    while running.load(Ordering::Relaxed) {
+    loop {
         let mut devices_changed = first_pass;
         let mut event = std::mem::MaybeUninit::<SDL_Event>::uninit();
 
@@ -578,12 +555,6 @@ fn run_gamepad_loop(app: AppHandle, running: Arc<AtomicBool>) {
         // ~250 Hz polling rate (4ms interval)
         thread::sleep(Duration::from_millis(4));
     }
-
-    for (_, pad) in pads.drain() {
-        // SAFETY: each handle was opened by SDL_OpenGamepad and is closed once.
-        unsafe { sdl::gamepad::SDL_CloseGamepad(pad.handle) };
-    }
-    unsafe { sdl::init::SDL_Quit() };
 }
 
 #[cfg(test)]

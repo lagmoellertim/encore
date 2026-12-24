@@ -63,8 +63,6 @@ pub enum AppEvent {
     StorePreview {
         key: String,
     },
-    CalibrationResult(String),
-    VideoFrameReady,
     /// Work done off the UI thread hands its result back.
     Then(Then),
     Toast {
@@ -96,8 +94,6 @@ impl Then {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
     Info,
-    Success,
-    Warning,
     Error,
 }
 

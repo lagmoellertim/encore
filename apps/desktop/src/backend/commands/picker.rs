@@ -3,7 +3,6 @@
 //! that take what was read, so they are tested without a real disk; the parts that read the system
 //! sit behind `cfg(target_os)` (doc-9 §4).
 
-use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -369,6 +368,7 @@ pub fn parse_mounts(text: &str) -> Vec<MountEntry> {
 }
 
 /// A `/dev/disk/by-label` name escapes odd characters as `\xNN` ("My\x20Disk").
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn decode_label_escapes(s: &str) -> String {
     let b = s.as_bytes();
     let mut bytes = Vec::with_capacity(b.len());
@@ -657,20 +657,6 @@ pub fn read_places() -> Vec<PickerPlace> {
 // ---------------------------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------------------------
-
-/// The picker's side list: Home, Music, Downloads, then the drives (doc-39).
-pub async fn picker_places() -> Result<Vec<PickerPlace>, AppError> {
-    tokio::task::spawn_blocking(read_places)
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-
-/// One folder's entries, off the main thread so a slow drive doesn't stall the UI.
-pub async fn picker_list(path: String) -> Result<PickerListing, AppError> {
-    tokio::task::spawn_blocking(move || list_dir(Path::new(&path)))
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))
-}
 
 #[cfg(test)]
 mod tests {

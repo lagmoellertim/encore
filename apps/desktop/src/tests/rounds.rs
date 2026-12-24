@@ -57,9 +57,7 @@ fn a_song_sung_right_is_scored_and_kept() {
     assert!(slot.stats.score >= 7000, "{:?}", slot.stats);
     let score = slot.stats.score;
     let id = s.app().songs[0].id.clone();
-    let song = crate::commands::library::library_song(&s.state(), id)
-        .unwrap()
-        .unwrap();
+    let song = s.state().store.library_song(&id).unwrap().unwrap();
     let best = song.best_score.map(|b| b.score);
     assert_eq!((song.play_count, best), (1, Some(score)));
     s.key(Enter);

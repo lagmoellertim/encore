@@ -66,10 +66,6 @@ pub fn init_app_cache_dir(identifier: &str) -> &'static Path {
     APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir(identifier))
 }
 
-pub fn app_cache_dir() -> &'static Path {
-    APP_CACHE_DIR.get_or_init(|| resolve_app_cache_dir("de.lagmoellertim.encore"))
-}
-
 /// The plugins root folder (<app_data_dir>/plugins, on Windows %LOCALAPPDATA%\de.lagmoellertim.encore\plugins).
 /// In tests, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/plugins`.
 pub fn resolve_plugins_root(identifier: &str) -> PathBuf {

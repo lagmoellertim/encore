@@ -1,9 +1,7 @@
 //! Cross-platform battery / power detection for pausing background stem splitting on battery
 //! Battery/AC detection. Desktops have no battery and report `has_battery = false, on_battery = false`.
 
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use std::time::Duration;
 
 /// How often the stems worker polls battery status when idle or between chunks. Short enough that
@@ -71,16 +69,18 @@ impl PowerMonitor for SystemPowerMonitor {
     }
 }
 
-/// Controllable [`PowerMonitor`] for unit and integration tests.
+/// Controllable [`PowerMonitor`] for the tests.
+#[cfg(test)]
 #[derive(Debug, Clone)]
 pub struct MockPowerMonitor {
-    status: Arc<Mutex<PowerStatus>>,
+    status: std::sync::Arc<parking_lot::Mutex<PowerStatus>>,
 }
 
+#[cfg(test)]
 impl MockPowerMonitor {
     pub fn new(status: PowerStatus) -> Self {
         Self {
-            status: Arc::new(Mutex::new(status)),
+            status: std::sync::Arc::new(parking_lot::Mutex::new(status)),
         }
     }
 
@@ -98,10 +98,6 @@ impl MockPowerMonitor {
         })
     }
 
-    pub fn set(&self, status: PowerStatus) {
-        *self.status.lock() = status;
-    }
-
     pub fn set_on_battery(&self, on_battery: bool) {
         let mut guard = self.status.lock();
         guard.has_battery = true;
@@ -109,6 +105,7 @@ impl MockPowerMonitor {
     }
 }
 
+#[cfg(test)]
 impl PowerMonitor for MockPowerMonitor {
     fn sample(&self) -> PowerStatus {
         *self.status.lock()

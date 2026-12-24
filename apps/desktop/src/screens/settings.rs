@@ -49,7 +49,7 @@ const SECTIONS: [(&str, &str, &str); 7] = [
     (
         "Audio",
         "speaker",
-        "How loud the music, the guide vocal and the menu sounds are.",
+        "How loud the music, the singers and the menu sounds are, and vocal splitting.",
     ),
     (
         "Gameplay",
@@ -333,11 +333,7 @@ fn thousands(n: u32) -> String {
     out
 }
 
-fn has_vocal_splitting(app: &EncoreApp) -> bool {
-    app.backend.app_state.is_some() || !app.stems.is_empty()
-}
-
-/// The Audio rows in order (`audioRows`).
+/// The Audio rows in order.
 #[derive(Clone, Copy, PartialEq)]
 enum AudioRow {
     Music,
@@ -347,18 +343,13 @@ enum AudioRow {
     VocalSplitting,
 }
 
-fn audio_rows(app: &EncoreApp) -> Vec<AudioRow> {
-    let mut v = vec![
-        AudioRow::Music,
-        AudioRow::Preview,
-        AudioRow::Singers,
-        AudioRow::Ui,
-    ];
-    if has_vocal_splitting(app) {
-        v.push(AudioRow::VocalSplitting);
-    }
-    v
-}
+const AUDIO_ROWS: [AudioRow; 5] = [
+    AudioRow::Music,
+    AudioRow::Preview,
+    AudioRow::Singers,
+    AudioRow::Ui,
+    AudioRow::VocalSplitting,
+];
 
 /// About's cards. The Updates row stands before them, and is focusable when it has an action.
 const ABOUT_ROWS: [(&str, &str); 3] = [
@@ -431,7 +422,7 @@ fn section_rows(app: &EncoreApp, sec: usize) -> Vec<RowInfo> {
                 v
             }
         }
-        AUDIO => audio_rows(app)
+        AUDIO => AUDIO_ROWS
             .into_iter()
             .map(|r| match r {
                 AudioRow::Music => RowInfo::new("Music volume", "How loud the song plays. The guide vocal is set in the pause menu.", Kind::Slider),
@@ -501,7 +492,7 @@ fn is_value_row(app: &EncoreApp, row: usize) -> bool {
     let st = &app.settings_ui;
     match st.section {
         MICS if st.active_mic.is_some() => (1..=3).contains(&row),
-        AUDIO => audio_rows(app)
+        AUDIO => AUDIO_ROWS
             .get(row)
             .is_some_and(|r| *r != AudioRow::VocalSplitting),
         GAMEPLAY => row == 0,
@@ -574,7 +565,7 @@ fn begin_adjust(app: &mut EncoreApp) {
             3 => Some(Adjust::Latency(m.latency_ms)),
             _ => None,
         }),
-        AUDIO => match audio_rows(app).get(row) {
+        AUDIO => match AUDIO_ROWS.get(row) {
             Some(AudioRow::Music) => Some(Adjust::Music(s.music_volume)),
             Some(AudioRow::Preview) => Some(Adjust::Preview(s.preview_volume)),
             Some(AudioRow::Singers) => Some(Adjust::Singers(s.voice_volume)),
@@ -647,7 +638,7 @@ fn change_value(app: &mut EncoreApp, delta: i32) {
                 }
             }
         }
-        AUDIO => match audio_rows(app).get(row) {
+        AUDIO => match AUDIO_ROWS.get(row) {
             Some(AudioRow::Music) => save(
                 app,
                 SettingsPatch {
@@ -1317,7 +1308,7 @@ fn slider_value(app: &EncoreApp, idx: usize) -> i32 {
     if app.settings_ui.section == MICS {
         return active_mic(app).map_or(100, |m| (m.gain * 100.0).round() as i32);
     }
-    pct(match audio_rows(app).get(idx) {
+    pct(match AUDIO_ROWS.get(idx) {
         Some(AudioRow::Preview) => s.preview_volume,
         Some(AudioRow::Singers) => s.voice_volume,
         Some(AudioRow::Ui) => s.ui_sfx_volume,
@@ -1843,7 +1834,7 @@ fn audio_section(
             format!("{v}%")
         }
     };
-    audio_rows(app)
+    AUDIO_ROWS
         .into_iter()
         .enumerate()
         .map(|(i, r)| {
@@ -2232,12 +2223,7 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
         }
         Some(r) if st.zone == Zone::Rows => (r.label.clone(), vec![r.help.clone()]),
         _ => {
-            let help = if st.section == AUDIO && has_vocal_splitting(app) {
-                "How loud the music, the singers and the menu sounds are, and vocal splitting."
-                    .to_string()
-            } else {
-                SECTIONS[st.section].2.to_string()
-            };
+            let help = SECTIONS[st.section].2.to_string();
             (SECTIONS[st.section].0.to_string(), vec![help])
         }
     };

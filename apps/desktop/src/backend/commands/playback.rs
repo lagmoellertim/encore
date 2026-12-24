@@ -2,7 +2,7 @@ use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use crate::state::AppState;
-use encore_audio::{MediaPlaybackManager, PlaybackState, UiSoundKind};
+use encore_audio::MediaPlaybackManager;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -86,11 +86,6 @@ pub fn resolve_song_stems(
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RuntimeFlags {
-    pub headless: bool,
-    pub muted: bool,
-}
 #[allow(clippy::too_many_arguments)]
 pub async fn start_media_playback_inner(
     app: &AppHandle,
@@ -387,16 +382,6 @@ pub async fn resume_media_playback(state: &AppState) -> Result<(), AppError> {
     }
     Ok(())
 }
-pub async fn seek_media_playback(state: &AppState, position_ms: f64) -> Result<(), AppError> {
-    let lock = state.media_player.lock().await;
-    if let Some(player) = lock.as_ref() {
-        player
-            .seek(position_ms)
-            .await
-            .map_err(|e| AppError::internal(e.to_string()))?;
-    }
-    Ok(())
-}
 pub async fn stop_media_playback(state: &AppState) -> Result<(), AppError> {
     set_song_playing(&state.audio_engine, false);
     let mut lock = state.media_player.lock().await;
@@ -405,19 +390,6 @@ pub async fn stop_media_playback(state: &AppState) -> Result<(), AppError> {
     }
     Ok(())
 }
-pub fn get_runtime_flags() -> RuntimeFlags {
-    let is_headless = crate::window::is_headless();
-    let is_muted = std::env::args().any(|a| a == "--no-audio" || a == "--mute")
-        || std::env::var("ENCORE_MUTE")
-            .map(|v| v == "1" || v == "true")
-            .unwrap_or(false);
-
-    RuntimeFlags {
-        headless: is_headless,
-        muted: is_muted,
-    }
-}
-
 // `async` keeps it off the main thread, because it can decode a whole song.
 #[allow(clippy::too_many_arguments)]
 pub fn preview_play_reserved(
@@ -502,25 +474,9 @@ pub fn preview_set_vocal_volume(state: &AppState, volume: f32) -> Result<(), App
     Ok(())
 }
 
-/// Where the playing preview is in its song, as heard now, in ms; null when no preview plays.
-pub fn preview_position(state: &AppState) -> Option<f64> {
-    state.audio_engine.preview_position_ms()
-}
 pub fn preview_stop(state: &AppState) -> Result<(), AppError> {
     set_preview_playing(&state.audio_engine, false);
     state.audio_engine.preview_stop();
-    Ok(())
-}
-pub fn ui_sound(state: &AppState, kind: UiSoundKind) -> Result<(), AppError> {
-    state.audio_engine.play_ui_sound(kind);
-    Ok(())
-}
-pub async fn set_media_master_volume(state: &AppState, volume: f32) -> Result<(), AppError> {
-    state.audio_engine.set_master_gain(volume);
-    let lock = state.media_player.lock().await;
-    if let Some(player) = lock.as_ref() {
-        player.set_master_gain(volume);
-    }
     Ok(())
 }
 pub async fn set_media_vocal_volume(state: &AppState, volume: f32) -> Result<(), AppError> {
@@ -530,11 +486,6 @@ pub async fn set_media_vocal_volume(state: &AppState, volume: f32) -> Result<(),
     }
     Ok(())
 }
-pub async fn get_media_playback_state(state: &AppState) -> Result<Option<PlaybackState>, AppError> {
-    let lock = state.media_player.lock().await;
-    Ok(lock.as_ref().map(|p| p.state()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::resolve_song_stems;

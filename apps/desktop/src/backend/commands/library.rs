@@ -2,11 +2,7 @@ use crate::error::AppError;
 use crate::library::scan::{collect_scanned_files, parse_song_file_for_rescan};
 use crate::paths::get_default_user_library_dir;
 use crate::state::AppState;
-use encore_core::Song;
-use encore_store::{
-    execute_rescan, LibraryPositionArgs, LibraryQueryArgs, LibraryQueryResult, LibrarySection,
-    LibrarySectionArgs, RescanResult, ShelfInfo, SongDetail, SongSummary,
-};
+use encore_store::{execute_rescan, LibraryQueryArgs, RescanResult, SongSummary};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -108,72 +104,6 @@ pub async fn run_background_scan(app: crate::backend::events::AppHandle) {
         }
     }
 }
-pub fn library_query(
-    state: &AppState,
-    args: LibraryQueryArgs,
-) -> Result<LibraryQueryResult, AppError> {
-    state
-        .store
-        .library_query(&args)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_shelves(state: &AppState) -> Result<Vec<ShelfInfo>, AppError> {
-    state
-        .store
-        .library_shelves()
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_letters(
-    state: &AppState,
-    shelf: String,
-    sort: String,
-) -> Result<Vec<String>, AppError> {
-    state
-        .store
-        .library_letters(&shelf, &sort)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_sections(
-    state: &AppState,
-    args: LibrarySectionArgs,
-) -> Result<Vec<LibrarySection>, AppError> {
-    state
-        .store
-        .library_sections(&args)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_song_position(
-    state: &AppState,
-    args: LibraryPositionArgs,
-) -> Result<Option<u32>, AppError> {
-    state
-        .store
-        .library_song_position(&args)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_random_song(
-    state: &AppState,
-    shelf: String,
-    current_song_id: Option<String>,
-) -> Result<Option<String>, AppError> {
-    state
-        .store
-        .library_random_song(&shelf, current_song_id.as_deref())
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn library_song(state: &AppState, id: String) -> Result<Option<SongDetail>, AppError> {
-    state
-        .store
-        .library_song(&id)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-pub fn favorite_set(state: &AppState, song_id: String, on: bool) -> Result<(), AppError> {
-    state
-        .store
-        .favorite_set(&song_id, on)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-
 /// Deletes a song from the library (the Library's song menu): its files go to the system Trash, so they can be
 /// put back, and the song leaves the database. A folder that holds only this song goes whole; a folder shared with
 /// other songs, or a library folder itself, keeps everything but this song's `.txt`.
@@ -381,24 +311,4 @@ pub fn scan_library(
         })
         .map_err(|e| AppError::internal(e.to_string()))?;
     Ok(query_res.songs)
-}
-
-// `async` so reading the file runs off the main thread: the Library calls it on every focus.
-pub fn load_song_file(file_path: String) -> Result<Song, AppError> {
-    let (song, _) =
-        encore_core::ultrastar::import(&file_path).map_err(|e| AppError::parse(e.to_string()))?;
-    Ok(song)
-}
-
-/// The song's difficulty, 1–5, rated from its notes (0 when it has none). See `encore_core::song_difficulty`.
-// `async` so reading the file runs off the main thread: the Library calls it on every focus.
-pub fn song_difficulty(file_path: String) -> Result<u8, AppError> {
-    let (song, _) =
-        encore_core::ultrastar::import(&file_path).map_err(|e| AppError::parse(e.to_string()))?;
-    Ok(encore_core::song_difficulty(&song))
-}
-pub fn parse_ultrastar_raw(content: String) -> Result<Song, AppError> {
-    let (song, _) = encore_core::ultrastar::parse_from_str(&content)
-        .map_err(|e| AppError::parse(e.to_string()))?;
-    Ok(song)
 }

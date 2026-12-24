@@ -187,9 +187,19 @@ pub fn listen(wake: Waker) {
                 }
             }
         }
-        drive::rune::clean_up();
-        std::process::exit(0);
+        in_the_app(|app| app.quit());
+        // Unless it hangs
+        std::thread::sleep(crate::app::QUIT_LIMIT + Duration::from_secs(4));
+        clean_up();
+        std::process::exit(1);
     });
+}
+
+/// Encore ends.
+pub fn clean_up() {
+    if WAKE.get().is_some() {
+        drive::rune::clean_up();
+    }
 }
 
 fn answer(id: u64, answer: Answer) {

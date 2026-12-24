@@ -195,6 +195,7 @@ pub fn estimate_ready_in_s_f64(
 }
 
 /// Rounded-up wall-clock seconds (`ready_in_s`) until a song can start with a guide vocal.
+#[cfg(test)]
 pub fn estimate_ready_in_s(
     duration_s: f64,
     done_s: f64,
@@ -473,17 +474,19 @@ impl StemsService {
         self.inner.tx_events.subscribe()
     }
 
-    /// Returns the live stems session for a song ID or audio path, if any.
     /// Model sessions opened for live splits since the service started (one per job).
+    #[cfg(test)]
     pub fn live_session_opens(&self) -> usize {
         self.inner.live_session_opens.load(Ordering::Relaxed)
     }
 
     /// Jobs that resumed their partial work from memory rather than disk since the service started.
+    #[cfg(test)]
     pub fn memory_resumes(&self) -> usize {
         self.inner.memory_resumes.load(Ordering::Relaxed)
     }
 
+    /// Returns the live stems session for a song ID or audio path, if any.
     pub fn get_live_stems(&self, key: &str) -> Option<Arc<encore_audio::LiveStems>> {
         self.inner.live_registry.get(key)
     }
@@ -814,6 +817,7 @@ impl StemsService {
     }
 
     /// Immediately polls the power monitor and updates battery pause state.
+    #[cfg(test)]
     pub fn poll_power_now(&self) -> PowerStatus {
         let sampled = self.inner.power_monitor.sample();
         let settings = self.inner.store.get_settings().unwrap_or_default();
@@ -1000,6 +1004,24 @@ impl StemsService {
         self.inner.drop_session_for_model(model_id);
         self.inner
             .drop_partial_where(|m| m.model_id != model_id, "the model was removed");
+    }
+
+    /// Covered seconds of the partial work kept for `song_id` on disk, if any.
+    #[cfg(test)]
+    pub(crate) fn resume_covered_s(&self, song_id: &str) -> Option<f64> {
+        self.inner.wait_all_saves();
+        let _io = self.inner.partial_io.lock();
+        let dir = self.inner.partial_dir(song_id);
+        let meta = partial::read_meta(&dir).ok()?;
+        partial::coverage_frames_on_disk(&dir, meta.total_frames)
+            .filter(|&frames| frames > 0)
+            .map(|frames| frames as f64 / SAMPLE_RATE as f64)
+    }
+
+    /// Sets the partial folder's size limit (tests only).
+    #[cfg(test)]
+    pub(crate) fn set_partial_cap_bytes(&self, bytes: u64) {
+        self.inner.partial_cap_bytes.store(bytes, Ordering::Relaxed);
     }
 
     /// Returns the current queue status snapshot (current song, progress, waiting count, time

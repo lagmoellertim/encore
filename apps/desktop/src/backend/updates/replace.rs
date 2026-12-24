@@ -77,7 +77,7 @@ fn package_of(program: &Path) -> Option<PathBuf> {
     (program.starts_with(mounted.canonicalize().ok()?) && file.is_file()).then_some(file)
 }
 
-/// Downloads the package and installs it. On Windows this copy ends here.
+/// Downloads the package and installs it. On Windows its installer waits for this copy to end.
 pub(super) async fn install(
     package: &Package,
     version: &str,
@@ -98,7 +98,10 @@ pub(super) async fn install(
             .map_err(text)?
     }
     .await;
-    let _ = std::fs::remove_dir_all(&work);
+    // On Windows the installer runs in there: `clean_up` removes it at the next start
+    if done.is_err() || !cfg!(windows) {
+        let _ = std::fs::remove_dir_all(&work);
+    }
     done
 }
 
@@ -287,7 +290,7 @@ fn in_quotes(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', r"\\").replace('"', "\\\""))
 }
 
-/// Starts the installer and ends Encore. It waits for that, installs without asking, and starts the new version.
+/// Starts the installer. It waits until Encore has ended, installs without asking, and starts the new version.
 #[cfg(windows)]
 fn put_in_place(file: &Path, _work: &Path, _own: &Path) -> Result<(), String> {
     Command::new(file)
@@ -296,8 +299,8 @@ fn put_in_place(file: &Path, _work: &Path, _own: &Path) -> Result<(), String> {
         // Else the new version would update again
         .env_remove("ENCORE_TRY_UPDATE")
         .spawn()
-        .map_err(text)?;
-    std::process::exit(0)
+        .map(|_| ())
+        .map_err(text)
 }
 
 #[cfg(target_os = "linux")]

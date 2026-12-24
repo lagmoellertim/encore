@@ -360,16 +360,6 @@ impl InputState {
         };
         pad_glyph(fam, action)
     }
-
-    /// Compatibility helper: the glyph text for an action name and whether it is drawn as a box.
-    pub fn glyph_label(&self, action: &str) -> (&'static str, bool) {
-        let Some(a) = GlyphAction::parse(action) else {
-            return ("?", false);
-        };
-        let name = self.glyph_name(a);
-        let face = !self.glyph_is_key() && FACE_GLYPHS.contains(&name);
-        (name, !face)
-    }
 }
 
 #[cfg(test)]
@@ -429,6 +419,6 @@ mod tests {
         let s = InputState::default();
         assert_eq!(s.glyph_name(GlyphAction::Pause), "Esc");
         assert_eq!(s.glyph_name(GlyphAction::Random), "R");
-        assert_eq!(s.glyph_label("favorite"), ("F", true));
+        assert_eq!(s.glyph_name(GlyphAction::Favorite), "F");
     }
 }

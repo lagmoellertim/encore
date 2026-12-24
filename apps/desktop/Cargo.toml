@@ -18,7 +18,7 @@ fake-model = ["encore-stems/fake-model"]
 # `native-surface` keeps GPU NV12 video presentation without pulling in `rune-media-av`.
 # `tooling` (with `devtools` and `headless`) is how `--test-driver` sees and moves the app, in the packages too. Without
 # that option `main` keeps all of it out of reach.
-rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
     "a11y-tree",
     "aat",
     "accessibility",

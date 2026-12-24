@@ -8,6 +8,7 @@ pub mod events;
 pub mod gamepad;
 pub mod get_ready_data;
 pub mod library;
+mod logging;
 pub mod loudness;
 pub mod mics;
 pub mod paths;
@@ -23,9 +24,7 @@ pub mod window;
 use encore_core::ultrastar::{parse_ultrastar_txt, Song};
 use encore_store::{Settings, SongStatus, Store};
 use events::AppEvents;
-use gamepad::GamepadService;
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 /// Rich UI view of a library song (works identically with SQLite rows or demo data).
 #[derive(Debug, Clone)]
@@ -44,9 +43,6 @@ pub struct LibrarySongItem {
     pub plays: u32,
     pub favorite: bool,
     pub is_duet: bool,
-    pub has_video: bool,
-    pub has_stems: bool,
-    pub difficulty: String,
     pub cover_path: Option<String>,
     pub video_path: Option<String>,
     pub audio_path: Option<String>,
@@ -63,12 +59,6 @@ pub struct LibrarySongItem {
 #[derive(Debug, Clone)]
 pub struct MicSlotInfo {
     pub mic_id: u32,
-    pub name: String,
-    pub device_name: String,
-    pub channel: u32,
-    pub color: String,
-    pub gain: f32,
-    pub latency_ms: f32,
     pub level: f32,
     pub connected: bool,
 }
@@ -77,23 +67,8 @@ pub struct MicSlotInfo {
 pub struct PartyEventItem {
     pub id: String,
     pub name: String,
-    pub date_label: String,
     pub active: bool,
     pub songs_sung: u32,
-    pub top_singer: String,
-    pub top_score: u32,
-    pub entries: Vec<(String, String, u32, String)>, // (song, singer, score, mic_color)
-}
-
-#[derive(Debug, Clone)]
-pub struct PluginItem {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub author: String,
-    pub enabled: bool,
-    pub kind: String,
-    pub status: String,
 }
 
 #[derive(Debug, Clone)]
@@ -101,40 +76,16 @@ pub struct DownloadItem {
     pub id: String,
     pub title: String,
     pub artist: String,
-    pub source: String,
     pub progress: f32,
     pub status: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct StoreSongItem {
-    pub id: String,
     pub title: String,
     pub artist: String,
     pub source: String,
     pub accent_hex: String,
-    pub is_duet: bool,
-    pub has_video: bool,
-    pub duration_label: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct StemModelItem {
-    pub id: String,
-    pub name: String,
-    pub size_label: String,
-    pub quality: String,
-    pub speed_label: String,
-    pub installed: bool,
-    pub active: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct FileEntryItem {
-    pub name: String,
-    pub path: PathBuf,
-    pub is_dir: bool,
-    pub size_label: String,
 }
 
 /// Listening for the mics' levels, from asking for it to letting go; it may still be starting.
@@ -151,12 +102,10 @@ pub struct AppBackend {
     pub events: AppEvents,
     pub store: Option<Store>,
     pub settings: Settings,
-    pub gamepad: Option<GamepadService>,
     pub runtime: Option<std::sync::Arc<tokio::runtime::Runtime>>,
     pub app_state: Option<state::AppState>,
     pub about_state: Option<about::AboutState>,
     pub updates: Option<std::sync::Arc<updates::UpdateService>>,
-    pub library_folders: Vec<PathBuf>,
 }
 
 impl AppBackend {
@@ -169,16 +118,15 @@ impl AppBackend {
 
     pub fn init(start_hardware: bool, events: AppEvents) -> Self {
         if !start_hardware {
+            logging::start(None);
             return Self {
                 events,
                 store: None,
                 settings: Settings::default(),
-                gamepad: None,
                 runtime: None,
                 app_state: None,
                 about_state: Some(about::AboutState { updated_from: None }),
                 updates: None,
-                library_folders: vec![paths::get_default_user_library_dir()],
             };
         }
 
@@ -187,8 +135,12 @@ impl AppBackend {
         let cache_dir = paths::init_app_cache_dir(identifier);
         let plugins_root = paths::init_plugins_root(identifier);
         let logs_root = data_dir.join("logs");
-        let _ = std::fs::create_dir_all(data_dir);
-        let _ = std::fs::create_dir_all(&logs_root);
+        logging::start(Some(&logs_root));
+        tracing::info!(
+            "Encore {}, data in {}",
+            env!("CARGO_PKG_VERSION"),
+            data_dir.display()
+        );
 
         let rt = std::sync::Arc::new(
             tokio::runtime::Builder::new_multi_thread()
@@ -204,7 +156,12 @@ impl AppBackend {
         encore_audio::video_bars::set_video_bars_cache(std::sync::Arc::new(
             video_bars::StoreVideoBars(store.clone()),
         ));
-        let _ = store.clear_pending();
+        // Download jobs don't outlive the app, so neither do their pending and failed rows.
+        match store.clear_pending() {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("Cleared {n} leftover pending songs"),
+            Err(e) => tracing::warn!("Could not clear leftover pending songs: {e}"),
+        }
 
         let plugin_paths = encore_plugins::PluginPaths {
             plugins_root: plugins_root.to_path_buf(),
@@ -304,10 +261,13 @@ impl AppBackend {
         stems_controller.attach_app(events.clone());
 
         let updated_from = about::record_run(&store, env!("CARGO_PKG_VERSION"));
+        if let Some(from) = &updated_from {
+            tracing::info!("Updated from {from}");
+        }
         let about_state = Some(about::AboutState { updated_from });
         let updates = updates::UpdateService::new(events.clone());
         rt.spawn(std::sync::Arc::clone(&updates).watch());
-        let gamepad = Some(GamepadService::start(events.clone()));
+        gamepad::start(events.clone());
 
         // Background tasks
         let bg_handle = events.clone();
@@ -458,26 +418,34 @@ impl AppBackend {
             events,
             store: Some(store),
             settings,
-            gamepad,
             runtime: Some(rt),
             app_state: Some(app_state),
             about_state,
             updates: Some(updates),
-            library_folders: initial_paths,
         }
     }
 
-    pub fn shutdown(&self) {
-        if let Some(st) = &self.app_state {
-            st.audio_engine.silence();
-            st.stems_service.shutdown();
-            if let Some(rt) = &self.runtime {
-                let host = std::sync::Arc::clone(&st.plugin_host);
-                rt.block_on(async move {
-                    host.stop_all().await;
-                });
+    /// Quitting: silences everything at once, then ends what works in the background and calls `done`.
+    pub fn clean_up(&self, done: impl FnOnce() + Send + 'static) {
+        let (Some(st), Some(rt)) = (self.app_state.clone(), self.runtime.clone()) else {
+            return done();
+        };
+        st.audio_engine.silence();
+        let player = std::sync::Arc::clone(&st.media_player);
+        // On its own: the lock can take a while
+        rt.spawn(async move {
+            if let Some(player) = player.lock().await.as_ref() {
+                player.pause();
             }
-        }
+        });
+        std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            st.stems_service.shutdown();
+            rt.block_on(st.plugin_host.stop_all());
+            let ms = start.elapsed().as_millis() as u64;
+            tracing::info!(ms, "Quit: vocal splitting and plugins have ended");
+            done();
+        });
     }
 
     pub fn save_settings(&self, settings: &Settings) {
@@ -494,16 +462,6 @@ impl AppBackend {
             } else {
                 let _ = store.remove_favorite(song_id);
             }
-        }
-    }
-
-    pub fn add_library_folder(&mut self, path: PathBuf) {
-        if !self.library_folders.contains(&path) {
-            self.library_folders.push(path.clone());
-        }
-        if let Some(store) = &self.store {
-            let now = chrono::Utc::now().timestamp();
-            let _ = store.add_library_folder(&path.to_string_lossy(), now);
         }
     }
 
@@ -558,13 +516,6 @@ impl AppBackend {
                     best_score: None,
                     plays: 0,
                     is_duet: r.is_duet,
-                    has_video: r.has_video,
-                    has_stems: r.has_vocals_stem,
-                    difficulty: if r.has_golden {
-                        "Medium".into()
-                    } else {
-                        "Easy".into()
-                    },
                     cover_path: r.cover_path,
                     video_path: r.video_path,
                     audio_path: if r.audio_path.is_empty() {
@@ -603,58 +554,10 @@ impl AppBackend {
             .map(|e| PartyEventItem {
                 id: e.id,
                 name: e.name,
-                date_label: if e.ended_at.is_none() {
-                    "Tonight · Live".into()
-                } else {
-                    "Past event".into()
-                },
                 active: e.ended_at.is_none(),
                 songs_sung: e.rounds,
-                top_singer: "—".into(),
-                top_score: 0,
-                entries: Vec::new(),
             })
             .collect()
-    }
-
-    pub fn list_dir(path: &PathBuf) -> Vec<FileEntryItem> {
-        let Ok(rd) = std::fs::read_dir(path) else {
-            return Vec::new();
-        };
-        let mut items: Vec<FileEntryItem> = rd
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') {
-                    return None;
-                }
-                let p = e.path();
-                let meta = e.metadata().ok()?;
-                let is_dir = meta.is_dir();
-                let size_label = if is_dir {
-                    "Folder".to_string()
-                } else {
-                    let kb = meta.len() / 1024;
-                    if kb >= 1024 {
-                        format!("{:.1} MB", kb as f64 / 1024.0)
-                    } else {
-                        format!("{kb} KB")
-                    }
-                };
-                Some(FileEntryItem {
-                    name,
-                    path: p,
-                    is_dir,
-                    size_label,
-                })
-            })
-            .collect();
-        items.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
-        items
     }
 
     // ─── Real AppState live queries & commands (no stubs when app_state is Some) ───
@@ -672,74 +575,9 @@ impl AppBackend {
     pub fn mic_slots(list: Vec<mics::Mic>) -> Vec<MicSlotInfo> {
         list.into_iter()
             .map(|mc| MicSlotInfo {
-                color: get_ready_data::mic_color_name(&mc),
                 mic_id: mc.number,
-                name: format!("Mic {}", mc.number),
-                device_name: mc.device_name,
-                channel: mc.channel + 1,
-                gain: mc.gain as f32,
-                latency_ms: mc.latency_ms as f32,
                 level: 0.0,
                 connected: mc.connected,
-            })
-            .collect()
-    }
-
-    pub fn load_plugins(&self) -> Vec<PluginItem> {
-        let Some(st) = &self.app_state else {
-            return seed_plugins();
-        };
-        st.plugin_host
-            .list()
-            .into_iter()
-            .map(|p| {
-                let enabled = matches!(
-                    p.state,
-                    encore_plugins::PluginStatus::Ready | encore_plugins::PluginStatus::Running
-                );
-                let status = match p.state {
-                    encore_plugins::PluginStatus::Running => "Running",
-                    encore_plugins::PluginStatus::Ready => "Ready",
-                    encore_plugins::PluginStatus::Off => "Off",
-                    encore_plugins::PluginStatus::Unavailable => "Unavailable",
-                    encore_plugins::PluginStatus::Error => "Error",
-                }
-                .to_string();
-                PluginItem {
-                    id: p.id,
-                    name: p.name,
-                    version: p.version,
-                    author: p.description.unwrap_or_default(),
-                    enabled,
-                    kind: "Plugin".into(),
-                    status,
-                }
-            })
-            .collect()
-    }
-
-    pub fn load_stems_models(&self) -> Vec<StemModelItem> {
-        let Some(st) = &self.app_state else {
-            return seed_stem_models();
-        };
-        let ov = st.stems_controller.overview();
-        let active_id = ov.settings.model.clone().unwrap_or_default();
-        ov.models
-            .into_iter()
-            .map(|md| StemModelItem {
-                active: md.id == active_id,
-                id: md.id,
-                name: md.name,
-                size_label: format!("{} MB", md.mb),
-                quality: md
-                    .quality
-                    .map(|q| format!("{q:?}"))
-                    .unwrap_or_else(|| "Standard".into()),
-                speed_label: md
-                    .speed
-                    .map(|sp| format!("{sp:.1}× realtime"))
-                    .unwrap_or_else(|| "Not benchmarked".into()),
-                installed: md.downloaded,
             })
             .collect()
     }
@@ -755,7 +593,6 @@ impl AppBackend {
                 id: j.id,
                 title: j.song.title,
                 artist: j.song.artist,
-                source: j.song.source_id,
                 progress: j.fraction.unwrap_or(0.0) as f32,
                 status: format!("{:?}", j.state),
             })
@@ -942,16 +779,6 @@ impl AppBackend {
         });
     }
 
-    pub fn resume_sing_live(&self) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
-            return;
-        };
-        let st_c = st.clone();
-        rt.spawn(async move {
-            let _ = commands::playback::resume_media_playback(&st_c).await;
-        });
-    }
-
     /// Resume from the pause menu: seek to the count-in start first, then play, in order.
     pub fn sing_seek_and_resume(&self, ms: f64) {
         let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
@@ -1092,17 +919,6 @@ impl AppBackend {
         result
     }
 
-    pub fn toggle_plugin_live(&self, id: String, enabled: bool) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
-            return;
-        };
-        let st_c = st.clone();
-        let app = self.events.clone();
-        rt.spawn(async move {
-            let _ = commands::plugins::plugins_set_enabled(app, id, enabled, &st_c).await;
-        });
-    }
-
     pub fn rescan_plugins_live(&self) {
         let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
             return;
@@ -1168,12 +984,6 @@ impl AppBackend {
         if let Some(st) = &self.app_state {
             let _ =
                 commands::mics::device_set_latency(st, device_id.to_string(), ms, Some(calibrated));
-        }
-    }
-
-    pub fn settings_mic_remove(&self, number: u32) {
-        if let Some(st) = &self.app_state {
-            let _ = commands::mics::mic_remove(st, number);
         }
     }
 
@@ -1369,86 +1179,9 @@ impl AppBackend {
         }
     }
 
-    pub fn use_stems_model_live(&self, id: String) {
-        if let Some(st) = &self.app_state {
-            let _ = st.stems_controller.use_model(&id);
-        }
-    }
-
     pub fn cancel_stems_model_live(&self, id: String) {
         if let Some(st) = &self.app_state {
             let _ = st.stems_controller.cancel_model(&id);
-        }
-    }
-
-    pub fn download_stems_model_live(&self, id: String) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
-            return;
-        };
-        let st_c = st.clone();
-        rt.spawn(async move {
-            let _ = commands::stems::stems_download_model(id, &st_c).await;
-        });
-    }
-
-    pub fn remove_stems_model_live(&self, id: String) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
-            return;
-        };
-        let st_c = st.clone();
-        rt.spawn(async move {
-            let _ = commands::stems::stems_remove_model(id, &st_c).await;
-        });
-    }
-
-    pub fn mic_set_gain_live(&self, mic_id: u32, gain: f64) {
-        if let Some(st) = &self.app_state {
-            let _ = st.mic_registry.set_gain(mic_id, gain);
-        }
-    }
-
-    pub fn mic_cycle_color_live(&self, mic_id: u32) {
-        let Some(st) = &self.app_state else {
-            return;
-        };
-        let order = [
-            mics::MicColor::Red,
-            mics::MicColor::Blue,
-            mics::MicColor::Green,
-            mics::MicColor::Yellow,
-            mics::MicColor::Orange,
-            mics::MicColor::Purple,
-            mics::MicColor::Pink,
-            mics::MicColor::Cyan,
-            mics::MicColor::Mint,
-            mics::MicColor::Magenta,
-        ];
-        if let Ok(list) = st.mic_registry.list_mics() {
-            if let Some(mc) = list.into_iter().find(|m| m.number == mic_id) {
-                let idx = order.iter().position(|c| *c == mc.color).unwrap_or(0);
-                let next = order[(idx + 1) % order.len()];
-                let _ = st.mic_registry.set_color(mic_id, next);
-            }
-        }
-    }
-
-    pub fn start_calibration_live(&self) {
-        let Some(st) = &self.app_state else {
-            return;
-        };
-        let ids: Vec<String> = st
-            .mic_registry
-            .list_mics()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|m| m.device_id)
-            .collect();
-        let _ = commands::calibration::latency_calibrate_start(st, self.events.clone(), ids);
-    }
-
-    pub fn cancel_calibration_live(&self) {
-        if let Some(st) = &self.app_state {
-            let _ = commands::calibration::latency_calibrate_cancel(st);
         }
     }
 
@@ -1472,14 +1205,10 @@ impl AppBackend {
                 let mapped: Vec<StoreSongItem> = songs
                     .into_iter()
                     .map(|s| StoreSongItem {
-                        id: s.key,
                         title: s.title,
                         artist: s.artist,
                         source: s.source_name,
                         accent_hex: s.color,
-                        is_duet: false,
-                        has_video: false,
-                        duration_label: s.year.map(|y| y.to_string()).unwrap_or_default(),
                     })
                     .collect();
                 app.emit(events::AppEvent::StoreResults(mapped));
@@ -1502,17 +1231,6 @@ impl AppBackend {
                 });
             }
         });
-    }
-
-    pub fn add_event_live(&self, name: &str) -> Option<String> {
-        let store = self.store.as_ref()?;
-        store.event_start(name).ok().map(|e| e.id)
-    }
-
-    pub fn end_event_live(&self, id: &str) {
-        if let Some(store) = &self.store {
-            let _ = store.event_end(id);
-        }
     }
 }
 
@@ -1562,9 +1280,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 14,
             favorite: true,
             is_duet: true,
-            has_video: true,
-            has_stems: true,
-            difficulty: "Medium".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1588,9 +1303,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 9,
             favorite: true,
             is_duet: false,
-            has_video: true,
-            has_stems: false,
-            difficulty: "Easy".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1614,9 +1326,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 22,
             favorite: false,
             is_duet: true,
-            has_video: false,
-            has_stems: true,
-            difficulty: "Hard".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1640,9 +1349,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 2,
             favorite: false,
             is_duet: false,
-            has_video: true,
-            has_stems: false,
-            difficulty: "Medium".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1666,9 +1372,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 6,
             favorite: false,
             is_duet: false,
-            has_video: true,
-            has_stems: true,
-            difficulty: "Medium".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1692,9 +1395,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 11,
             favorite: true,
             is_duet: false,
-            has_video: false,
-            has_stems: false,
-            difficulty: "Easy".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1718,9 +1418,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 8,
             favorite: false,
             is_duet: true,
-            has_video: true,
-            has_stems: true,
-            difficulty: "Medium".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1744,9 +1441,6 @@ pub fn seed_library() -> Vec<LibrarySongItem> {
             plays: 17,
             favorite: false,
             is_duet: false,
-            has_video: true,
-            has_stems: false,
-            difficulty: "Hard".into(),
             cover_path: None,
             video_path: None,
             audio_path: None,
@@ -1763,34 +1457,16 @@ pub fn seed_mics() -> Vec<MicSlotInfo> {
     vec![
         MicSlotInfo {
             mic_id: 1,
-            name: "Mic 1".into(),
-            device_name: "Blue Yeti USB (Ch 1)".into(),
-            channel: 1,
-            color: "red".into(),
-            gain: 0.72,
-            latency_ms: 54.0,
             level: 0.62,
             connected: true,
         },
         MicSlotInfo {
             mic_id: 2,
-            name: "Mic 2".into(),
-            device_name: "Scarlett Solo (Ch 2)".into(),
-            channel: 2,
-            color: "blue".into(),
-            gain: 0.65,
-            latency_ms: 48.0,
             level: 0.41,
             connected: true,
         },
         MicSlotInfo {
             mic_id: 3,
-            name: "Mic 3".into(),
-            device_name: "Wireless Receiver A".into(),
-            channel: 1,
-            color: "green".into(),
-            gain: 0.58,
-            latency_ms: 62.0,
             level: 0.0,
             connected: false,
         },
@@ -1802,83 +1478,20 @@ pub fn seed_events() -> Vec<PartyEventItem> {
         PartyEventItem {
             id: "friday-couch".into(),
             name: "Friday Couch Night".into(),
-            date_label: "Tonight · Live".into(),
             active: true,
             songs_sung: 7,
-            top_singer: "Tim".into(),
-            top_score: 9_810,
-            entries: vec![
-                ("Golden Hour Run".into(), "Tim".into(), 9_810, "red".into()),
-                (
-                    "Midnight Lights".into(),
-                    "Alex".into(),
-                    9_420,
-                    "blue".into(),
-                ),
-                (
-                    "Paper Lanterns".into(),
-                    "Mina".into(),
-                    9_120,
-                    "green".into(),
-                ),
-                (
-                    "Firework Alley".into(),
-                    "Sam".into(),
-                    8_950,
-                    "yellow".into(),
-                ),
-            ],
         },
         PartyEventItem {
             id: "new-years-encore".into(),
             name: "New Year's Encore".into(),
-            date_label: "Dec 31, 2025".into(),
             active: false,
             songs_sung: 24,
-            top_singer: "Alex".into(),
-            top_score: 9_640,
-            entries: vec![
-                ("Neon Harbor".into(), "Alex".into(), 9_640, "blue".into()),
-                ("Disco Satellite".into(), "Tim".into(), 9_210, "red".into()),
-            ],
         },
         PartyEventItem {
             id: "summer-rooftop".into(),
             name: "Summer Rooftop".into(),
-            date_label: "Aug 14, 2025".into(),
             active: false,
             songs_sung: 16,
-            top_singer: "Mina".into(),
-            top_score: 9_505,
-            entries: vec![(
-                "Velvet Static".into(),
-                "Mina".into(),
-                9_505,
-                "purple".into(),
-            )],
-        },
-    ]
-}
-
-pub fn seed_plugins() -> Vec<PluginItem> {
-    vec![
-        PluginItem {
-            id: "usdb-source".into(),
-            name: "USDB Song Source".into(),
-            version: "1.4.2".into(),
-            author: "Encore Community".into(),
-            enabled: true,
-            kind: "Song source".into(),
-            status: "Connected".into(),
-        },
-        PluginItem {
-            id: "party-packs".into(),
-            name: "Curated Party Packs".into(),
-            version: "0.9.0".into(),
-            author: "Encore Community".into(),
-            enabled: true,
-            kind: "Song source".into(),
-            status: "Ready".into(),
         },
     ]
 }
@@ -1886,44 +1499,28 @@ pub fn seed_plugins() -> Vec<PluginItem> {
 pub fn seed_store_songs() -> Vec<StoreSongItem> {
     vec![
         StoreSongItem {
-            id: "st-1".into(),
             title: "Starlight Avenue".into(),
             artist: "Echo Club".into(),
             source: "USDB".into(),
             accent_hex: "#f04c28".into(),
-            is_duet: false,
-            has_video: true,
-            duration_label: "3:44".into(),
         },
         StoreSongItem {
-            id: "st-2".into(),
             title: "Analog Dreams".into(),
             artist: "Kaito".into(),
             source: "USDB".into(),
             accent_hex: "#3e9bff".into(),
-            is_duet: true,
-            has_video: true,
-            duration_label: "4:02".into(),
         },
         StoreSongItem {
-            id: "st-3".into(),
             title: "Weekend Anthem".into(),
             artist: "The Lights".into(),
             source: "Party Packs".into(),
             accent_hex: "#ffc23d".into(),
-            is_duet: false,
-            has_video: false,
-            duration_label: "3:18".into(),
         },
         StoreSongItem {
-            id: "st-4".into(),
             title: "Electric Rain".into(),
             artist: "Mira & Sol".into(),
             source: "USDB".into(),
             accent_hex: "#b57bff".into(),
-            is_duet: true,
-            has_video: true,
-            duration_label: "3:55".into(),
         },
     ]
 }
@@ -1934,7 +1531,6 @@ pub fn seed_downloads() -> Vec<DownloadItem> {
             id: "dl-1".into(),
             title: "Starlight Avenue".into(),
             artist: "Echo Club".into(),
-            source: "USDB".into(),
             progress: 0.68,
             status: "Downloading video…".into(),
         },
@@ -1942,41 +1538,8 @@ pub fn seed_downloads() -> Vec<DownloadItem> {
             id: "dl-2".into(),
             title: "Weekend Anthem".into(),
             artist: "The Lights".into(),
-            source: "Party Packs".into(),
             progress: 1.0,
             status: "Added to library".into(),
-        },
-    ]
-}
-
-pub fn seed_stem_models() -> Vec<StemModelItem> {
-    vec![
-        StemModelItem {
-            id: "htdemucs_fast".into(),
-            name: "Fast (Balanced)".into(),
-            size_label: "84 MB".into(),
-            quality: "Good".into(),
-            speed_label: "2.8× realtime".into(),
-            installed: true,
-            active: true,
-        },
-        StemModelItem {
-            id: "htdemucs_hq".into(),
-            name: "Studio Quality".into(),
-            size_label: "320 MB".into(),
-            quality: "Best".into(),
-            speed_label: "0.9× realtime".into(),
-            installed: false,
-            active: false,
-        },
-        StemModelItem {
-            id: "htdemucs_lite".into(),
-            name: "Lite (Laptop)".into(),
-            size_label: "42 MB".into(),
-            quality: "Standard".into(),
-            speed_label: "4.5× realtime".into(),
-            installed: true,
-            active: false,
         },
     ]
 }

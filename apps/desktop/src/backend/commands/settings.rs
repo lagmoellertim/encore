@@ -3,12 +3,6 @@ use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use crate::state::AppState;
 use encore_store::{Settings, SettingsPatch};
-pub fn settings_get(state: &AppState) -> Result<Settings, AppError> {
-    state
-        .store
-        .get_settings()
-        .map_err(|e| AppError::internal(e.to_string()))
-}
 pub async fn settings_update(
     app: AppHandle,
     state: &AppState,

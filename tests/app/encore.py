@@ -111,11 +111,13 @@ class Encore:
         """What every thread of an Encore that doesn't answer is doing, where gdb is there to ask."""
         if not shutil.which("gdb"):
             return
-        pids = subprocess.run(["pgrep", "-x", "encore"], capture_output=True, text=True).stdout.split()
+        pids = subprocess.run(["pgrep", "-x", "encore"], capture_output=True, text=True, check=False)
         with (self.out / "stacks.txt").open("w") as file:
-            for pid in pids:
+            for pid in pids.stdout.split():
                 ask = ["-ex", "set print frame-arguments none", "-ex", "thread apply all bt 40"]
-                subprocess.run(["sudo", "-n", "gdb", "-batch", "-p", pid, *ask], stdout=file, stderr=file, timeout=120)
+                subprocess.run(
+                    ["sudo", "-n", "gdb", "-batch", "-p", pid, *ask], stdout=file, stderr=file, timeout=300, check=False
+                )
 
     def until[T](self, what: str, check: Callable[[], T], seconds: float = 15) -> T:
         """Waits until `check` returns something, and returns it."""

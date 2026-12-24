@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::stems::{PausedReason, RemoveGeneratedResult, SongStemsState, StemsService};
+use crate::stems::{PausedReason, SongStemsState, StemsService};
 use encore_stems::providers::{available_options, speed_test_providers, Provider, Speed};
 use encore_stems::{ModelEntry, SpeedTest};
 
@@ -699,20 +699,6 @@ impl StemsController {
         });
     }
 
-    /// Downloads `id` in the background (no speed test).
-    pub async fn download_model(&self, id: &str) -> Result<(), AppError> {
-        self.start_download(id)?;
-        let this = self.clone();
-        let id = id.to_string();
-        tokio::spawn(async move {
-            if this.run_download(&id).await {
-                this.clear_busy(&id, VocalSplittingStep::Download);
-                this.notify_changed();
-            }
-        });
-        Ok(())
-    }
-
     /// Choose a model: downloads it when needed, then speed-tests it, all in the
     /// background so leaving the page does not stop it.
     pub async fn choose_model(&self, id: &str) -> Result<(), AppError> {
@@ -870,41 +856,9 @@ impl StemsController {
         Ok(())
     }
 }
-pub fn stems_overview(state: &AppState) -> Result<StemsOverview, AppError> {
-    Ok(state.stems_controller.overview())
-}
-pub async fn stems_download_model(id: String, state: &AppState) -> Result<(), AppError> {
-    state.stems_controller.download_model(&id).await
-}
-
-/// Choose a model: download it if needed, then speed-test it. Runs in the background.
-pub async fn stems_choose_model(id: String, state: &AppState) -> Result<(), AppError> {
-    state.stems_controller.choose_model(&id).await
-}
-pub fn stems_cancel_model(id: String, state: &AppState) -> Result<bool, AppError> {
-    Ok(state.stems_controller.cancel_model(&id))
-}
-pub async fn stems_remove_model(id: String, state: &AppState) -> Result<(), AppError> {
-    state.stems_controller.remove_model(&id).await
-}
-pub fn stems_use_model(id: String, state: &AppState) -> Result<(), AppError> {
-    state.stems_controller.use_model(&id)
-}
-pub async fn stems_test_speed(id: String, state: &AppState) -> Result<(), AppError> {
-    state.stems_controller.test_speed(&id).await
-}
 pub fn stems_split_song(song_id: String, state: &AppState) -> Result<SongStemsState, AppError> {
     Ok(state.stems_service.hold(&song_id))
 }
 pub fn stems_song_state(song_id: String, state: &AppState) -> Result<SongStemsState, AppError> {
     Ok(state.stems_service.song_state(&song_id))
-}
-pub fn stems_resplit(state: &AppState) -> Result<u32, AppError> {
-    Ok(state.stems_service.resplit() as u32)
-}
-pub fn stems_remove_generated(state: &AppState) -> Result<RemoveGeneratedResult, AppError> {
-    state
-        .stems_service
-        .remove_generated()
-        .map_err(AppError::internal)
 }

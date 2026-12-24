@@ -69,9 +69,6 @@ pub async fn ensure_sources_started(app: &AppHandle, state: &AppState) {
 
     emit_store_sources_changed(app, state);
 }
-pub fn store_sources(state: &AppState) -> Result<Vec<SourceInfo>, AppError> {
-    Ok(state.source_manager.ready_sources())
-}
 pub async fn store_shelf(
     app: AppHandle,
     state: &AppState,
@@ -229,20 +226,4 @@ pub async fn downloads_start(
 
     let job_id = state.download_manager.start(song, Some(result_id));
     Ok(job_id)
-}
-pub async fn downloads_cancel(state: &AppState, id: String) -> Result<bool, AppError> {
-    Ok(state.download_manager.cancel(&id).await)
-}
-pub async fn downloads_retry(state: &AppState, id: String) -> Result<bool, AppError> {
-    Ok(state.download_manager.retry(&id))
-}
-pub async fn downloads_remove(state: &AppState, id: String) -> Result<bool, AppError> {
-    Ok(state.download_manager.remove(&id))
-}
-pub async fn downloads_clear_finished(state: &AppState) -> Result<(), AppError> {
-    state.download_manager.clear_finished();
-    Ok(())
-}
-pub async fn downloads_list(state: &AppState) -> Result<Vec<DownloadJob>, AppError> {
-    Ok(state.download_manager.list())
 }

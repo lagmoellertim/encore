@@ -218,15 +218,6 @@ pub enum MicListenTarget {
 }
 
 impl MicListenTarget {
-    pub fn covers(&self, number: u32) -> bool {
-        match self {
-            Self::All(s) if s == "all" => true,
-            Self::Numbers(nums) => nums.contains(&number),
-            Self::FreeInputs(_) => false,
-            _ => false,
-        }
-    }
-
     pub fn covers_input(&self, device_id: &str, channel: u32, mic_number: Option<u32>) -> bool {
         match self {
             Self::All(s) if s == "all" => mic_number.is_some(),
@@ -256,11 +247,9 @@ pub struct MicListenRequest {
 
 #[derive(Debug, Clone)]
 pub struct Lease {
-    pub id: String,
     pub target: MicListenTarget,
     pub mode: MicListenMode,
     pub voice: bool,
-    pub created_at: std::time::Instant,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -482,10 +471,6 @@ impl MicRegistry {
         registry
     }
 
-    pub fn set_audio_engine(&self, engine: Arc<encore_audio::AudioEngine>) {
-        *self.audio_engine.write() = Some(engine);
-    }
-
     pub fn set_pitch_callback(&self, callback: Option<PitchCallback>) {
         *self.pitch_callback.write() = callback;
     }
@@ -649,8 +634,8 @@ impl MicRegistry {
             device_name: dev.display_name.clone(),
             channel,
             gain: 1.0,
-            created_at: now,
             color: Some(mic_color.as_str().to_string()),
+            created_at: now,
         };
 
         self.store
@@ -810,34 +795,6 @@ impl MicRegistry {
         Ok(())
     }
 
-    pub fn get_device_latency(&self, device_id: &str) -> Result<i64, AppError> {
-        let lat = self
-            .store
-            .get_device_latency(device_id)
-            .map_err(|e| AppError::internal(e.to_string()))?;
-        Ok(lat.unwrap_or(50))
-    }
-
-    pub fn swap_mics(&self, a: u32, b: u32) -> Result<(), AppError> {
-        let write = self.configuration_write.lock();
-        self.store
-            .swap_mics(a, b)
-            .map_err(|e| AppError::internal(e.to_string()))?;
-
-        let updated = self
-            .store
-            .list_mics()
-            .map_err(|e| AppError::internal(e.to_string()))?;
-        {
-            let mut inner = self.inner.lock();
-            inner.configured = updated;
-        }
-        drop(write);
-
-        self.refresh_matching()?;
-        Ok(())
-    }
-
     pub fn listen(&self, request: MicListenRequest) -> Result<String, AppError> {
         self.listen_for_generation(request, self.lease_generation())
     }
@@ -853,11 +810,9 @@ impl MicRegistry {
     ) -> Result<String, AppError> {
         let lease_id = uuid::Uuid::new_v4().to_string();
         let lease = Lease {
-            id: lease_id.clone(),
             target: request.mics,
             mode: request.mode,
             voice: request.voice,
-            created_at: std::time::Instant::now(),
         };
 
         {
@@ -1913,18 +1868,14 @@ mod tests {
     }
 
     #[test]
-    fn test_free_inputs_listen_target_deserialization_and_covers() {
+    fn test_free_inputs_listen_target_deserialization_and_covers_input() {
         // String "all"
         let target_all: MicListenTarget = serde_json::from_str("\"all\"").unwrap();
-        assert!(target_all.covers(1));
         assert!(target_all.covers_input("dev-1", 1, Some(1)));
         assert!(!target_all.covers_input("dev-1", 1, None));
 
         // Array of numbers [1, 2]
         let target_nums: MicListenTarget = serde_json::from_str("[1, 2]").unwrap();
-        assert!(target_nums.covers(1));
-        assert!(target_nums.covers(2));
-        assert!(!target_nums.covers(3));
         assert!(target_nums.covers_input("dev-1", 1, Some(1)));
         assert!(!target_nums.covers_input("dev-1", 1, Some(3)));
         assert!(!target_nums.covers_input("dev-1", 1, None));
@@ -1932,7 +1883,6 @@ mod tests {
         // Array of free input targets
         let json = r#"[{"device_id":"dev-a","channel":1},{"device_id":"dev-b","channel":2}]"#;
         let target_free: MicListenTarget = serde_json::from_str(json).unwrap();
-        assert!(!target_free.covers(1));
         assert!(target_free.covers_input("dev-a", 1, None));
         assert!(target_free.covers_input("dev-b", 2, Some(1)));
         assert!(!target_free.covers_input("dev-a", 2, None));

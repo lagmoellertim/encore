@@ -408,7 +408,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   if HasOption('/UPDATE') then
-    CloseEncore(ExpandConstant('{app}'), 20)
+    CloseEncore(ExpandConstant('{app}'), 40)
   else
     CloseEncore(ExpandConstant('{app}'), 0);
   RemoveMsi;

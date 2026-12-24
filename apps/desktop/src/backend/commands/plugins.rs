@@ -64,13 +64,6 @@ pub fn emit_plugins_changed(app: &AppHandle, state: &AppState) {
     }
     let _ = (PluginsChangedEvent { plugins: list }).emit(app);
 }
-pub fn plugins_list(state: &AppState) -> Result<Vec<PluginInfo>, AppError> {
-    let mut list = state.plugin_host.list();
-    for item in &mut list {
-        format_plugin_icon(item);
-    }
-    Ok(list)
-}
 pub async fn plugins_rescan(app: AppHandle, state: &AppState) -> Result<Vec<PluginInfo>, AppError> {
     state
         .plugin_host
@@ -173,12 +166,4 @@ pub async fn plugins_options_set(
         Ok(()) => Ok(None),
         Err(e) => Ok(Some(e)),
     }
-}
-pub fn plugins_open_folder(_app: AppHandle) -> Result<(), AppError> {
-    let folder = crate::paths::plugins_root();
-    if !folder.exists() {
-        let _ = std::fs::create_dir_all(folder);
-    }
-    crate::updates::open_path(folder).map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(())
 }

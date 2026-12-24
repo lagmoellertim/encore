@@ -111,13 +111,6 @@ pub fn names_remove(state: &AppState, name: String) -> Result<(), AppError> {
         .names_remove(&name)
         .map_err(|e| AppError::internal(e.to_string()))
 }
-pub fn names_import(state: &AppState, names: Vec<String>) -> Result<(), AppError> {
-    state
-        .store
-        .names_import(&names)
-        .map_err(|e| AppError::internal(e.to_string()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -40,23 +40,10 @@ pub fn device_set_latency(
         .mic_registry
         .set_device_latency(device_id, ms, calibrated)
 }
-pub fn device_get_latency(state: &AppState, device_id: String) -> Result<i64, AppError> {
-    state.mic_registry.get_device_latency(&device_id)
-}
-pub fn mic_swap(state: &AppState, a: u32, b: u32) -> Result<(), AppError> {
-    state.mic_registry.swap_mics(a, b)
-}
-
 /// The input devices the app already knows, without asking the hardware: answers at once.
 /// `input_devices_changed` reports every later change.
 pub fn input_devices_current(state: &AppState) -> Vec<AudioDeviceInfo> {
     state.mic_registry.input_devices()
-}
-pub async fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
-    tokio::task::spawn_blocking(encore_audio::list_input_devices)
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?
-        .map_err(|e| AppError::device(e.to_string()))
 }
 pub async fn mics_listen(state: &AppState, request: MicListenRequest) -> Result<String, AppError> {
     let registry = state.mic_registry.clone();

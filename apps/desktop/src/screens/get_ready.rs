@@ -73,11 +73,7 @@ pub struct GetReadyState {
     // Read by Sing and Results
     pub duet: bool,
     pub key_shift: i32,
-    pub singers_volume: f32,
-    pub video_on: bool,
-    pub guide_vocal_on: bool,
     pub player_names: [String; 2],
-    pub focused_item: usize,
 
     /// The song this setup was loaded for.
     pub song_id: String,
@@ -106,11 +102,7 @@ impl Default for GetReadyState {
             now: 0.0,
             duet: false,
             key_shift: 0,
-            singers_volume: 0.5,
-            video_on: true,
-            guide_vocal_on: true,
             player_names: ["Player 1".into(), "Player 2".into()],
-            focused_item: 0,
             song_id: String::new(),
             data: GetReadyData::default(),
             focus: GrFocus::Start,

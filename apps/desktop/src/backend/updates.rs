@@ -381,6 +381,8 @@ impl UpdateService {
             }
         };
         match result {
+            // Its installer waits for this copy to end
+            Ok(()) if cfg!(windows) => self.events.then(|app| app.quit()),
             Ok(()) => {
                 tracing::info!("Encore {version} is installed");
                 self.set(UpdateState::ReadyToRestart { version });
@@ -408,7 +410,7 @@ impl UpdateService {
             _ => replace::start_again(),
         };
         match started {
-            Ok(()) => std::process::exit(0),
+            Ok(()) => self.events.then(|app| app.quit()),
             Err(e) => {
                 tracing::warn!("restarting failed: {e}");
                 self.toast(
@@ -442,7 +444,7 @@ impl UpdateService {
             self.check().await;
             if try_update().is_some() {
                 self.install().await;
-                if self.is_installing() {
+                if matches!(*self.state.lock(), UpdateState::ReadyToRestart { .. }) {
                     self.restart().await;
                 }
                 return;
