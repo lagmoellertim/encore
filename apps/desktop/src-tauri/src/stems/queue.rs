@@ -312,7 +312,11 @@ struct ReadyDeadline {
 struct CachedSession {
     key: SessionKey,
     opened: encore_stems::separate::OpenedModel,
+    since: Instant,
 }
+
+/// How long an open model waits for the next job. It holds gigabytes, so it doesn't stay for good.
+const SESSION_KEEP: std::time::Duration = std::time::Duration::from_secs(20);
 
 struct QueueState {
     held_queue: VecDeque<HeldEntry>,
@@ -1685,7 +1689,26 @@ impl StemsServiceInner {
 
     /// Keeps an open session for the next job of the same key.
     fn store_session(&self, key: SessionKey, opened: encore_stems::separate::OpenedModel) {
-        *self.session_cache.lock() = Some(CachedSession { key, opened });
+        *self.session_cache.lock() = Some(CachedSession {
+            key,
+            opened,
+            since: Instant::now(),
+        });
+    }
+
+    /// Closes the kept session when no job needed it for [`SESSION_KEEP`]. How long it still has, if there is one.
+    fn close_idle_session(&self) -> Option<std::time::Duration> {
+        let mut cache = self.session_cache.lock();
+        let left = SESSION_KEEP.saturating_sub(cache.as_ref()?.since.elapsed());
+        if !left.is_zero() {
+            return Some(left);
+        }
+        let idle = cache.take();
+        // Closing takes a moment: not under the lock
+        drop(cache);
+        drop(idle);
+        tracing::info!("split: closed the model, nothing left to split");
+        None
     }
 
     /// Drops the kept session when it belongs to another model than `model_id`.
@@ -2332,6 +2355,9 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
         }
 
         let settings = inner.store.get_settings().unwrap_or_default();
+        let session_left = inner.close_idle_session();
+        // Sleeps no longer than until an idle session is due
+        let nap = |wait: std::time::Duration| session_left.map_or(wait, |left| wait.min(left));
 
         // Try to claim the next job under lock; otherwise wait until woken or 30 s power poll.
         let next = {
@@ -2343,12 +2369,12 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
                 let wait_for = BATTERY_POLL_INTERVAL
                     .saturating_sub(st.last_power_poll.elapsed())
                     .max(std::time::Duration::from_millis(50));
-                inner.wake.wait_for(&mut st, wait_for);
+                inner.wake.wait_for(&mut st, nap(wait_for));
                 continue;
             }
 
             let Some(model_entry) = inner.active_model_entry(&settings) else {
-                inner.wake.wait_for(&mut st, BATTERY_POLL_INTERVAL);
+                inner.wake.wait_for(&mut st, nap(BATTERY_POLL_INTERVAL));
                 continue;
             };
 
@@ -2357,7 +2383,7 @@ fn worker_loop(inner: Arc<StemsServiceInner>) {
                 let wait_for = BATTERY_POLL_INTERVAL
                     .saturating_sub(st.last_power_poll.elapsed())
                     .max(std::time::Duration::from_millis(50));
-                inner.wake.wait_for(&mut st, wait_for);
+                inner.wake.wait_for(&mut st, nap(wait_for));
                 continue;
             };
 

@@ -18,12 +18,12 @@ use std::time::Instant;
 const TEST_AUDIO_SEED: u64 = 0x5EED_CAFE_E4C0_2E01;
 
 /// Result of [`SpeedTest::run_all`]: the speed of every provider that could be measured, and the
-/// fastest of them.
+/// one *Best* uses.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeedTestResult {
-    /// Separation throughput of the fastest provider, as a multiple of real time (e.g. `1.6`).
+    /// Separation throughput of `provider`, as a multiple of real time (e.g. `1.6`).
     pub speed_x: f64,
-    /// The fastest provider (the one [`RunOn::Best`] uses).
+    /// The provider [`RunOn::Best`](crate::providers::RunOn::Best) uses, see [`best_of`].
     pub provider: Provider,
     /// Measured throughput per provider, in the order they were tested. Providers that failed
     /// are left out.
@@ -80,7 +80,7 @@ impl SpeedTest {
         [left, right]
     }
 
-    /// Tests every provider in `providers` in order and returns the fastest. A provider whose
+    /// Tests every provider in `providers` in order and returns the best ([`best_of`]). A provider whose
     /// measurement fails is logged and skipped; the test fails only when no provider could be
     /// measured, or when `cancel` is set.
     pub fn run_all(
@@ -144,15 +144,11 @@ impl SpeedTest {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        let (provider, speed_x) = measured
-            .iter()
-            .copied()
-            .reduce(|best, cur| if cur.1 > best.1 { cur } else { best })
-            .ok_or_else(|| {
-                Error::ProviderUnavailable(
-                    "none of the run on options could be measured on this computer".to_string(),
-                )
-            })?;
+        let (provider, speed_x) = best_of(&measured).ok_or_else(|| {
+            Error::ProviderUnavailable(
+                "none of the run on options could be measured on this computer".to_string(),
+            )
+        })?;
 
         tracing::info!(
             provider = provider.as_str(),
@@ -243,6 +239,20 @@ impl SpeedTest {
     }
 }
 
+/// What *Best* runs on: the fastest, but the graphics card instead of the processor as long as it stays ahead of the
+/// singing and isn't less than half as fast. Measured with kara2 on an M1 Pro: 1.5 GB against 3.1 GB, and the
+/// processor stays free for the app.
+pub fn best_of(measured: &[(Provider, f64)]) -> Option<(Provider, f64)> {
+    let fastest = measured
+        .iter()
+        .copied()
+        .reduce(|best, cur| if cur.1 > best.1 { cur } else { best })?;
+    let card = measured.iter().copied().find(|m| m.0 == Provider::WebGpu);
+    let lighter =
+        card.filter(|c| fastest.0 == Provider::Cpu && c.1 >= 1.0 && c.1 * 2.0 >= fastest.1);
+    Some(lighter.unwrap_or(fastest))
+}
+
 /// Picks a clip length that runs one warm-up chunk plus one measured chunk for the model's
 /// overlap-add plan, so each provider is tested quickly.
 fn benchmark_clip_seconds(family: Family) -> usize {
@@ -297,6 +307,23 @@ mod tests {
                 (Provider::CoreMl, 1.8)
             ]
         );
+    }
+
+    #[test]
+    fn the_graphics_card_goes_before_a_faster_processor_while_it_keeps_up() {
+        let best = |cpu, card| {
+            best_of(&[(Provider::Cpu, cpu), (Provider::WebGpu, card)])
+                .unwrap()
+                .0
+        };
+        assert_eq!(best(1.62, 1.19), Provider::WebGpu);
+        assert_eq!(
+            best(1.2, 0.9),
+            Provider::Cpu,
+            "too slow to split while singing"
+        );
+        assert_eq!(best(4.0, 1.5), Provider::Cpu, "less than half as fast");
+        assert_eq!(best_of(&[]), None);
     }
 
     #[test]
