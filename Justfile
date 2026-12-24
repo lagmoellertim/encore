@@ -78,7 +78,12 @@ clippy: onnxruntime
 typecheck:
     pnpm exec tsc -p tsconfig.json --noEmit
 
-# Check that the release build has no debug tools
+# Play an evening on a finished Encore, such as an installed one (e.g. `just test-package /Applications/Encore.app/Contents/MacOS/encore`)
+[group('test')]
+test-package *program:
+    node tools/dev-harness/package-suite.ts -- {{ program }}
+
+# Check that the release build has nothing of the debug builds
 [group('check')]
 check-release *args:
     node scripts/check-release.ts {{ args }}
@@ -114,7 +119,7 @@ capture *args:
 # Build the release binary, as the packages have it
 [group('build')]
 build: onnxruntime
-    cargo build --release --locked -p encore-rune --no-default-features
+    cargo build --release --locked -p encore-rune
 
 # Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
 [group('build')]

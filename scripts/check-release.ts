@@ -2,7 +2,9 @@
 
 /**
  * Encore Release Build Check
- * A released Encore has no debug switches (ENCORE_DEBUG_…) and none of the tests' plugins and models.
+ * A released Encore has no debug switches (ENCORE_DEBUG_…), nothing that records the microphones or the sound, and none
+ * of the tests' plugins and models. What it does have for tests, and that nobody else can use it, is checked by
+ * tools/dev-harness/package-suite.ts.
  *
  * Usage: node scripts/check-release.ts [program]
  *   program  an Encore built for release; without it, it is built first (`just build`)
@@ -12,7 +14,14 @@ import { execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const FORBIDDEN = ['ENCORE_DEBUG', 'encore-echo-plugin', 'encore-fake-source-plugin', 'encore-stems-fake-model'];
+const FORBIDDEN = [
+  'ENCORE_DEBUG',
+  'record_voice',
+  'record_output',
+  'encore-echo-plugin',
+  'encore-fake-source-plugin',
+  'encore-stems-fake-model',
+];
 
 let program = process.argv[2];
 if (!program) {

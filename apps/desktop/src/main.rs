@@ -8,13 +8,11 @@
 
 mod app;
 mod backend;
-#[cfg(all(debug_assertions, feature = "debug-tools"))]
-mod debug;
 mod design;
-#[cfg(any(test, all(debug_assertions, feature = "debug-tools")))]
 mod drive;
+mod driver;
 mod focus;
-#[cfg(all(debug_assertions, feature = "debug-tools"))]
+#[cfg(debug_assertions)]
 mod gpu_times;
 mod input;
 mod screens;
@@ -36,6 +34,7 @@ use rune::{App, AppSpec, WindowOptions, WindowSpec};
 const APP_ID: &str = "de.lagmoellertim.encore";
 
 fn main() {
+    driver::close_other_ways_in();
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
@@ -53,7 +52,7 @@ fn main() {
         poll: Some(poll),
         on_key: Some(on_key),
     };
-    #[cfg(all(debug_assertions, feature = "debug-tools"))]
+    #[cfg(debug_assertions)]
     if let Ok(names) = std::env::var("ENCORE_DEBUG_GPU_TIMES") {
         let names: Vec<String> = if names == "1" {
             scenes().iter().map(|s| s.0.to_string()).collect()
@@ -89,9 +88,9 @@ fn main() {
             .on_window_event(app::on_window_event);
         [WindowSpec::from_app("main", app).options(options)]
     };
-    #[cfg(all(debug_assertions, feature = "debug-tools"))]
-    if let Some(args) = debug::start_args() {
-        return rune::run_windows_with_args(Default::default(), args, windows);
+    match driver::start_args() {
+        Some(args) => rune::run_windows_with_args(Default::default(), args, windows),
+        // Rune's own options, for `just capture`
+        None => rune::run_windows(windows),
     }
-    rune::run_windows(windows);
 }

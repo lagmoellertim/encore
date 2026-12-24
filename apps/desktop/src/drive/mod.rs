@@ -267,6 +267,10 @@ pub trait Frontend {
     fn picture(&mut self, file: &str) -> Result<(), String>;
     /// The size the window has then.
     fn resize(&mut self, size: (f32, f32)) -> Result<(f32, f32), String>;
+    /// Puts the window before the others: some systems don't draw one that is covered.
+    fn to_front(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Presses a key, such as "Enter" or "Control+f"; other words, like "queen", are typed.

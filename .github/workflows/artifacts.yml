@@ -101,10 +101,9 @@ jobs:
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
-      - name: Check that it has no debug tools
+        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+      - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
@@ -117,11 +116,15 @@ jobs:
           # The .app for the updater, and for the macos-universal job (tar keeps modes and signatures).
           tar -czf "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz" -C app Encore.app
           cp "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz" encore-app.tar.gz
-      - name: Start it once
-        if: matrix.label == 'arm64'
-        run: packaging/try-start.sh try/macos-${{ matrix.label }}.png app/Encore.app/Contents/MacOS/encore
+      # From the DMG; the Intel one with Rosetta, which translates the whole program at its first start
+      - name: Play an evening on it
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          app="$RUNNER_TEMP/dmg/Encore.app/Contents/MacOS/encore"
+          node tools/dev-harness/package-suite.ts --version "$VERSION" --out try --slow -- \
+            arch ${{ matrix.label == 'x64' && '-x86_64' || '-arm64' }} "$app"
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && matrix.label == 'arm64' }}
+        if: ${{ !cancelled() }}
         with:
           name: try-macos-${{ matrix.label }}
           path: try
@@ -147,6 +150,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           pattern: macos-app-*
@@ -161,14 +167,14 @@ jobs:
           packaging/macos/make-universal-dmg.sh apps-arm64/Encore.app apps-x64/Encore.app \
             "dist/encore-$VERSION-macos-universal.dmg"
       # From the DMG, as Apple Silicon and (with Rosetta) as Intel.
-      - name: Start both halves once
+      - name: Play an evening on both halves
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/encore-$VERSION-macos-universal.dmg"
           app="$RUNNER_TEMP/dmg/Encore.app/Contents/MacOS/encore"
           lipo -archs "$app"
-          packaging/try-start.sh try/universal-arm64.png "$app"
-          # Rosetta translates the whole program at its first start
-          TRY_SECONDS=90 packaging/try-start.sh try/universal-x64.png arch -x86_64 "$app"
+          for arch in arm64 x86_64; do
+            node tools/dev-harness/package-suite.ts --version "$VERSION" --out "try/$arch" --slow -- arch "-$arch" "$app"
+          done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -210,10 +216,9 @@ jobs:
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
-      - name: Check that it has no debug tools
+        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+      - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore.exe
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
@@ -245,11 +250,12 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # Installs Encore on a Windows of its own kind and starts it once.
+  # Installs Encore on a Windows of its own kind, plays an evening on it and removes it. The installer's own test
+  # (windows-installer.yml) tries updates and everything that can come in between.
   try-windows:
     needs: [version, build-windows]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       VERSION: ${{ needs.version.outputs.version }}
     strategy:
@@ -262,6 +268,9 @@ jobs:
             runner: windows-11-arm
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           name: artifacts-windows-${{ matrix.label }}
@@ -272,9 +281,16 @@ jobs:
           $p = Start-Process "dist\encore-$env:VERSION-windows-${{ matrix.label }}-setup.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -PassThru -Wait
           if ($p.ExitCode) { throw "the installer ended with $($p.ExitCode)" }
           Get-ChildItem "$env:LOCALAPPDATA\Encore" | Format-Table Length, Name
-      - name: Start it once
+      - name: Play an evening on it
         shell: pwsh
-        run: packaging\try-start.ps1 -Program "$env:LOCALAPPDATA\Encore\encore.exe" -Picture try\windows-${{ matrix.label }}.png
+        run: node tools/dev-harness/package-suite.ts --version $env:VERSION --out try --slow -- "$env:LOCALAPPDATA\Encore\encore.exe"
+      - name: Remove Encore
+        shell: pwsh
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Encore\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          # It goes on from a copy of itself
+          for ($i = 0; $i -lt 60 -and (Test-Path "$env:LOCALAPPDATA\Encore"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$env:LOCALAPPDATA\Encore") { Get-ChildItem -Recurse "$env:LOCALAPPDATA\Encore"; throw 'the uninstaller left files' }
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -320,28 +336,19 @@ jobs:
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
-      - name: Check that it has no debug tools
+        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+      - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
       - name: Package the tarball and the AppImage
         run: packaging/linux/make-packages.sh target/${{ matrix.target }}/release tools "$VERSION" dist
-      - name: Start both once
+      - name: Play an evening on both
         run: |
           tar -xzf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
-          # One virtual screen for both: a second one right after the first isn't always up in time. Without -noreset it
-          # starts anew whenever its last program leaves, and turns away one that comes just then.
-          cat > "$RUNNER_TEMP/both.sh" <<'EOF'
-          set -e
-          packaging/try-start.sh "try/tarball-$ARCH.png" "$RUNNER_TEMP/encore/encore"
-          packaging/try-start.sh "try/appimage-$ARCH.png" "$PWD/dist/encore-$VERSION-linux-$ARCH.AppImage" --appimage-extract-and-run
-          EOF
-          xvfb-run -a -s '-noreset -screen 0 1280x720x24' bash "$RUNNER_TEMP/both.sh"
-        env:
-          ARCH: ${{ matrix.arch }}
+          packaging/linux/try-packages.sh "$VERSION" "$RUNNER_TEMP/encore/encore" \
+            "$PWD/dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage" try
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -353,6 +360,59 @@ jobs:
           name: artifacts-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # The tarball and the AppImage on other Linux systems than the one that built them, with no more on them than a
+  # desktop has.
+  try-linux:
+    name: try-linux (${{ matrix.system }})
+    needs: [version, build-linux]
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.system }}
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: debian:13
+            name: debian
+            setup: >-
+              apt-get update && apt-get install -y --no-install-recommends ca-certificates xvfb mesa-vulkan-drivers
+              libvulkan1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libasound2t64 libudev1 libwayland-client0
+          - system: fedora:latest
+            name: fedora
+            setup: >-
+              dnf install -y tar gzip xorg-x11-server-Xvfb mesa-vulkan-drivers vulkan-loader libxkbcommon-x11 libXcursor
+              libXi libXrandr alsa-lib systemd-libs libwayland-client
+          - system: archlinux:latest
+            name: arch
+            setup: >-
+              pacman -Syu --noconfirm xorg-server-xvfb vulkan-swrast vulkan-icd-loader libxkbcommon-x11 libxcursor libxi
+              libxrandr alsa-lib systemd-libs wayland
+    steps:
+      - name: Install what a desktop has
+        run: ${{ matrix.setup }}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-linux-x86_64
+          path: dist
+      - name: Play an evening on both
+        run: |
+          mkdir unpacked
+          tar -xzf "dist/encore-$VERSION-linux-x86_64.tar.gz" -C unpacked
+          chmod +x dist/*.AppImage
+          packaging/linux/try-packages.sh "$VERSION" "$PWD/unpacked/encore/encore" "$PWD/dist/encore-$VERSION-linux-x86_64.AppImage" try
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: try-linux-${{ matrix.name }}
+          path: try
+          if-no-files-found: ignore
 
   # The Flatpak repackages the tarball from build-linux.
   package-flatpak:
@@ -370,6 +430,9 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           name: artifacts-linux-${{ matrix.arch }}
@@ -419,10 +482,12 @@ jobs:
           flatpak install --user -y --noninteractive "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak"
           flatpak run --command=sh de.lagmoellertim.encore -c 'ldd /app/bin/encore' | tee libraries.txt
           if grep "not found" libraries.txt; then echo "::error::the runtime lacks libraries"; exit 1; fi
-      - name: Start it once
+      - name: Play an evening on it
         run: |
-          sudo apt-get install -y --no-install-recommends xvfb imagemagick
-          dbus-run-session -- packaging/try-start.sh "try/flatpak-${{ matrix.arch }}.png" flatpak run --socket=x11 --env=RUST_LOG=info de.lagmoellertim.encore
+          sudo apt-get install -y --no-install-recommends xvfb
+          # The sandbox sees no /tmp of ours: everything the suite makes goes where it may look
+          dbus-run-session -- packaging/virtual-screen.sh node tools/dev-harness/package-suite.ts --version "$VERSION" \
+            --out try --work "$RUNNER_TEMP" --slow -- flatpak run --socket=x11 "--filesystem=$RUNNER_TEMP" de.lagmoellertim.encore
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -536,7 +601,7 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, sign, try-updates]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, try-linux, sign, try-updates]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}

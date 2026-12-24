@@ -7,11 +7,10 @@ static PLUGINS_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 /// The one app data folder every subsystem uses (UI sound overrides, debug captures,
 /// library folders). Same location as Tauri's `app_data_dir()`: `<data dir>/<identifier>`.
-/// Debug builds: `ENCORE_DATA_DIR` overrides it, and a run with `ENCORE_LIBRARY_DIR` alone gets a
-/// throwaway folder, so test songs never reach the real library database.
+/// For tests: `ENCORE_DATA_DIR` overrides it, and a run with `ENCORE_LIBRARY_DIR` alone gets a throwaway folder, so test songs never reach the real library database. A released Encore clears
+/// both when it starts (`driver::close_other_ways_in`).
 pub fn resolve_app_data_dir(identifier: &str) -> PathBuf {
-    #[cfg(debug_assertions)]
-    if let Some(dir) = debug_data_dir_override(
+    if let Some(dir) = data_dir_override(
         std::env::var("ENCORE_DATA_DIR").ok(),
         std::env::var("ENCORE_LIBRARY_DIR").ok(),
     ) {
@@ -22,11 +21,7 @@ pub fn resolve_app_data_dir(identifier: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(identifier))
 }
 
-#[cfg(debug_assertions)]
-fn debug_data_dir_override(
-    data_dir: Option<String>,
-    library_dir: Option<String>,
-) -> Option<PathBuf> {
+fn data_dir_override(data_dir: Option<String>, library_dir: Option<String>) -> Option<PathBuf> {
     let set = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
     if let Some(custom) = set(data_dir) {
         return Some(PathBuf::from(custom.trim()));
@@ -43,10 +38,9 @@ pub fn app_data_dir() -> &'static Path {
 }
 
 /// The cache folder for the app (`dirs::cache_dir()` plus identifier; on Windows its cache subfolder).
-/// In debug builds, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/cache`.
+/// In tests, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/cache`.
 pub fn resolve_app_cache_dir(identifier: &str) -> PathBuf {
-    #[cfg(debug_assertions)]
-    if let Some(dir) = debug_data_dir_override(
+    if let Some(dir) = data_dir_override(
         std::env::var("ENCORE_DATA_DIR").ok(),
         std::env::var("ENCORE_LIBRARY_DIR").ok(),
     ) {
@@ -77,10 +71,9 @@ pub fn app_cache_dir() -> &'static Path {
 }
 
 /// The plugins root folder (<app_data_dir>/plugins, on Windows %LOCALAPPDATA%\de.lagmoellertim.encore\plugins).
-/// In debug builds, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/plugins`.
+/// In tests, follows `ENCORE_DATA_DIR` as `<ENCORE_DATA_DIR>/plugins`.
 pub fn resolve_plugins_root(identifier: &str) -> PathBuf {
-    #[cfg(debug_assertions)]
-    if let Some(dir) = debug_data_dir_override(
+    if let Some(dir) = data_dir_override(
         std::env::var("ENCORE_DATA_DIR").ok(),
         std::env::var("ENCORE_LIBRARY_DIR").ok(),
     ) {
@@ -130,20 +123,16 @@ mod tests {
         assert!(dir.to_string_lossy().contains("com.encore.test"));
     }
 
-    #[cfg(debug_assertions)]
     #[test]
     fn test_library_override_never_uses_real_data_dir() {
-        let isolated = debug_data_dir_override(None, Some("./target/test-songs".into())).unwrap();
+        let isolated = data_dir_override(None, Some("./target/test-songs".into())).unwrap();
         assert!(isolated.starts_with(std::env::temp_dir()));
 
-        let explicit = debug_data_dir_override(Some("/tmp/custom".into()), Some("./songs".into()));
+        let explicit = data_dir_override(Some("/tmp/custom".into()), Some("./songs".into()));
         assert_eq!(explicit, Some(PathBuf::from("/tmp/custom")));
 
-        assert_eq!(debug_data_dir_override(None, None), None);
-        assert_eq!(
-            debug_data_dir_override(Some(" ".into()), Some(" ".into())),
-            None
-        );
+        assert_eq!(data_dir_override(None, None), None);
+        assert_eq!(data_dir_override(Some(" ".into()), Some(" ".into())), None);
     }
 
     #[test]

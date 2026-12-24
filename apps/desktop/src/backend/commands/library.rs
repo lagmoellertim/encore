@@ -20,7 +20,7 @@ pub struct LibraryScanProgressEvent {
 }
 
 pub fn load_saved_library_paths(store: &encore_store::Store) -> Vec<PathBuf> {
-    #[cfg(debug_assertions)]
+    // Only tests have it (`driver::close_other_ways_in`)
     if let Ok(dir) = std::env::var("ENCORE_LIBRARY_DIR") {
         let trimmed = dir.trim();
         if !trimmed.is_empty() {

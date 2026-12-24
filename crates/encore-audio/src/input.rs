@@ -180,44 +180,42 @@ pub struct FakeMicSpec {
     pub path: String,
 }
 
+/// Recordings instead of microphones. Only tests have them: a released Encore clears the variable when it starts.
 pub fn get_fake_mic_specs() -> Vec<FakeMicSpec> {
-    #[cfg(any(debug_assertions, test))]
-    {
-        if let Ok(val) = std::env::var("ENCORE_FAKE_MICS") {
-            return val
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .enumerate()
-                .filter_map(|(idx, entry)| {
-                    let id = format!("fake:{}", idx + 1);
-                    let (name, path) = if let Some((n, p)) = entry.split_once('=') {
-                        (n.trim().to_string(), p.trim().to_string())
-                    } else {
-                        ("Fake mic".to_string(), entry)
-                    };
-                    let is_replay = path.starts_with("replay:");
-                    let p = std::path::Path::new(&path);
-                    let resolved = if p.is_absolute() || p.exists() {
-                        p.to_path_buf()
-                    } else if let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") {
-                        let candidate = std::path::Path::new(&root).join(p);
-                        if candidate.exists() {
-                            candidate
-                        } else {
-                            p.to_path_buf()
-                        }
+    if let Ok(val) = std::env::var("ENCORE_FAKE_MICS") {
+        return val
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .enumerate()
+            .filter_map(|(idx, entry)| {
+                let id = format!("fake:{}", idx + 1);
+                let (name, path) = if let Some((n, p)) = entry.split_once('=') {
+                    (n.trim().to_string(), p.trim().to_string())
+                } else {
+                    ("Fake mic".to_string(), entry)
+                };
+                let is_replay = path.starts_with("replay:");
+                let p = std::path::Path::new(&path);
+                let resolved = if p.is_absolute() || p.exists() {
+                    p.to_path_buf()
+                } else if let Ok(root) = std::env::var("CARGO_MANIFEST_DIR") {
+                    let candidate = std::path::Path::new(&root).join(p);
+                    if candidate.exists() {
+                        candidate
                     } else {
                         p.to_path_buf()
-                    };
-                    if is_replay || resolved.exists() {
-                        Some(FakeMicSpec { id, name, path })
-                    } else {
-                        None
                     }
-                })
-                .collect();
-        }
+                } else {
+                    p.to_path_buf()
+                };
+                if is_replay || resolved.exists() {
+                    Some(FakeMicSpec { id, name, path })
+                } else {
+                    None
+                }
+            })
+            .collect();
     }
     Vec::new()
 }

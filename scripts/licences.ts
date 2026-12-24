@@ -8,7 +8,7 @@
  *   --check  exits 1 when the file on disk is out of date, instead of writing it.
  *
  * Sources:
- * - Rust: `cargo metadata` from the app crate (`encore-rune`), normal dependencies on every platform, without the debug tools. A
+ * - Rust: `cargo metadata` from the app crate (`encore-rune`), normal dependencies on every platform. A
  *   package's copyright line is read from its licence files in Cargo's registry (run `cargo fetch`
  *   first), else its authors.
  * - The vendored, bundled and downloaded-at-build parts listed in NATIVE below.
@@ -176,15 +176,11 @@ interface CargoPackage {
 }
 
 function rustComponents(): Array<Component & { licences: string[] }> {
-  const raw = execFileSync(
-    'cargo',
-    ['metadata', '--format-version', '1', '--locked', '--no-default-features', ...APP],
-    {
-      cwd: ROOT,
-      maxBuffer: 256 * 1024 * 1024,
-      encoding: 'utf8',
-    }
-  );
+  const raw = execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', ...APP], {
+    cwd: ROOT,
+    maxBuffer: 256 * 1024 * 1024,
+    encoding: 'utf8',
+  });
   const meta = JSON.parse(raw) as {
     packages: CargoPackage[];
     workspace_members: string[];

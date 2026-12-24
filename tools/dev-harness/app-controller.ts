@@ -13,7 +13,7 @@ export function getAppBinaryPath(): string {
 }
 
 /**
- * Starts one Encore and talks to it with lines on its stdin and stdout (`apps/desktop/src/debug.rs` has the
+ * Starts one Encore and talks to it with lines on its stdin and stdout (`apps/desktop/src/driver.rs` has the
  * commands). The app quits when its stdin closes, so it never outlives this process.
  */
 export class AppController {
@@ -103,9 +103,10 @@ export class AppController {
       await this.stopNow();
 
       const began = Date.now();
-      const built = o.rebuild && !process.env.ENCORE_SKIP_BUILD ? this.build(o) : 'No rebuild requested';
-      const binary = getAppBinaryPath();
-      if (!fs.existsSync(binary)) throw new Error(`Binary not found at ${binary}`);
+      const wantsBuild = !o.program && o.rebuild && !process.env.ENCORE_SKIP_BUILD;
+      const built = wantsBuild ? this.build(o) : 'No rebuild requested';
+      const [binary, ...args] = o.program ?? [getAppBinaryPath()];
+      if (!o.program && !fs.existsSync(binary)) throw new Error(`Binary not found at ${binary}`);
 
       const library = path.resolve(o.library_dir ?? 'target/test-songs');
       if (isGeneratedLibraryDir(library)) ensureTestLibrary(library, o.library_size);
@@ -121,7 +122,6 @@ export class AppController {
 
       const env: NodeJS.ProcessEnv = {
         ...process.env,
-        ENCORE_DEBUG_STDIN: '1',
         ENCORE_HEADLESS: o.headless ? '1' : '0',
         ENCORE_MUTE: o.muted ? '1' : '0',
         ENCORE_LIBRARY_DIR: library,
@@ -137,7 +137,7 @@ export class AppController {
       if (o.fake_plugins) env.ENCORE_FAKE_PLUGINS = '1';
       if (o.fake_sources) env.ENCORE_FAKE_SOURCES = '1';
 
-      const child = spawn(binary, [], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(binary, [...args, '--test-driver'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
       this.child = child;
       this.lastExitCode = null;
       this.read(child.stdout);
@@ -154,7 +154,7 @@ export class AppController {
       });
 
       try {
-        await this.command('screen', undefined, 60_000);
+        await this.command('screen', undefined, o.start_ms ?? 60_000);
       } catch (e: any) {
         await this.stopNow();
         throw new Error(`Encore did not start: ${e.message}\n${this.lastLines()}`, { cause: e });
@@ -189,7 +189,7 @@ export class AppController {
     if (!this.child) await this.start();
   }
 
-  /** A command of `apps/desktop/src/debug.rs`. */
+  /** A command of `apps/desktop/src/driver.rs`. */
   command<T = any>(cmd: string, args?: Record<string, unknown>, timeoutMs = 30_000): Promise<T> {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {

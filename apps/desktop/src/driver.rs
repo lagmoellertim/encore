@@ -1,9 +1,20 @@
-//! Drives a running Encore, for `tools/dev-harness`: one channel for everything, whatever draws the screen.
+//! Drives a running Encore, for `tools/dev-harness`: one channel for everything, whatever draws the screen. The packages
+//! have it too, so the tests can try exactly what people install.
 //!
-//! With `ENCORE_DEBUG_STDIN=1`, each line on stdin is `{"id": 1, "cmd": "press", "args": {"key": "Enter"}}` and is
+//! Started with `--test-driver`, each line on stdin is `{"id": 1, "cmd": "press", "args": {"key": "Enter"}}` and is
 //! answered on stdout as `@encore {"id": 1, "ok": …}` or `{"id": 1, "error": "…"}`. [`Command`] has them all. What a
 //! player does and sees is in the words of [`crate::drive`], which the tests use too; the rest asks the app itself.
-//! Encore quits when stdin closes, so nothing stays behind when the harness goes. Debug builds only.
+//! Encore quits when stdin closes, so nothing stays behind when the harness goes.
+//!
+//! In a released Encore this must not be a way in for others:
+//! - Only the start option turns it on. An Encore that runs can't be switched over.
+//! - Only who started Encore can send commands: they come over stdin, never over the network. Behind it, Rune listens on
+//!   a socket that only the same user can open, and only in this mode.
+//! - Nothing records the microphones or the sound: those commands are in debug builds only.
+//! - Rune's own developer options and the tests' environment variables do nothing without it
+//!   ([`close_other_ways_in`], [`start_args`]).
+//!
+//! `tools/dev-harness/package-suite.ts` checks these on every package.
 
 use crate::app::EncoreApp;
 use crate::backend::events::AppEvent;
@@ -50,6 +61,8 @@ enum Command {
         width: f32,
         height: f32,
     },
+    /// Puts the window before the others.
+    Front,
     /// Saves a PNG of the window.
     Picture {
         file: String,
@@ -76,20 +89,27 @@ enum Command {
     OutputLoss {
         lost: bool,
     },
+    #[cfg(debug_assertions)]
     RecordVoice {
         seconds: f32,
     },
+    #[cfg(debug_assertions)]
     RecordOutput {
         seconds: f32,
     },
     State,
     Library {
+        /// One shelf of the library, such as `favorites`; all songs without it.
+        #[serde(default)]
+        shelf: Option<String>,
         #[serde(default)]
         query: Option<String>,
         #[serde(default)]
         limit: Option<u32>,
     },
     Devices,
+    /// Which Encore this is, and whether the programs it brings are there and run.
+    Tools,
 }
 
 type Answer = Result<Value, String>;
@@ -101,18 +121,42 @@ type Question = Box<dyn FnOnce(&mut EncoreApp) + Send>;
 static QUESTIONS: Mutex<Vec<Question>> = Mutex::new(Vec::new());
 static WAKE: OnceLock<Waker> = OnceLock::new();
 
+/// The start option that lets the program which started Encore drive it.
+const OPTION: &str = "--test-driver";
+
+/// What only a test may set: another place for the data and the songs, and recordings instead of microphones.
+const FOR_TESTS: [&str; 3] = ["ENCORE_DATA_DIR", "ENCORE_LIBRARY_DIR", "ENCORE_FAKE_MICS"];
+/// What Rune's developer tools listen to.
+const FOR_RUNE: [&str; 3] = ["RUNE_INSPECT", "RUNE_PERF", "OTEL_"];
+
 fn driven() -> bool {
-    std::env::var("ENCORE_DEBUG_STDIN").as_deref() == Ok("1")
+    static DRIVEN: OnceLock<bool> = OnceLock::new();
+    *DRIVEN.get_or_init(|| std::env::args_os().skip(1).any(|a| a == OPTION))
 }
 
-/// What to start the UI with when Encore is driven, along with the arguments it got.
+/// Makes a released Encore deaf to the variables of the tests and of Rune's tools. First thing in `main`: nothing has
+/// read them yet, and there are no other threads.
+pub fn close_other_ways_in() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let names: Vec<_> = std::env::vars_os().map(|(name, _)| name).collect();
+    for name in names {
+        let text = name.to_string_lossy().to_ascii_uppercase();
+        let of_rune = FOR_RUNE.iter().any(|start| text.starts_with(start));
+        if of_rune || (!driven() && FOR_TESTS.contains(&&*text)) {
+            std::env::remove_var(&name);
+        }
+    }
+}
+
+/// What to start Rune with. `None` leaves it to read the arguments that Encore got, which only a debug build does.
 pub fn start_args() -> Option<Vec<String>> {
-    let given = std::env::args().skip(1);
-    let windowless = crate::window::is_headless();
-    driven().then(|| {
-        let args = drive::rune::start_args(windowless);
-        args.into_iter().chain(given).collect()
-    })
+    if driven() {
+        Some(drive::rune::start_args(crate::window::is_headless()))
+    } else {
+        (!cfg!(debug_assertions)).then(Vec::new)
+    }
 }
 
 /// Starts to listen, when asked to.
@@ -181,6 +225,7 @@ impl Command {
                 | Self::Click { .. }
                 | Self::Wheel { .. }
                 | Self::Resize { .. }
+                | Self::Front
                 | Self::Picture { .. }
                 | Self::Screen
                 | Self::Parts
@@ -202,6 +247,7 @@ fn act(command: Command) -> Answer {
             let (width, height) = on.resize((width, height))?;
             Ok(json!({ "width": width, "height": height }))
         }
+        Command::Front => on.to_front().map(nothing),
         Command::Picture { file } => on.picture(&file).map(nothing),
         Command::Parts => value(on.look()?),
         Command::Screen => {
@@ -240,6 +286,7 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
         return reply(Err("Encore runs with made-up songs".into()));
     };
     let events = app.backend.events.clone();
+    #[cfg(debug_assertions)]
     let file = |kind: &str| {
         let dir = crate::paths::app_data_dir().join("debug");
         std::fs::create_dir_all(&dir).map_err(text)?;
@@ -303,10 +350,12 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
             state.audio_engine.simulate_output_loss(lost);
             reply(Ok(Value::Null))
         }
+        #[cfg(debug_assertions)]
         Command::RecordVoice { seconds } => reply(file("voice").and_then(|f| {
             encore_audio::start_voice_debug_recording(seconds, &f).map_err(text)?;
             Ok(json!(f))
         })),
+        #[cfg(debug_assertions)]
         Command::RecordOutput { seconds } => {
             std::thread::spawn(move || {
                 let made = file("output").and_then(|f| {
@@ -334,7 +383,7 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                     "active_mics": state.mic_registry.active_mic_numbers(),
                     "playback_state": playback,
                     "library_paths": paths.unwrap_or_default(),
-                    "library_song_count": songs(&state, None, 1).map(|r| r.0).unwrap_or_default(),
+                    "library_song_count": songs(&state, None, None, 1).map(|r| r.0).unwrap_or_default(),
                     "audio_engine": state.audio_engine.debug_state(),
                     "plugins": plugins,
                     "jobs": state.download_manager.list(),
@@ -342,22 +391,60 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                 reply(made);
             });
         }
-        Command::Library { query, limit } => {
-            reply(songs(&state, query, limit.unwrap_or(1000)).map(|r| r.1))
-        }
+        Command::Library {
+            shelf,
+            query,
+            limit,
+        } => reply(songs(&state, shelf, query, limit.unwrap_or(1000)).map(|r| r.1)),
         Command::Devices => reply(value(crate::commands::mics::input_devices_current(&state))),
+        Command::Tools => {
+            std::thread::spawn(move || {
+                let ffmpeg = encore_audio::video::ffmpeg_path();
+                let uv = encore_plugins::manifest::bundled_tool_path("uv", cfg!(windows));
+                reply(Ok(json!({
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "ffmpeg": tried(ffmpeg, "-version"),
+                    "uv": tried(uv, "--version"),
+                })));
+            });
+        }
         _ => reply(Err("not for the app".into())),
     }
+}
+
+/// Where a program is, whether it came with Encore, and the first line it says about itself.
+fn tried(program: Option<std::path::PathBuf>, ask: &str) -> Value {
+    let Some(program) = program else {
+        return Value::Null;
+    };
+    let mut run = std::process::Command::new(&program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        run.creation_flags(0x0800_0000); // no console window
+    }
+    let said = match run.arg(ask).output() {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
+        Ok(out) => format!("ended with {}", out.status),
+        Err(e) => e.to_string(),
+    };
+    let exe = std::env::current_exe().unwrap_or_default();
+    json!({
+        "file": program,
+        "own": program.parent() == exe.parent(),
+        "says": said.lines().next(),
+    })
 }
 
 /// How many songs there are, and the first of them by title.
 fn songs(
     state: &crate::state::AppState,
+    shelf: Option<String>,
     text_: Option<String>,
     limit: u32,
 ) -> Result<(u64, Value), String> {
     let args = LibraryQueryArgs {
-        shelf: "all".into(),
+        shelf: shelf.unwrap_or("all".into()),
         sort: "title".into(),
         text: text_,
         offset: 0,

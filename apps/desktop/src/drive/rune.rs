@@ -166,6 +166,10 @@ impl Frontend for Running {
             .zip(side("height"))
             .ok_or(format!("no size in {now}"))
     }
+
+    fn to_front(&mut self) -> Result<(), String> {
+        ask("window.foreground", json!({ "confirm": true })).map(|_| ())
+    }
 }
 
 impl From<&Stroke> for rune::KeyEvent {

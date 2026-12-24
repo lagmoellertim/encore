@@ -10,16 +10,14 @@ name = "encore"
 path = "src/main.rs"
 
 [features]
-default = ["debug-tools"]
-# Rune's inspection, remote control and headless pictures. Tests and tools need them; the packages are
-# built with --no-default-features, so nobody can drive a released Encore from outside.
-debug-tools = ["rune/devtools", "rune/headless", "rune/tooling"]
 # A made-up model for vocal splitting, quick and without a download, for the dev harness.
 fake-model = ["encore-stems/fake-model"]
 
 [dependencies]
 # The UI framework: native, drawn on the graphics card
 # `native-surface` keeps GPU NV12 video presentation without pulling in `rune-media-av`.
+# `tooling` (with `devtools` and `headless`) is how `--test-driver` sees and moves the app, in the packages too. Without
+# that option `main` keeps all of it out of reach.
 rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = [
     "a11y-tree",
     "aat",
@@ -32,8 +30,10 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7
     "css-grid",
     "dbus",
     "desktop-shell",
+    "devtools",
     "embedded-fonts",
     "full-runtime",
+    "headless",
     "ico",
     "icons",
     "jpeg",
@@ -51,6 +51,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7
     "text-edit",
     "text-full",
     "text-selection",
+    "tooling",
     "tt-hinting",
     "uber-shaders",
     "virtual-list",
