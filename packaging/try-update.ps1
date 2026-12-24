@@ -14,7 +14,10 @@ if ($p.ExitCode) { throw "the installer ended with $($p.ExitCode)" }
 # Marked, so that the new one can be told apart: bytes after a program's end change nothing for it
 $new = (Get-FileHash $program).Hash
 $bytes = [Text.Encoding]::ASCII.GetBytes('before')
-$file = [IO.File]::Open($program, 'Append'); $file.Write($bytes, 0, $bytes.Length); $file.Close()
+foreach ($i in 1..30) { # Windows' virus scanner may still be reading it
+  try { $file = [IO.File]::Open($program, 'Append'); break } catch { if ($i -eq 30) { Get-Process encore -ErrorAction SilentlyContinue; throw }; Start-Sleep 1 }
+}
+$file.Write($bytes, 0, $bytes.Length); $file.Close()
 
 $env:ENCORE_TRY_UPDATE = 'http://127.0.0.1:8123/latest.json'
 $env:RUST_LOG = 'info'
