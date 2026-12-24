@@ -1,7 +1,7 @@
 app-id: de.lagmoellertim.encore
-runtime: org.gnome.Platform
-runtime-version: '51'
-sdk: org.gnome.Sdk
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
 command: encore
 
 finish-args:
@@ -18,7 +18,7 @@ finish-args:
   # its HIDAPI drivers read for the Steam Controller, touchpads and gyro (Platforms doc §3.5).
   # `input` covers only /dev/input, so this needs `all`.
   - --device=all
-  # Network access for loopback WebSocket video streaming and plugin downloads
+  # Network access for plugins and their downloads, updates and paired phones
   - --share=network
   # Song libraries, read and written: the default library is ~/Music/Encore, a library
   # folder can be anywhere (an external drive too), Get Songs moves downloads into the

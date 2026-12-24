@@ -42,19 +42,15 @@ on:
         default: ''
 
 env:
-  FFMPEG_VERSION: '9.0.2'
-  FFMPEG_BASE_URL: https://github.com/Tyrrrz/FFmpegBin/releases/download
-  # uv runs Python plugins (doc-33). The archives' SHA-256 are pinned in packaging/uv.sha256;
-  # bump both together.
-  UV_VERSION: '0.13.13'
-  UV_BASE_URL: https://github.com/astral-sh/uv/releases/download
-  # Written to apps/desktop/; `pnpm --filter encore-desktop` runs tauri from there,
-  # so the build commands pass it as `--config tauri-build.json`.
-  # createUpdaterArtifacts signs the packages that update themselves (the .app, NSIS and AppImage)
-  # for Tauri's updater. Only CI has the key, so local bundles don't need it.
-  TAURI_BUILD_CONFIG: '{"bundle": {"createUpdaterArtifacts": true, "externalBin": ["binaries/ffmpeg", "binaries/uv"], "resources": ["binaries/LICENSE.ffmpeg.txt", "binaries/LICENSE.uv.txt"]}}'
   # Ensure intermediate build output stays in target/ so Swatinem/rust-cache caches it.
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
+  # Inno Setup, for the Windows installer. Bump both together (and in windows-installer.yml).
+  INNO_VERSION: 7.1.1
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   version:
@@ -67,8 +63,13 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          # tauri.conf.json takes its version from apps/desktop/package.json, which release-please bumps.
+          # release-please bumps apps/desktop/package.json and the Cargo workspace together.
           version=$(node -p "require('./apps/desktop/package.json').version")
+          cargo=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)
+          if [ "$cargo" != "$version" ]; then
+            echo "::error::apps/desktop/package.json says $version but Cargo.toml says $cargo"
+            exit 1
+          fi
           if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$version" ]; then
             echo "::error::The release is $RELEASE_TAG but apps/desktop/package.json says $version (release-please-config.json extra-files)"
             exit 1
@@ -81,85 +82,53 @@ jobs:
     runs-on: macos-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: '13.4'
     strategy:
       fail-fast: false
       matrix:
         include:
           - label: arm64
             target: aarch64-apple-darwin
-            ffmpeg_file: ffmpeg-osx-arm64.zip
           # Cross-compiled on the Apple Silicon runner.
           - label: x64
             target: x86_64-apple-darwin
-            ffmpeg_file: ffmpeg-osx-x64.zip
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: 'pnpm'
+          node-version: 24
+      # rust-toolchain.toml pins the toolchain; the target goes onto that one.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      # rust-toolchain.toml pins the toolchain the build runs on; the step above sets up stable, so
-      # the target goes onto the pinned one too.
-      - name: Add the target to the pinned toolchain
         run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
-      - name: Setup ONNX Runtime
+      - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Setup FFmpeg
-        run: |
-          BIN=apps/desktop/src-tauri/binaries
-          mkdir -p "$BIN"
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
-          unzip -q -o ffmpeg.zip -d bin
-          cp bin/ffmpeg "$BIN/ffmpeg-${{ matrix.target }}"
-          chmod +x "$BIN/ffmpeg-${{ matrix.target }}"
-          LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
-          if [ -n "$LIC" ]; then cp "$LIC" "$BIN/LICENSE.ffmpeg.txt"; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o "$BIN/LICENSE.ffmpeg.txt"; fi
-      - name: Setup uv
-        run: |
-          BIN=apps/desktop/src-tauri/binaries
-          T=${{ matrix.target }}
-          A="uv-$T.tar.gz"
-          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
-          grep " $A\$" packaging/uv.sha256 | shasum -a 256 -c -
-          tar -xzf "$A"
-          cp "uv-$T/uv" "$BIN/uv-$T"
-          chmod +x "$BIN/uv-$T"
-          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
-      - name: Build app and DMG
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # Without the default features: Rune's inspection and remote control stay out of the packages.
+      - name: Build Encore
+        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Fetch ffmpeg and uv
+        run: packaging/fetch-tools.sh ${{ matrix.target }} tools
+      - name: Package the app and the DMG
         run: |
           pip3 install --break-system-packages dmgbuild || pip3 install dmgbuild
-          # Dawn goes into Contents/Frameworks, from this target's ONNX Runtime (tauri.macos.conf.json
-          # names the host's).
-          node -e 'const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
-            c.bundle.macOS = { frameworks: [process.env.ORT_LIB_PATH + "/libwebgpu_dawn.dylib"] };
-            console.log(JSON.stringify(c));' > apps/desktop/tauri-build.json
-          mkdir -p dist
-          pnpm --filter encore-desktop exec tauri build --target ${{ matrix.target }} --bundles app --config tauri-build.json
-          B=target/${{ matrix.target }}/release/bundle
-          APP="$B/macos/Encore.app"
-          if [ ! -f "$APP/Contents/Frameworks/libwebgpu_dawn.dylib" ]; then
-            echo "::error::Encore.app has no Contents/Frameworks/libwebgpu_dawn.dylib"; exit 1
-          fi
-          packaging/macos/make-dmg.sh "$APP" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
-          # What the updater installs: the .app as a tarball, with its signature.
-          mv "$B/macos/Encore.app.tar.gz" "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz"
-          mv "$B/macos/Encore.app.tar.gz.sig" "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz.sig"
-          # The .app goes to the macos-universal job (tar keeps symlinks, modes and signatures).
-          tar -czf encore-app.tar.gz -C "$B/macos" Encore.app
+          mkdir -p dist app
+          packaging/macos/make-app.sh target/${{ matrix.target }}/release tools "$VERSION" app
+          packaging/macos/make-dmg.sh app/Encore.app "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
+          # The .app for the updater, and for the macos-universal job (tar keeps modes and signatures).
+          tar -czf "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz" -C app Encore.app
+          cp "dist/encore-$VERSION-macos-${{ matrix.label }}.app.tar.gz" encore-app.tar.gz
+      - name: Start it once
+        if: matrix.label == 'arm64'
+        run: packaging/try-start.sh try/macos-${{ matrix.label }}.png app/Encore.app/Contents/MacOS/encore
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && matrix.label == 'arm64' }}
+        with:
+          name: try-macos-${{ matrix.label }}
+          path: try
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-macos-${{ matrix.label }}
@@ -204,9 +173,6 @@ jobs:
     needs: version
     if: ${{ inputs.windows }}
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
     strategy:
@@ -215,92 +181,92 @@ jobs:
         include:
           - label: x64
             target: x86_64-pc-windows-msvc
-            ffmpeg_file: ffmpeg-windows-x64.zip
+          # Cross-compiled on the x64 runner.
           - label: arm64
             target: aarch64-pc-windows-msvc
-            ffmpeg_file: ffmpeg-windows-arm64.zip
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: 'pnpm'
+          node-version: 24
+      # rust-toolchain.toml pins the toolchain; the target goes onto that one.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      # rust-toolchain.toml pins the toolchain the build runs on; the step above sets up stable, so
-      # the target goes onto the pinned one too.
-      - name: Add the target to the pinned toolchain
         run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
-      - name: Setup ONNX Runtime
+      - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Setup FFmpeg
+      # Without the default features: Rune's inspection and remote control stay out of the packages.
+      - name: Build Encore
+        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Fetch ffmpeg and uv
+        run: packaging/fetch-tools.sh ${{ matrix.target }} tools
+      - name: Build the installer
+        shell: pwsh
         run: |
-          BIN=apps/desktop/src-tauri/binaries
-          mkdir -p "$BIN"
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
-          # Git Bash on the Windows runners has no unzip; 7z is there.
-          7z x -y -obin ffmpeg.zip > /dev/null
-          cp bin/ffmpeg.exe "$BIN/ffmpeg-${{ matrix.target }}.exe"
-          LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
-          if [ -n "$LIC" ]; then cp "$LIC" "$BIN/LICENSE.ffmpeg.txt"; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o "$BIN/LICENSE.ffmpeg.txt"; fi
-      - name: Setup uv
-        run: |
-          BIN=apps/desktop/src-tauri/binaries
-          T=${{ matrix.target }}
-          A="uv-$T.zip"
-          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
-          grep " $A\$" packaging/uv.sha256 | sha256sum -c -
-          7z x -y -ouv-bin "$A" > /dev/null
-          cp uv-bin/uv.exe "$BIN/uv-$T.exe"
-          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
-      - name: Build Windows Packages
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          # Dawn (webgpu_dawn.dll) and DXC (dxcompiler.dll, which Dawn loads from its own folder) go
-          # next to encore.exe, from this target's ONNX Runtime (paths from src-tauri).
-          # tauri.windows.conf.json names the host's; null takes those out when this target's are
-          # elsewhere (the ARM64 build is cross-compiled).
-          node -e 'const path = require("node:path");
-            const c = JSON.parse(process.env.TAURI_BUILD_CONFIG);
-            const res = {};
-            const dir = "../../../target/onnxruntime/" + path.basename(process.env.ORT_LIB_PATH) + "/";
-            for (const f of ["webgpu_dawn.dll", "dxcompiler.dll"]) {
-              res["../../../target/onnxruntime/host/" + f] = null;
-              res[dir + f] = f;
-            }
-            for (const f of c.bundle.resources) res[f] = f;
-            c.bundle.resources = res;
-            console.log(JSON.stringify(c));' > apps/desktop/tauri-build.json
-          mkdir -p dist
-          target=${{ matrix.target }}
-          label=${{ matrix.label }}
-          pnpm --filter encore-desktop exec tauri build --target "$target" --bundles nsis --config tauri-build.json
-          out="target/$target/release"
-          # The updater runs the installer itself; its signature goes next to the renamed file.
-          mv "$out"/bundle/nsis/*.exe.sig "dist/encore-$VERSION-windows-$label-setup.exe.sig"
-          mv "$out"/bundle/nsis/*.exe "dist/encore-$VERSION-windows-$label-setup.exe"
-          # 7z reads NSIS installers.
-          for f in webgpu_dawn.dll dxcompiler.dll; do
-            if ! 7z l "dist/encore-$VERSION-windows-$label-setup.exe" | grep -qi "$f"; then
-              echo "::error::the installer has no $f"; exit 1
-            fi
-          done
+          $files = "$PWD\files"
+          New-Item -ItemType Directory "$files\licenses" | Out-Null
+          $build = "target\${{ matrix.target }}\release"
+          # Dawn (webgpu_dawn.dll) and DXC (dxcompiler.dll, which Dawn loads from its own folder) go next to encore.exe.
+          Copy-Item "$build\encore.exe", "$build\webgpu_dawn.dll", "$build\dxcompiler.dll", tools\* $files
+          Copy-Item "$env:ORT_LIB_PATH\licenses\*" "$files\licenses"
+          # Microsoft's C++ runtime: not every PC has it, and installing it takes admin rights.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\${{ matrix.label }}\Microsoft.VC14*.CRT" | Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw 'no C++ runtime for ${{ matrix.label }}' }
+          Copy-Item "$crt\*.dll" $files
+          Get-ChildItem $files | Format-Table Length, Name
+
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO_VERSION.Replace('.', '_'))/innosetup-$env:INNO_VERSION-x64.exe"
+          Invoke-WebRequest $url -OutFile innosetup.exe
+          if ((Get-FileHash innosetup.exe).Hash -ne $env:INNO_SHA256) { throw 'innosetup.exe has another checksum' }
+          Start-Process .\innosetup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$env:RUNNER_TEMP\inno" -Wait
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Qp "/DVersion=$env:VERSION" /DArch=${{ matrix.label }} "/DFiles=$files" "/O$PWD\dist" "/Fencore-$env:VERSION-windows-${{ matrix.label }}-setup" packaging\windows\installer\encore.iss
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-windows-${{ matrix.label }}
           path: dist/*
           if-no-files-found: error
+
+  # Installs Encore on a Windows of its own kind and starts it once.
+  try-windows:
+    needs: [version, build-windows]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x64
+            runner: windows-latest
+          - label: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: artifacts-windows-${{ matrix.label }}
+          path: dist
+      - name: Install Encore
+        shell: pwsh
+        run: |
+          $p = Start-Process "dist\encore-$env:VERSION-windows-${{ matrix.label }}-setup.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -PassThru -Wait
+          if ($p.ExitCode) { throw "the installer ended with $($p.ExitCode)" }
+          Get-ChildItem "$env:LOCALAPPDATA\Encore" | Format-Table Length, Name
+      - name: Start it once
+        shell: pwsh
+        run: packaging\try-start.ps1 -Program "$env:LOCALAPPDATA\Encore\encore.exe" -Picture try\windows-${{ matrix.label }}.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: try-windows-${{ matrix.label }}
+          path: try
+          if-no-files-found: ignore
 
   build-linux:
     needs: version
@@ -316,122 +282,48 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
-            ffmpeg_file: ffmpeg-linux-x64.zip
-            target_bin: ffmpeg-x86_64-unknown-linux-gnu
             target: x86_64-unknown-linux-gnu
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            ffmpeg_file: ffmpeg-linux-arm64.zip
-            target_bin: ffmpeg-aarch64-unknown-linux-gnu
             target: aarch64-unknown-linux-gnu
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: 'pnpm'
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev libfuse2
-          # No GStreamer plugins: the webview plays no media (video comes over a WebSocket
-          # from FFmpeg, audio from Rust), so the AppImage doesn't bundle them.
-          sudo apt-get install -y --no-install-recommends patchelf
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libssl-dev libasound2-dev \
+            libpipewire-0.3-dev libclang-dev libudev-dev \
+            xvfb imagemagick mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libwayland-client0
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # rust-toolchain.toml pins the toolchain; the target goes onto that one.
+      - name: Install Rust
+        run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       # Encore's ONNX Runtime with Dawn (packaging/onnxruntime.json); sets ORT_LIB_PATH for the build.
-      - name: Setup ONNX Runtime
+      - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
-      - name: Setup FFmpeg
+      # Without the default features: Rune's inspection and remote control stay out of the packages.
+      - name: Build Encore
+        run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Fetch ffmpeg and uv
+        run: packaging/fetch-tools.sh ${{ matrix.target }} tools
+      - name: Package the tarball and the AppImage
+        run: packaging/linux/make-packages.sh target/${{ matrix.target }}/release tools "$VERSION" dist
+      - name: Start both once
         run: |
-          mkdir -p apps/desktop/src-tauri/binaries
-          curl -fsSL "$FFMPEG_BASE_URL/$FFMPEG_VERSION/${{ matrix.ffmpeg_file }}" -o ffmpeg.zip
-          unzip -q -o ffmpeg.zip -d bin
-          cp bin/ffmpeg apps/desktop/src-tauri/binaries/${{ matrix.target_bin }}
-          chmod +x apps/desktop/src-tauri/binaries/${{ matrix.target_bin }}
-          LIC=$(find bin -maxdepth 2 -iname 'LICENSE*' -o -iname 'COPYING*' | head -n1)
-          if [ -n "$LIC" ]; then cp "$LIC" apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt; else curl -fsSL https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/LICENSE.md -o apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt; fi
-      - name: Setup uv
-        run: |
-          BIN=apps/desktop/src-tauri/binaries
-          T=${{ matrix.target }}
-          A="uv-$T.tar.gz"
-          curl -fsSL "$UV_BASE_URL/$UV_VERSION/$A" -o "$A"
-          grep " $A\$" packaging/uv.sha256 | sha256sum -c -
-          tar -xzf "$A"
-          cp "uv-$T/uv" "$BIN/uv-$T"
-          chmod +x "$BIN/uv-$T"
-          curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$BIN/LICENSE.uv.txt"
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build Bundles
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          echo "$TAURI_BUILD_CONFIG" > apps/desktop/tauri-build.json
-          pnpm --filter encore-desktop exec tauri build --no-bundle
-          # Dawn, the WebGPU library ONNX Runtime uses for vocal splitting on the graphics card.
-          # encore-stems' build script copies it next to the binary.
-          DAWN=target/release/libwebgpu_dawn.so
-          if [ ! -f "$DAWN" ]; then
-            echo "::error::$DAWN is missing"; exit 1
-          fi
-          # The AppImage carries ffmpeg and uv as sidecars.
-          # Quiet by default; if bundling fails, rerun with --verbose to show linuxdeploy's own output.
-          bundle() {
-            if ! pnpm --filter encore-desktop exec tauri bundle "$@"; then
-              echo "::group::Bundling failed, rerunning with --verbose"
-              pnpm --filter encore-desktop exec tauri bundle --verbose "$@" || true
-              echo "::endgroup::"
-              exit 1
-            fi
-          }
-          # linuxdeploy copies every library the binary links into the AppImage; it finds Dawn here.
-          LD_LIBRARY_PATH="$PWD/target/release" bundle --bundles appimage --config tauri-build.json
-          mkdir -p dist
-          B=target/release/bundle
-          # The AppImage updates itself.
-          mv "$B"/appimage/*.AppImage.sig "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage.sig"
-          mv "$B"/appimage/*.AppImage "dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage"
-      - name: Build Tarball
-        run: |
-          STAGE="$RUNNER_TEMP/encore-tar/encore"
-          ICONS=apps/desktop/src-tauri/icons
-          mkdir -p "$STAGE"
-          install -m755 target/release/encore "$STAGE/encore"
-          install -m755 apps/desktop/src-tauri/binaries/${{ matrix.target_bin }} "$STAGE/ffmpeg"
-          install -m644 apps/desktop/src-tauri/binaries/LICENSE.ffmpeg.txt "$STAGE/LICENSE.ffmpeg.txt"
-          install -m755 apps/desktop/src-tauri/binaries/uv-${{ matrix.target }} "$STAGE/uv"
-          install -m644 apps/desktop/src-tauri/binaries/LICENSE.uv.txt "$STAGE/LICENSE.uv.txt"
-          # Next to the binary, where its rpath ($ORIGIN) finds it.
-          install -m755 target/release/libwebgpu_dawn.so "$STAGE/libwebgpu_dawn.so"
-          mkdir -p "$STAGE/licenses"
-          cp "$ORT_LIB_PATH"/licenses/* "$STAGE/licenses/"
-          cp packaging/flatpak/de.lagmoellertim.encore.desktop "$STAGE/de.lagmoellertim.encore.desktop"
-          cp "$ICONS/icon.png" "$STAGE/icon.png"
-          cp "$ICONS/icon.svg" "$STAGE/icon.svg"
-          cat << 'EOF' > "$STAGE/README.txt"
-          Encore - Party Karaoke for TV
-          =============================
-
-          Quick start:
-            ./encore
-
-          Notes:
-            - FFmpeg is bundled next to the executable and is detected automatically.
-            - uv (for plugins written in Python) is bundled next to the executable too.
-            - libwebgpu_dawn.so lets vocal splitting use the graphics card; keep it next to
-              the executable. Its licence and ONNX Runtime's are in licenses/.
-            - Required system libraries: WebKitGTK 4.1 (libwebkit2gtk-4.1) and ALSA (libasound2).
-              Sound goes through PipeWire (libpipewire-0.3) when it is installed.
-            - To add Encore to your app menu, copy de.lagmoellertim.encore.desktop to
-              ~/.local/share/applications/ (set Exec= to the full path of ./encore)
-              and icon.png to ~/.local/share/icons/hicolor/512x512/apps/de.lagmoellertim.encore.png.
-          EOF
-          tar -czf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP/encore-tar" encore
+          tar -xzf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
+          packaging/try-start.sh "try/tarball-${{ matrix.arch }}.png" "$RUNNER_TEMP/encore/encore"
+          packaging/try-start.sh "try/appimage-${{ matrix.arch }}.png" "$PWD/dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage" --appimage-extract-and-run
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: try-linux-${{ matrix.arch }}
+          path: try
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: artifacts-linux-${{ matrix.arch }}
@@ -470,7 +362,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.local/share/flatpak
-          key: flatpak-gnome-51-${{ matrix.arch }}
+          key: flatpak-freedesktop-26.08-${{ matrix.arch }}
       - name: Build Flatpak
         run: |
           F=packaging/flatpak
@@ -498,6 +390,11 @@ jobs:
           flatpak run --command=flatpak org.flatpak.Builder build-bundle "$F/repo" \
             "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak" de.lagmoellertim.encore \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Check that the runtime has every library
+        run: |
+          flatpak install --user -y --noninteractive "dist/encore-$VERSION-linux-${{ matrix.arch }}.flatpak"
+          flatpak run --command=sh de.lagmoellertim.encore -c 'ldd /app/bin/encore' | tee libraries.txt
+          if grep "not found" libraries.txt; then echo "::error::the runtime lacks libraries"; exit 1; fi
       - name: Explain AppStream compose failure
         if: failure()
         run: |
@@ -514,8 +411,34 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # Signs what the updater installs. Runs in every build, so a broken key shows before a release.
+  sign:
+    needs: [version, build-macos, build-windows, build-linux]
+    if: ${{ !cancelled() && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: artifacts-*
+          path: files
+          merge-multiple: true
+      - name: Sign the updates
+        env:
+          UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+          shopt -s nullglob
+          packaging/sign-updates.sh files/*.app.tar.gz files/*-setup.exe files/*.AppImage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-signatures
+          path: files/*.sig
+          if-no-files-found: error
+
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak]
+    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, sign]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}
@@ -531,7 +454,7 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v8
         with:
-          # Only release files; macos-app-* are intermediate .app bundles.
+          # Only release files; macos-app-* are intermediate .app bundles, try-* pictures of the tests.
           pattern: artifacts-*
           path: release-artifacts
           merge-multiple: true

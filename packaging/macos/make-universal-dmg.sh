@@ -8,7 +8,7 @@
 #
 # Usage: make-universal-dmg.sh <arm64 Encore.app> <x64 Encore.app> <out.dmg>
 # Env:   DMGBUILD       dmgbuild command, see make-dmg.sh
-#        SIGN_IDENTITY  codesign identity (default "-", ad-hoc, as tauri.conf.json)
+#        SIGN_IDENTITY  codesign identity (default "-", ad-hoc)
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -49,7 +49,7 @@ while IFS= read -r -d '' f; do
 done < <(find "$ARM_APP" -type f -print0)
 
 # Re-sign: nested binaries first, the app bundle (and its main executable) last.
-# --preserve-metadata keeps the entitlements tauri signed the per-arch apps with.
+# --preserve-metadata keeps the entitlements make-app.sh signed the per-arch apps with.
 main_exe="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
 for rel in "${merged[@]}"; do
   [[ $rel == "$main_exe" ]] && continue
