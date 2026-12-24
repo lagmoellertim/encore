@@ -492,10 +492,12 @@ jobs:
       - name: Play an evening on it
         run: |
           sudo apt-get install -y --no-install-recommends xvfb
-          # The sandbox sees no /tmp of ours: everything the suite makes goes where it may look
+          # The sandbox sees no /tmp of ours: everything the suite makes goes where it may look, and pictures are only
+          # written to what is the folder for temporary files in there
           dbus-run-session -- packaging/virtual-screen.sh uv run --project tests/app pytest tests/app --slow \
             --out try --work "$RUNNER_TEMP" --expect-version "$VERSION" --encore flatpak --encore-arg=run \
-            --encore-arg=--socket=x11 "--encore-arg=--filesystem=$RUNNER_TEMP" --encore-arg=de.lagmoellertim.encore
+            --encore-arg=--socket=x11 "--encore-arg=--filesystem=$RUNNER_TEMP" \
+            "--encore-arg=--env=TMPDIR=$RUNNER_TEMP" --encore-arg=de.lagmoellertim.encore
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -609,7 +611,19 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: [version, build-macos, macos-universal, build-windows, build-linux, package-flatpak, try-windows, try-linux, sign, try-updates]
+    needs:
+      [
+        version,
+        build-macos,
+        macos-universal,
+        build-windows,
+        build-linux,
+        package-flatpak,
+        try-windows,
+        try-linux,
+        sign,
+        try-updates,
+      ]
     # Runs when asked for, even if some platforms were switched off (skipped),
     # but never when a selected build failed.
     if: ${{ !cancelled() && (inputs.create_release || inputs.release_tag != '') && needs.version.result == 'success' && !contains(needs.*.result, 'failure') }}

@@ -5,6 +5,7 @@ Not covered: real microphones and gamepads, how it sounds, splitting vocals with
 
 import re
 import subprocess
+import time
 
 from encore import WINDOWS, Encore
 
@@ -68,10 +69,11 @@ def test_a_song_is_sung_and_scored(encore: Encore):
     encore.on("get-ready")
     encore.press("m")
     encore.on("sing", 30)
+    began = time.monotonic()
 
     def the_video_shows() -> bool:
         """It is red on the left and blue on the right."""
-        picture = encore.picture("sing")
+        picture = encore.picture(f"sing-{time.monotonic() - began:04.1f}s")
         middle = picture.height // 2
         (red, _, not_blue), (not_red, _, blue) = (
             picture.getpixel((int(picture.width * x), middle)) for x in (0.1, 0.9)
