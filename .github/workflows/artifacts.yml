@@ -170,7 +170,8 @@ jobs:
           app="$RUNNER_TEMP/dmg/Encore.app/Contents/MacOS/encore"
           lipo -archs "$app"
           packaging/try-start.sh try/universal-arm64.png "$app"
-          packaging/try-start.sh try/universal-x64.png arch -x86_64 "$app"
+          # Rosetta translates the whole program at its first start
+          TRY_SECONDS=90 packaging/try-start.sh try/universal-x64.png arch -x86_64 "$app"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

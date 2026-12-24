@@ -3,6 +3,7 @@
 # For CI: the pipeline runs it on what it built.
 #
 # Usage: try-start.sh <picture.png> <program> [argument]...
+# Env:   TRY_SECONDS  how long to wait before the picture (default 20)
 set -euo pipefail
 PICTURE=$1
 shift
@@ -13,7 +14,7 @@ fi
 LOG=${PICTURE%.png}.log
 RUST_LOG=info "$@" > "$LOG" 2>&1 &
 pid=$!
-sleep 20
+sleep "${TRY_SECONDS:-20}"
 running=1
 kill -0 $pid 2> /dev/null || running=0
 if [[ $(uname) == Darwin ]]; then screencapture -x "$PICTURE" || true; else import -window root "$PICTURE" || true; fi
