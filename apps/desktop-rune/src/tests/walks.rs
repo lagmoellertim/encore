@@ -2,10 +2,14 @@
 
 use super::{Screen, FULL_HD, SMALL};
 use crate::app::EncoreApp;
+use crate::backend::events::AppEvent;
 use crate::backend::gamepad::{PadButton, PadFamily};
 use crate::input::InputDevice;
+use crate::mics::{Mic, MicColor, MicStatus, MicsChangedEvent};
 use crate::screens;
+use crate::screens::sing::SingSinger;
 use crate::shell::{TabRoute, ToastKind};
+use encore_audio::{AudioOutputStateEvent, AudioOutputStatus};
 use rune::Key::{self, Down, End, Enter, Escape, Left, Right, Up};
 
 fn key(c: &str) -> Key {
@@ -215,4 +219,124 @@ fn about_opens_its_cards_and_escape_closes_them() {
     s.key(Escape);
     assert!(s.app().about_card.is_none());
     assert_eq!(s.app().input.device, InputDevice::Keyboard);
+}
+
+/// Tells the app how its two mics are, like the registry does.
+fn mics_are(s: &mut Screen, blue: bool) {
+    let mic = |number, color, connected| Mic {
+        number,
+        device_id: format!("test:{number}"),
+        device_name: "Test mic".into(),
+        channel: 1,
+        gain: 1.0,
+        color,
+        connected,
+        status: if connected {
+            MicStatus::Connected
+        } else {
+            MicStatus::Missing
+        },
+        latency_ms: 0,
+        calibrated: false,
+    };
+    let mics = vec![
+        mic(1, MicColor::DarkBlue, blue),
+        mic(2, MicColor::Pink, true),
+    ];
+    let event = AppEvent::MicsChanged(MicsChangedEvent { mics });
+    s.app().backend.events.emit(event);
+    s.settle();
+}
+
+fn output_is(s: &mut Screen, state: AudioOutputStatus) {
+    let event = AppEvent::AudioOutputState(AudioOutputStateEvent { state });
+    s.app().backend.events.emit(event);
+    s.settle();
+}
+
+/// In a song, with a singer on each of the two mics.
+fn singing() -> Screen {
+    let mut s = on(TabRoute::Library, FULL_HD);
+    s.key(Enter);
+    s.key(key("m"));
+    assert_eq!(s.name(), "sing");
+    mics_are(&mut s, true);
+    s.app().sing.singers = [(1, "Ada"), (2, "Ben")]
+        .map(|(mic, name)| SingSinger {
+            mic,
+            part: 0,
+            name: name.into(),
+            color: crate::design::tokens::mic_color("cyan"),
+            emoji: None,
+        })
+        .into();
+    s.settle();
+    s
+}
+
+#[test]
+fn a_mic_that_drops_out_is_said_in_a_toast() {
+    let mut s = on(TabRoute::Library, FULL_HD);
+    mics_are(&mut s, false);
+    assert!(!s.text().contains("disconnected"), "it was never there");
+    mics_are(&mut s, true);
+    s.says("Dark blue mic is back");
+    mics_are(&mut s, false);
+    s.says("Dark blue mic disconnected");
+    assert_eq!(s.name(), "library");
+}
+
+#[test]
+fn a_song_waits_for_a_mic_that_drops_out() {
+    let mut s = singing();
+    mics_are(&mut s, false);
+    s.says("Dark blue mic disconnected");
+    s.says("Plug it back in or continue without it.");
+    s.says("Continue without the dark blue mic");
+    s.says("Not scored");
+    s.keys(&[key("m"), key(" ")]);
+    assert!(s.app().sing.paused_menu, "only a choice goes on");
+    mics_are(&mut s, true);
+    s.says("Dark blue mic is back");
+    s.says("Scoring continues on the dark blue mic.");
+    assert!(!s.text().contains("Not scored"));
+    s.key(Enter);
+    assert!(!s.app().sing.paused_menu);
+    // Without it, the song goes on and asks no second time
+    mics_are(&mut s, false);
+    s.key(Escape);
+    assert!(!s.app().sing.paused_menu);
+    mics_are(&mut s, false);
+    assert!(!s.app().sing.paused_menu);
+    s.says("Not scored");
+}
+
+#[test]
+fn a_song_waits_for_the_speakers() {
+    let mut s = singing();
+    output_is(&mut s, AudioOutputStatus::Lost);
+    s.says("No sound output");
+    s.says("End song");
+    s.says("Try again");
+    s.key(Enter);
+    assert!(!s.app().sing.paused_menu);
+    // Outside a song nothing waits
+    let mut s = on(TabRoute::Library, FULL_HD);
+    output_is(&mut s, AudioOutputStatus::Lost);
+    assert!(!s.text().contains("No sound output"));
+}
+
+#[test]
+fn a_smaller_window_keeps_the_screen_and_a_click_opens_a_song() {
+    let mut s = on(TabRoute::Library, FULL_HD);
+    s.resize(SMALL);
+    assert_eq!(s.name(), "library");
+    let song = s.app().songs[0].id.clone();
+    let key = s
+        .shown()
+        .into_iter()
+        .filter_map(|e| e.key)
+        .find(|k| k.contains(&song));
+    s.click(&key.expect("the first song's card"));
+    assert_eq!(s.name(), "get-ready");
 }

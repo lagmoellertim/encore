@@ -68,7 +68,7 @@ impl Screen {
 
     pub fn typed(&mut self, text: &str) {
         for c in text.chars() {
-            self.rt.key(KeyEvent::from(Key::Text(c.to_string().into())));
+            self.rt.key(KeyEvent::from(Key::Text(c.to_string())));
             self.rt.frame(0.05);
         }
         self.settle();

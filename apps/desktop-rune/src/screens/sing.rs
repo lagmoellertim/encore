@@ -21,7 +21,7 @@ use crate::shell::{ShellAction, ShellTransition};
 use encore_core::ultrastar::{Line, NoteType, Song};
 use encore_core::{compute_timeline, GapKind, TimelineGap};
 use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, LiveText, Shape, SurfaceFit};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /* ---------------- Layout (singLayout.ts) ---------------- */
 
@@ -287,6 +287,18 @@ pub enum PauseMode {
     Pause,
     ConfirmRestart,
     ConfirmQuit,
+    /// The mic of a singer went missing.
+    LostMic,
+    /// The sound has no way out.
+    NoOutput,
+}
+
+/// The mic the song waits for, by its colour's name, and whether it is back.
+#[derive(Clone, PartialEq, Debug)]
+pub struct LostMic {
+    pub number: u32,
+    pub color: String,
+    pub back: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -301,6 +313,7 @@ pub enum PauseItem {
     Keep,
     RestartNow,
     QuitNow,
+    GoOn,
 }
 
 impl PauseItem {
@@ -314,6 +327,7 @@ impl PauseItem {
             PauseItem::End => "End song",
             PauseItem::Quit | PauseItem::QuitNow => "Quit to library",
             PauseItem::Keep => "Keep singing",
+            PauseItem::GoOn => "Continue",
         }
     }
     fn is_value(self) -> bool {
@@ -383,6 +397,9 @@ pub struct SingRuntimeState {
     pub playing: bool,
     pub paused_menu: bool,
     pub pause_mode: PauseMode,
+    pub lost_mic: Option<LostMic>,
+    /// The singers' mics that are missing: they are not scored.
+    pub missing: HashSet<u32>,
     pub pause_idx: usize,
     pub pause_key: i32,
     pub pause_vocal: i32,
@@ -445,6 +462,8 @@ impl Default for SingRuntimeState {
             playing: true,
             paused_menu: false,
             pause_mode: PauseMode::Pause,
+            lost_mic: None,
+            missing: HashSet::new(),
             pause_idx: 0,
             pause_key: 0,
             pause_vocal: 100,
@@ -487,6 +506,7 @@ impl SingRuntimeState {
         self.playing = true;
         self.paused_menu = false;
         self.pause_mode = PauseMode::Pause;
+        self.lost_mic = None;
         self.pause_idx = 0;
         self.adjusting = None;
         self.key_shift = key_shift;
@@ -534,6 +554,12 @@ impl SingRuntimeState {
                     emoji: s.singer.as_ref().and_then(|n| data.emojis.get(n)).cloned(),
                 }
             })
+            .collect();
+        self.missing = data
+            .mics
+            .iter()
+            .filter(|m| m.status == crate::backend::mics::MicStatus::Missing)
+            .map(|m| m.number)
             .collect();
         self.duet = self.singers.len() > 1;
         self.has_vocals = data.has_vocal_track;
@@ -803,10 +829,21 @@ impl SingRuntimeState {
             .unwrap_or(0);
     }
 
+    fn pause_label(&self, item: PauseItem) -> String {
+        match (&self.lost_mic, item) {
+            (_, PauseItem::GoOn) if self.pause_mode == PauseMode::NoOutput => "Try again".into(),
+            (Some(l), PauseItem::GoOn) if !l.back => {
+                format!("Continue without the {} mic", l.color.to_lowercase())
+            }
+            _ => item.label().into(),
+        }
+    }
+
     fn pause_items(&self) -> Vec<PauseItem> {
         match self.pause_mode {
             PauseMode::ConfirmQuit => vec![PauseItem::Keep, PauseItem::QuitNow],
             PauseMode::ConfirmRestart => vec![PauseItem::Keep, PauseItem::RestartNow],
+            PauseMode::LostMic | PauseMode::NoOutput => vec![PauseItem::GoOn, PauseItem::End],
             PauseMode::Pause => {
                 let mut v = vec![PauseItem::Resume, PauseItem::Restart, PauseItem::Key];
                 if self.has_vocals {
@@ -859,6 +896,14 @@ pub fn begin(app: &mut EncoreApp) {
 
 fn open_pause(app: &mut EncoreApp) {
     let st = &mut app.sing;
+    st.lost_mic = None;
+    // Already paused: what was being changed there stays
+    if st.paused_menu {
+        st.pause_mode = PauseMode::Pause;
+        st.pause_idx = 0;
+        st.adjusting = None;
+        return;
+    }
     st.paused_menu = true;
     st.pause_mode = PauseMode::Pause;
     st.pause_idx = 0;
@@ -867,6 +912,34 @@ fn open_pause(app: &mut EncoreApp) {
     st.pause_vocal = (app.backend.settings.guide_vocal_volume * 100.0).round() as i32;
     st.pause_singers = (app.backend.settings.voice_volume * 100.0).round() as i32;
     app.backend.pause_sing_live();
+}
+
+/// A singer's mic went missing or came back (`useSingSession`): the song waits.
+pub fn on_mic(app: &mut EncoreApp, number: u32, color: String, back: bool) {
+    if !app.sing.singers.iter().any(|s| s.mic == number) {
+        return;
+    }
+    if back {
+        app.sing.missing.remove(&number);
+        if let Some(l) = app.sing.lost_mic.as_mut().filter(|l| l.number == number) {
+            l.back = true;
+        }
+        return;
+    }
+    app.sing.missing.insert(number);
+    open_pause(app);
+    app.sing.pause_mode = PauseMode::LostMic;
+    app.sing.lost_mic = Some(LostMic {
+        number,
+        color,
+        back,
+    });
+}
+
+/// The speakers or the TV are gone: the song waits.
+pub fn on_output_lost(app: &mut EncoreApp) {
+    open_pause(app);
+    app.sing.pause_mode = PauseMode::NoOutput;
 }
 
 fn resume(app: &mut EncoreApp) {
@@ -984,7 +1057,7 @@ fn pause_value(st: &SingRuntimeState, item: PauseItem) -> i32 {
 
 fn pick(app: &mut EncoreApp, item: PauseItem) {
     match item {
-        PauseItem::Resume => resume(app),
+        PauseItem::Resume | PauseItem::GoOn => resume(app),
         PauseItem::Restart => {
             app.sing.pause_mode = PauseMode::ConfirmRestart;
             app.sing.pause_idx = 0;
@@ -1070,11 +1143,14 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
             }
         }
         SemanticAction::Back => {
-            if app.sing.pause_mode == PauseMode::Pause {
-                resume(app);
-            } else {
+            if matches!(
+                app.sing.pause_mode,
+                PauseMode::ConfirmRestart | PauseMode::ConfirmQuit
+            ) {
                 app.sing.pause_mode = PauseMode::Pause;
                 app.sing.pause_idx = 0;
+            } else {
+                resume(app);
             }
         }
         SemanticAction::Menu | SemanticAction::Pause if app.sing.pause_mode == PauseMode::Pause => {
@@ -1933,10 +2009,11 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
     let score = st.scores.get(&s.mic).copied().unwrap_or(0);
     let rs = st.ratings.get(&s.mic).copied();
     let age = rs.map(|r| st.now - r.at).unwrap_or(f64::INFINITY);
-    let dim = rs.is_some_and(|r| r.silent);
+    let missing = st.missing.contains(&s.mic);
+    let dim = missing || rs.is_some_and(|r| r.silent);
     // The line rating after the name for 1.6 s (encs-pop: 0.5 s scale 0.7 → 1.12 → 1).
     let shown = rs
-        .filter(|_| st.show_ratings && age < 1.6)
+        .filter(|_| st.show_ratings && !missing && age < 1.6)
         .and_then(|r| r.rating);
     let mut line = row().min_w(0.0).gap(m.px(8.0)).items_baseline().child(
         text(&s.name)
@@ -1970,10 +2047,14 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
         );
     }
     let score_el = if dim {
-        text(format_thousands(score))
-            .font(tokens::tnum(lh(body(m.px(17.0), 600.0), 1.0)))
-            .color(tokens::text_3())
-            .nowrap()
+        text(if missing {
+            "Not scored".to_string()
+        } else {
+            format_thousands(score)
+        })
+        .font(tokens::tnum(lh(body(m.px(17.0), 600.0), 1.0)))
+        .color(tokens::text_3())
+        .nowrap()
     } else {
         text(format_thousands(score))
             .font(tokens::tnum(lh(
@@ -2347,7 +2428,7 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
             pick(a, item);
         })
         .child(
-            text(item.label())
+            text(st.pause_label(item))
                 .font(body(m.px(21.0), 600.0))
                 .color(tokens::ivory())
                 .nowrap()
@@ -2443,6 +2524,33 @@ fn pause_menu(
             "Paused".to_string(),
             Some(format!("{} · {}", song.title, song.artist)),
         ),
+        PauseMode::LostMic => {
+            let (color, back) = match &st.lost_mic {
+                Some(l) => (l.color.as_str(), l.back),
+                None => ("A", false),
+            };
+            if back {
+                (
+                    format!("{color} mic is back"),
+                    Some(format!(
+                        "Scoring continues on the {} mic.",
+                        color.to_lowercase()
+                    )),
+                )
+            } else {
+                (
+                    format!("{color} mic disconnected"),
+                    Some("Plug it back in or continue without it.".to_string()),
+                )
+            }
+        }
+        PauseMode::NoOutput => (
+            "No sound output".to_string(),
+            Some(
+                "The speakers or TV stopped responding. Check the connection, then try again."
+                    .to_string(),
+            ),
+        ),
     };
     let mut header = col().gap(m.px(8.0)).items_center().child(
         text(title)
@@ -2464,7 +2572,11 @@ fn pause_menu(
         rows = rows.child(pause_row(m, st, *it, i));
     }
     let cur = items.get(st.pause_idx).copied();
-    let confirming = st.pause_mode != PauseMode::Pause;
+    let confirming = matches!(
+        st.pause_mode,
+        PauseMode::ConfirmRestart | PauseMode::ConfirmQuit
+    );
+    let waiting = matches!(st.pause_mode, PauseMode::LostMic | PauseMode::NoOutput);
     let back_label = if confirming { "Cancel" } else { "Resume" };
     let hints: Vec<El> = if st.adjusting.is_some() {
         vec![
@@ -2477,6 +2589,13 @@ fn pause_menu(
             hint_el(m, input, &["confirm"], "Adjust", false),
             hint_el(m, input, &["back"], back_label, false),
         ]
+    } else if waiting {
+        let label = if cur == Some(PauseItem::GoOn) {
+            "Continue"
+        } else {
+            "Select"
+        };
+        vec![hint_el(m, input, &["confirm"], label, false)]
     } else {
         // SingPause renders its hints without `main`, so none is filled
         vec![

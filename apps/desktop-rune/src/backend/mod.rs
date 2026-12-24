@@ -231,6 +231,12 @@ impl AppBackend {
         let stems_cache_dir = cache_dir.join("stems");
         let stems_catalog =
             encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
+        #[cfg(test)]
+        let stems_catalog = {
+            let mut catalog = stems_catalog;
+            catalog.models.push(encore_stems::ModelEntry::fake());
+            catalog
+        };
         let model_store =
             std::sync::Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
         let stems_service = std::sync::Arc::new(stems::StemsService::new(
@@ -666,11 +672,11 @@ impl AppBackend {
     pub fn mic_slots(list: Vec<mics::Mic>) -> Vec<MicSlotInfo> {
         list.into_iter()
             .map(|mc| MicSlotInfo {
+                color: get_ready_data::mic_color_name(&mc),
                 mic_id: mc.number,
                 name: format!("Mic {}", mc.number),
                 device_name: mc.device_name,
                 channel: mc.channel + 1,
-                color: format!("{:?}", mc.color).to_lowercase().replace('_', "-"),
                 gain: mc.gain as f32,
                 latency_ms: mc.latency_ms as f32,
                 level: 0.0,

@@ -37,6 +37,8 @@ pub struct EncoreApp {
     pub songs: Vec<LibrarySongItem>,
     pub chart: Song,
     pub mics: Vec<MicSlotInfo>,
+    /// Whether each mic was there when last heard of.
+    mic_status: std::collections::HashMap<u32, backend::mics::MicStatus>,
     pub events: Vec<PartyEventItem>,
     pub plugins: Vec<PluginItem>,
     pub store_songs: Vec<StoreSongItem>,
@@ -117,6 +119,9 @@ impl EncoreApp {
             ..Default::default()
         };
 
+        let known = backend.settings_mics();
+        let mic_status = known.iter().map(|m| (m.number, m.status)).collect();
+
         let mut app = Self {
             backend,
             assets: AssetBank::load(),
@@ -126,6 +131,7 @@ impl EncoreApp {
             songs,
             chart: backend::sample_song_chart(),
             mics,
+            mic_status,
             events,
             plugins,
             store_songs: backend::seed_store_songs(),
@@ -337,6 +343,7 @@ impl EncoreApp {
                 }
                 // Reading the list again would send this event again
                 AppEvent::MicsChanged(ev) => {
+                    self.mics_came_and_went(&ev.mics);
                     if self.settings_ui.open {
                         screens::settings::on_mics(self, ev.mics.clone());
                     }
@@ -410,6 +417,13 @@ impl EncoreApp {
                                 screens::results::open_from_sing(self);
                             }
                         }
+                    }
+                }
+                AppEvent::AudioOutputState(ev) => {
+                    if ev.state == encore_audio::AudioOutputStatus::Lost
+                        && matches!(self.shell.route, ScreenRoute::Sing { .. })
+                    {
+                        screens::sing::on_output_lost(self);
                     }
                 }
                 AppEvent::SingFrame(ev) => {
@@ -511,6 +525,29 @@ impl EncoreApp {
             }
         }
         dirty
+    }
+
+    /// A configured mic that goes missing or comes back is said in a toast, by its colour; while singing the song waits.
+    fn mics_came_and_went(&mut self, mics: &[backend::mics::Mic]) {
+        use backend::mics::MicStatus as S;
+        let singing = matches!(self.shell.route, ScreenRoute::Sing { .. });
+        for m in mics {
+            let back = match (self.mic_status.get(&m.number), m.status) {
+                (Some(S::Connected), S::Missing) => false,
+                (Some(S::Missing), S::Connected) => true,
+                _ => continue,
+            };
+            let key = backend::get_ready_data::mic_color_name(m);
+            let color = crate::design::tokens::mic_color_name(&key);
+            if singing {
+                screens::sing::on_mic(self, m.number, color, back);
+            } else if back {
+                self.push_toast(format!("{color} mic is back"), ToastKind::Success);
+            } else {
+                self.push_toast(format!("{color} mic disconnected"), ToastKind::Warning);
+            }
+        }
+        self.mic_status = mics.iter().map(|m| (m.number, m.status)).collect();
     }
 
     /// The sound of an action (`InputRouter.tsx` triggerAction): it plays when what is in front listens to the action,

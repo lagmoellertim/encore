@@ -117,4 +117,6 @@ windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Graphic
 winresource = "0.1"
 
 [dev-dependencies]
+# A model that splits without being downloaded
+encore-stems = { path = "../../crates/encore-stems", features = ["fake-model"] }
 tempfile = "3"
