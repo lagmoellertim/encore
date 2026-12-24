@@ -60,13 +60,26 @@ impl Placing {
     }
 }
 
+/// The window's size without a display to look at, and the smallest it can be made.
+pub const SIZE: (f32, f32) = (1920.0, 1080.0);
+pub const MIN_SIZE: (f32, f32) = (1280.0, 720.0);
+
+/// The size the window opens with on a display with this much free room (both in points): [`SIZE`], or as much of it
+/// in the same shape as fits with its title bar and a little air around.
+pub fn size_on(room: (f32, f32)) -> (f32, f32) {
+    const TITLE_BAR: f32 = 40.0;
+    const AIR: f32 = 0.95;
+    let k = (room.0 * AIR / SIZE.0).min((room.1 * AIR - TITLE_BAR) / SIZE.1).clamp(0.25, 1.0);
+    ((SIZE.0 * k).floor(), (SIZE.1 * k).floor())
+}
+
 /// How the window was last placed, and until when it is still on its way out of the system's full screen.
 #[derive(Debug, Default)]
 pub struct Placed {
     now: Placing,
     leaving_until: Option<f64>,
     #[cfg(windows)]
-    has_icon: bool,
+    dressed: bool,
 }
 
 /// The system takes about this long to bring a window back from its full-screen space; its frame can't be changed then.
@@ -79,8 +92,12 @@ impl Placed {
             return false;
         }
         #[cfg(windows)]
-        if !self.has_icon {
-            self.has_icon = set_icon();
+        if !self.dressed {
+            self.dressed = dress();
+            // An idle window is not polled again by itself
+            if !self.dressed {
+                return true;
+            }
         }
         if let Some(until) = self.leaving_until {
             if t < until {
@@ -115,9 +132,11 @@ impl Placed {
     }
 }
 
-/// Gives the window the program's own icon for its title bar and Alt+Tab. False while there is no window.
+/// Gives the window the program's own icon (title bar, Alt+Tab) and a title bar in the stage's colour, which runs into
+/// the app below it. Windows 10 can't colour it: there it is only dark. False while there is no window.
 #[cfg(windows)]
-fn set_icon() -> bool {
+fn dress() -> bool {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -130,6 +149,14 @@ fn set_icon() -> bool {
                 for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
                     let icon = LoadImageW(program, 1 as _, IMAGE_ICON, GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED);
                     SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
+                }
+                // 0x00BBGGRR: the stage (#14110f) and ivory (#f4efe6) of design/tokens.rs
+                for (what, color) in [
+                    (DWMWA_CAPTION_COLOR, 0x000f_1114u32),
+                    (DWMWA_BORDER_COLOR, 0x000f_1114),
+                    (DWMWA_TEXT_COLOR, 0x00e6_eff4),
+                ] {
+                    DwmSetWindowAttribute(window, what as _, (&raw const color).cast(), 4);
                 }
                 *(found as *mut bool) = true;
             }
@@ -187,6 +214,16 @@ fn borderless(on: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_opens_no_larger_than_its_display() {
+        assert_eq!(size_on((2560.0, 1400.0)), SIZE);
+        for room in [(1920.0, 1040.0), (1512.0, 910.0), (1280.0, 680.0), (1024.0, 728.0)] {
+            let (w, h) = size_on(room);
+            assert!(w < room.0 && h + 40.0 < room.1, "{room:?}: {w} x {h}");
+            assert!((w / h - 16.0 / 9.0).abs() < 0.01);
+        }
+    }
 
     #[test]
     fn every_placing_comes_back_from_the_settings() {

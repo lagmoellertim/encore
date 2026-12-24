@@ -21,7 +21,8 @@ pub use backend::{
 
 use app::{init, on_key, poll, scenes, setup, view, EncoreApp};
 use design::assets::FONTS;
-use rune::{App, AppSpec};
+use backend::window::{size_on, MIN_SIZE, SIZE};
+use rune::{App, AppSpec, WindowOptions, WindowSpec};
 
 /// What the desktops know Encore by: the Flatpak, the .desktop file and the Windows shortcuts have it too.
 const APP_ID: &str = "de.lagmoellertim.encore";
@@ -31,10 +32,10 @@ fn main() {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
 
-    let spec = AppSpec::<EncoreApp> {
+    let mut spec = AppSpec::<EncoreApp> {
         title: "Encore".into(),
-        size: (1920.0, 1080.0),
-        min_size: Some((1280.0, 720.0)),
+        size: SIZE,
+        min_size: Some(MIN_SIZE),
         init,
         view,
         scenes: scenes(),
@@ -43,7 +44,7 @@ fn main() {
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("Encore", (1920.0, 1080.0), init, view)
+        ..AppSpec::new("Encore", SIZE, init, view)
     };
     #[cfg(all(debug_assertions, feature = "debug-tools"))]
     if let Ok(names) = std::env::var("ENCORE_DEBUG_GPU_TIMES") {
@@ -61,5 +62,19 @@ fn main() {
         // are two buttons on the taskbar.
         unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
     }
-    App::new(spec).app_id(APP_ID).run();
+    rune::run_windows(move |displays| {
+        let mut options = WindowOptions::default();
+        if let Some(display) = displays.iter().find(|d| d.primary).or(displays.first()) {
+            let scale = display.scale as f32;
+            let ((x, y), (w, h)) = display.work_area();
+            spec.size = size_on((w as f32 / scale, h as f32 / scale));
+            spec.min_size = Some((MIN_SIZE.0.min(spec.size.0), MIN_SIZE.1.min(spec.size.1)));
+            // In the middle of the free room
+            let rest = |room: u32, size: f32| ((room as f32 - size * scale) / 2.0) as i32;
+            options.position = Some((x + rest(w, spec.size.0), y + rest(h, spec.size.1 + 32.0)));
+        }
+        // Encore is dark, whatever the system is: the buttons of its title bar too
+        let app = App::new(spec).app_id(APP_ID).color_scheme(rune::ColorScheme::Dark);
+        [WindowSpec::from_app("main", app).options(options)]
+    });
 }
