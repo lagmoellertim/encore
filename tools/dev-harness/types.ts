@@ -58,16 +58,16 @@ export interface LogsResult {
   next_cursor: number;
 }
 
-/** A part of the screen, as Rune's inspector lists it. `rect` is x, y, width, height. */
-export interface Element {
+/** Something on the screen. Rects are left, top, width and height. */
+export interface Part {
   path: string;
-  role: string;
-  rect: [number, number, number, number] | null;
-  key?: string;
-  testId?: string;
-  text?: string;
-  layerOpacity?: number;
-  inert?: boolean;
+  key: string | null;
+  /** What it tells tests, such as `focus-ring:…`. */
+  id: string | null;
+  text: string | null;
+  rect: [number, number, number, number];
+  /** The part of it that can be seen. */
+  visible: [number, number, number, number];
 }
 
 export interface ScreenInfo {
@@ -76,7 +76,7 @@ export interface ScreenInfo {
   dialog: boolean;
   toasts: string[];
   /** What the focus ring is around: the name of the element that has one, and what it says. */
-  focused_element: { key: string | null; text: string; rect: Element['rect'] } | null;
+  focused_element: { key: string | null; text: string; rect: Part['rect'] } | null;
   visible_text?: string;
   viewport: { width: number; height: number };
 }

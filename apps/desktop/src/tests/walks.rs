@@ -4,13 +4,13 @@ use super::{Screen, FULL_HD, SMALL};
 use crate::app::EncoreApp;
 use crate::backend::events::AppEvent;
 use crate::backend::gamepad::{PadButton, PadFamily};
+use crate::drive::Key::{self, Down, End, Enter, Escape, Left, Right, Up};
 use crate::input::InputDevice;
 use crate::mics::{Mic, MicColor, MicStatus, MicsChangedEvent};
 use crate::screens;
 use crate::screens::sing::SingSinger;
 use crate::shell::{TabRoute, ToastKind};
 use encore_audio::{AudioOutputStateEvent, AudioOutputStatus};
-use rune::Key::{self, Down, End, Enter, Escape, Left, Right, Up};
 
 fn key(c: &str) -> Key {
     Key::Text(c.into())
@@ -172,7 +172,7 @@ fn the_shelf_scrolls_for_keys_and_the_wheel_but_not_for_hovering() {
     assert_eq!(format!("tile_{}", s.app().songs[id].id), cut.key.unwrap());
     assert_eq!(s.app().library.scroll_target, before);
 
-    s.wheel(x + w / 2.0, y, -300.0);
+    s.wheel(x + w / 2.0, y, 300.0);
     assert!(s.app().library.scroll_target > before);
     s.key(Left);
     whole_ring(&s);
@@ -195,7 +195,7 @@ fn about_opens_its_cards_and_escape_closes_them() {
         for _ in 0..8 {
             s.key(Enter);
             if s.app().about_card.is_some() {
-                if s.rt.find(what).is_some() || s.text().contains(what) {
+                if s.has(what) || s.text().contains(what) {
                     return;
                 }
                 s.key(Escape);

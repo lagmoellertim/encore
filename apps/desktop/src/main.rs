@@ -11,6 +11,8 @@ mod backend;
 #[cfg(all(debug_assertions, feature = "debug-tools"))]
 mod debug;
 mod design;
+#[cfg(any(test, all(debug_assertions, feature = "debug-tools")))]
+mod drive;
 mod focus;
 #[cfg(all(debug_assertions, feature = "debug-tools"))]
 mod gpu_times;
@@ -69,7 +71,7 @@ fn main() {
             windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr())
         };
     }
-    rune::run_windows(move |displays| {
+    let windows = move |displays: &[rune::Display]| {
         let mut options = WindowOptions::default();
         if let Some(display) = displays.iter().find(|d| d.primary).or(displays.first()) {
             let scale = display.scale as f32;
@@ -86,5 +88,10 @@ fn main() {
             .color_scheme(rune::ColorScheme::Dark)
             .on_window_event(app::on_window_event);
         [WindowSpec::from_app("main", app).options(options)]
-    });
+    };
+    #[cfg(all(debug_assertions, feature = "debug-tools"))]
+    if let Some(args) = debug::start_args() {
+        return rune::run_windows_with_args(Default::default(), args, windows);
+    }
+    rune::run_windows(windows);
 }

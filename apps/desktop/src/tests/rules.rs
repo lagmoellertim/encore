@@ -9,9 +9,9 @@
 
 use super::{Screen, FULL_HD, SMALL};
 use crate::backend::gamepad::PadButton;
+use crate::drive::Key::{self, Down, Escape, Left, Right, Up};
 use crate::input::SemanticAction;
 use crate::shell::{ScreenRoute, ShellAction, ShellTransition, TabRoute};
-use rune::Key::{self, Down, Escape, Left, Right, Up};
 use std::collections::HashMap;
 
 struct Rules {
@@ -158,7 +158,7 @@ fn hints_follow_the_keys_and_the_pad_but_not_the_mouse() {
 fn hovering_never_scrolls() {
     /// Where the middle of everything with a name is.
     fn places(s: &Screen) -> HashMap<String, [f32; 2]> {
-        let named = |e: rune::ElementInfo| {
+        let named = |e: crate::drive::Part| {
             let [x, y, w, h] = e.rect;
             Some((e.path, e.key.map(|_| [x + w / 2.0, y + h / 2.0])?))
         };

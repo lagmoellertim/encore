@@ -118,13 +118,13 @@ impl Screen {
     }
 
     pub fn state(&self) -> AppState {
-        let state = &self.rt.state.backend.app_state;
+        let state = &self.seen_app().backend.app_state;
         state.clone().expect("the real backend")
     }
 
     /// Waits for a command of the backend.
     pub fn wait<T>(&self, work: impl std::future::Future<Output = T>) -> T {
-        let rt = self.rt.state.backend.runtime.clone();
+        let rt = self.seen_app().backend.runtime.clone();
         rt.expect("the real backend").block_on(work)
     }
 
@@ -142,7 +142,7 @@ impl Screen {
             );
             std::thread::sleep(Duration::from_millis(10));
             let now = Instant::now();
-            self.rt.frame((now - last).as_secs_f64());
+            self.frame((now - last).as_secs_f64());
             last = now;
         }
     }

@@ -3,10 +3,10 @@
 use super::{own, Home, Screen};
 use crate::backend::gamepad::PadButton::{East as B, South as A};
 use crate::commands::{plugins, stems};
+use crate::drive::Key::{self, Down, Enter, Escape, Left, Right};
 use crate::screens::{settings, vocal_splitting};
 use crate::shell::TabRoute;
 use encore_store::StemsMode;
-use rune::Key::{self, Down, Enter, Escape, Left, Right};
 use serde_json::{json, Value};
 
 const PLUGIN: &str = "encore-echo-plugin";
@@ -35,7 +35,7 @@ fn echo_is(s: &mut Screen, readiness: Value) {
     // Any event draws the screen anew
     let state = encore_audio::AudioOutputStatus::Restored;
     let event = encore_audio::AudioOutputStateEvent { state };
-    let events = s.app().backend.events.clone();
+    let events = s.seen_app().backend.events.clone();
     events.emit(crate::backend::events::AppEvent::AudioOutputState(event));
     s.settle();
 }
@@ -118,7 +118,7 @@ fn a_plugins_options_are_changed_and_kept() {
 }
 
 fn turn(s: &Screen, on: bool) {
-    let events = s.rt.state.backend.events.clone();
+    let events = s.seen_app().backend.events.clone();
     let id = "fake-source".to_string();
     s.wait(plugins::plugins_set_enabled(events, id, on, &s.state()))
         .unwrap();

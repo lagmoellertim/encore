@@ -26,12 +26,14 @@ try {
   await tools.press({ keys: ['ArrowRight'] });
   await tools.settle();
   assert.notEqual((await tools.readScreen()).focused_element?.key, first.key);
-  await tools.press({ keys: ['/', 'zzz'] });
-  await tools.waitFor('the typed text', async () => (await tools.readScreen()).visible_text?.includes('zzz'));
+  await tools.press({ keys: ['/', 'take on'] });
+  await tools.waitFor('the typed text', async () => (await tools.readScreen()).visible_text?.includes('take on'));
   await tools.press({ keys: ['Escape'] });
   await tools.settle();
   await tools.pressPad({ button: 'east' });
   await on('main-menu');
+
+  assert.ok((await tools.parts()).some((p) => p.key && p.visible[2] > 0));
 
   const clicked = await tools.click({ text: 'Settings' });
   assert.ok(clicked.ok, clicked.message);

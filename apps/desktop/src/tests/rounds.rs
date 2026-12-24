@@ -1,8 +1,8 @@
 //! Whole songs, sung by a fake mic that plays a recording in time with the song.
 
 use super::{own, Home, Screen};
+use crate::drive::Key::{self, Enter};
 use crate::shell::{ScreenRoute, TabRoute};
-use rune::Key::{self, Enter};
 
 /// The two notes of the recording: A4 from 0.5 s, C4 from 1.5 s.
 const CHART: &str = "#TITLE:Two Notes\n#ARTIST:Encore Stars\n#MP3:audio.wav\n#BPM:120\n#GAP:500\n\

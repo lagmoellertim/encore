@@ -1,7 +1,5 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as net from 'node:net';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { ensureTestLibrary, isGeneratedLibraryDir } from './song-library.ts';
 import type { AppStartOptions, AppStartResult, AppStatusResult, LogEntry, LogsOptions, LogsResult } from './types.ts';
@@ -14,16 +12,12 @@ export function getAppBinaryPath(): string {
   return path.resolve('target/debug', windows ? 'encore.exe' : 'encore');
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
 /**
- * Starts one Encore and talks to it in two ways: Rune's inspect socket (the screen, keys, mouse, pictures), and
- * lines on its stdin (`apps/desktop/src/debug.rs`: pads, pitches, the state of the backend). The app quits when
- * its stdin closes, so it never outlives this process.
+ * Starts one Encore and talks to it with lines on its stdin and stdout (`apps/desktop/src/debug.rs` has the
+ * commands). The app quits when its stdin closes, so it never outlives this process.
  */
 export class AppController {
   private child: ChildProcess | null = null;
-  private socket = '';
   private startTime = 0;
   private lastExitCode: number | null = null;
   private lastOptions: AppStartOptions = {};
@@ -143,14 +137,7 @@ export class AppController {
       if (o.fake_plugins) env.ENCORE_FAKE_PLUGINS = '1';
       if (o.fake_sources) env.ENCORE_FAKE_SOURCES = '1';
 
-      // Short and in the temp folder: a socket's path has about 100 characters
-      const name = `encore-${process.pid}-${this.nextId++}`;
-      this.socket = windows ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`);
-      const args = ['--inspect-socket', this.socket, '--size', '1280x720', '--scale', '2'];
-      // Without a window it draws in real time; with one it may stay behind the others
-      args.push(o.headless ? '--realtime' : '--inspect-background');
-
-      const child = spawn(binary, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(binary, [], { env, stdio: ['pipe', 'pipe', 'pipe'] });
       this.child = child;
       this.lastExitCode = null;
       this.read(child.stdout);
@@ -166,16 +153,12 @@ export class AppController {
         this.waiting.clear();
       });
 
-      for (;;) {
-        if (!this.child) throw new Error(`Encore quit while starting:\n${this.lastLines()}`);
-        if (Date.now() - began > 60_000 && !(await this.alive())) {
-          await this.stopNow();
-          throw new Error(`Encore did not answer:\n${this.lastLines()}`);
-        }
-        if (await this.alive()) break;
-        await sleep(100);
+      try {
+        await this.command('screen', undefined, 60_000);
+      } catch (e: any) {
+        await this.stopNow();
+        throw new Error(`Encore did not start: ${e.message}\n${this.lastLines()}`, { cause: e });
       }
-      await this.command('screen');
       this.startTime = Date.now();
       return { pid: child.pid ?? 0, build_summary: built, startup_time_ms: this.startTime - began };
     });
@@ -183,15 +166,6 @@ export class AppController {
 
   restart(options: AppStartOptions = {}): Promise<AppStartResult> {
     return this.start(options);
-  }
-
-  private async alive(): Promise<boolean> {
-    try {
-      await this.inspect('hello', {}, 2000);
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   private async stopNow(): Promise<number | null> {
@@ -203,7 +177,6 @@ export class AppController {
       await gone;
       clearTimeout(timer);
     }
-    if (!windows && this.socket) fs.rmSync(this.socket, { force: true });
     return this.lastExitCode;
   }
 
@@ -230,28 +203,6 @@ export class AppController {
         reject: (e) => (clearTimeout(timer), reject(e)),
       });
       this.child.stdin.write(JSON.stringify(args ? { id, cmd, args } : { id, cmd }) + '\n');
-    });
-  }
-
-  /** A method of Rune's inspect socket (JSON-RPC, one line each way). */
-  inspect<T = any>(method: string, params: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      const socket = net.connect(this.socket);
-      const parts: Buffer[] = [];
-      const end = (fn: () => void) => {
-        socket.destroy();
-        fn();
-      };
-      socket.setTimeout(timeoutMs, () => end(() => reject(new Error(`Encore did not answer ${method}`))));
-      socket.on('error', (e) => end(() => reject(e)));
-      socket.on('close', () => reject(new Error(`Encore closed the connection during ${method}`)));
-      socket.on('connect', () => socket.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n'));
-      socket.on('data', (chunk: Buffer) => {
-        parts.push(chunk);
-        if (chunk[chunk.length - 1] !== 0x0a) return;
-        const reply = JSON.parse(Buffer.concat(parts).toString('utf8'));
-        end(() => (reply.error ? reject(new Error(`${method}: ${reply.error.message}`)) : resolve(reply.result)));
-      });
     });
   }
 
