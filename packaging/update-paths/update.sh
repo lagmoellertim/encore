@@ -172,13 +172,14 @@ grep -a updates "$LOG" || true
 echo "updated from $FROM ($HOW), and the new version runs"
 pkill -x 'encore|AppRun' || true
 
-# The updated copy is used for an evening, and removed
+# The updated copy is used for an evening, and removed. The Flatpak sees no /tmp of ours, and only writes pictures to
+# what is the folder for temporary files in there.
 sleep 2
 case $HOW in
-  flatpak) copy=(--encore flatpak --encore-arg=run "--encore-arg=--filesystem=$RUNNER_TEMP" "--encore-arg=--env=TMPDIR=$RUNNER_TEMP" "--encore-arg=$ID") ;;
+  flatpak) copy=(--work "$RUNNER_TEMP" --encore flatpak --encore-arg=run "--encore-arg=--filesystem=$RUNNER_TEMP" "--encore-arg=--env=TMPDIR=$RUNNER_TEMP" "--encore-arg=$ID") ;;
   *) if [[ $(uname) == Darwin ]]; then copy=(--encore /Applications/Encore.app/Contents/MacOS/encore); else copy=(--encore "$APP"); fi ;;
 esac
-uv run --project tests/app pytest tests/app --slow --out "$PICTURES/evening" --work "$RUNNER_TEMP" --expect-version "$VERSION" "${copy[@]}"
+uv run --project tests/app pytest tests/app --slow --out "$PICTURES/evening" --expect-version "$VERSION" "${copy[@]}"
 case $HOW in
   homebrew)
     HOMEBREW_NO_AUTO_UPDATE=1 brew uninstall --cask encore
