@@ -30,8 +30,8 @@ export function encodePng(width: number, height: number, rgb: Buffer): Buffer {
   ]);
 }
 
-/** Decodes the 8-bit, non-interlaced RGB or RGBA PNGs that the app's pictures are, dropping alpha. */
-export function decodePng(png: Buffer): { width: number; height: number; rgb: Buffer } {
+/** Decodes the 8-bit, non-interlaced RGB or RGBA PNGs that WebDriver screenshots are, dropping alpha. */
+function decodePng(png: Buffer): { width: number; height: number; rgb: Buffer } {
   let width = 0;
   let height = 0;
   let channels = 0;

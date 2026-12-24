@@ -66,8 +66,8 @@ async function main() {
   console.log('===> [3/4] Typechecking, linting and formatting of the TypeScript code...');
   execSync('just typecheck lint format-check-web', { stdio: 'inherit', env });
 
-  console.log('===> [4/4] Driving the app with the dev harness...');
-  execSync('just test-harness', { stdio: 'inherit', env });
+  console.log('===> [4/4] Driving the app...');
+  execSync('just test-app', { stdio: 'inherit', env });
 
   console.log('===> All verification checks PASSED!');
 }

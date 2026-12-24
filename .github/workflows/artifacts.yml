@@ -92,6 +92,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       # rust-toolchain.toml pins the toolchain; the target goes onto that one.
       - name: Install Rust
         run: rustup target add ${{ matrix.target }}
@@ -121,8 +124,8 @@ jobs:
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/encore-$VERSION-macos-${{ matrix.label }}.dmg"
           app="$RUNNER_TEMP/dmg/Encore.app/Contents/MacOS/encore"
-          node tools/dev-harness/package-suite.ts --version "$VERSION" --out try --slow -- \
-            arch ${{ matrix.label == 'x64' && '-x86_64' || '-arm64' }} "$app"
+          uv run --project tests/app pytest tests/app --slow --out try --expect-version "$VERSION" \
+            --encore arch --encore-arg=${{ matrix.label == 'x64' && '-x86_64' || '-arm64' }} "--encore-arg=$app"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -150,9 +153,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          node-version: 24
+          enable-cache: false
       - uses: actions/download-artifact@v8
         with:
           pattern: macos-app-*
@@ -173,7 +176,8 @@ jobs:
           app="$RUNNER_TEMP/dmg/Encore.app/Contents/MacOS/encore"
           lipo -archs "$app"
           for arch in arm64 x86_64; do
-            node tools/dev-harness/package-suite.ts --version "$VERSION" --out "try/$arch" --slow -- arch "-$arch" "$app"
+            uv run --project tests/app pytest tests/app --slow --out "try/$arch" --expect-version "$VERSION" \
+              --encore arch "--encore-arg=-$arch" "--encore-arg=$app"
           done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -268,9 +272,9 @@ jobs:
             runner: windows-11-arm
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          node-version: 24
+          enable-cache: false
       - uses: actions/download-artifact@v8
         with:
           name: artifacts-windows-${{ matrix.label }}
@@ -283,7 +287,7 @@ jobs:
           Get-ChildItem "$env:LOCALAPPDATA\Encore" | Format-Table Length, Name
       - name: Play an evening on it
         shell: pwsh
-        run: node tools/dev-harness/package-suite.ts --version $env:VERSION --out try --slow -- "$env:LOCALAPPDATA\Encore\encore.exe"
+        run: uv run --project tests/app pytest tests/app --slow --out try --expect-version $env:VERSION --encore "$env:LOCALAPPDATA\Encore\encore.exe"
       - name: Remove Encore
         shell: pwsh
         run: |
@@ -327,6 +331,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       # rust-toolchain.toml pins the toolchain; the target goes onto that one.
       - name: Install Rust
         run: rustup target add ${{ matrix.target }}
@@ -394,9 +401,9 @@ jobs:
       - name: Install what a desktop has
         run: ${{ matrix.setup }}
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          node-version: 24
+          enable-cache: false
       - uses: actions/download-artifact@v8
         with:
           name: artifacts-linux-x86_64
@@ -430,9 +437,9 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          node-version: 24
+          enable-cache: false
       - uses: actions/download-artifact@v8
         with:
           name: artifacts-linux-${{ matrix.arch }}
@@ -486,8 +493,9 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends xvfb
           # The sandbox sees no /tmp of ours: everything the suite makes goes where it may look
-          dbus-run-session -- packaging/virtual-screen.sh node tools/dev-harness/package-suite.ts --version "$VERSION" \
-            --out try --work "$RUNNER_TEMP" --slow -- flatpak run --socket=x11 "--filesystem=$RUNNER_TEMP" de.lagmoellertim.encore
+          dbus-run-session -- packaging/virtual-screen.sh uv run --project tests/app pytest tests/app --slow \
+            --out try --work "$RUNNER_TEMP" --expect-version "$VERSION" --encore flatpak --encore-arg=run \
+            --encore-arg=--socket=x11 "--encore-arg=--filesystem=$RUNNER_TEMP" --encore-arg=de.lagmoellertim.encore
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

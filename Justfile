@@ -78,11 +78,6 @@ clippy: onnxruntime
 typecheck:
     pnpm exec tsc -p tsconfig.json --noEmit
 
-# Play an evening on a finished Encore, such as an installed one (e.g. `just test-package /Applications/Encore.app/Contents/MacOS/encore`)
-[group('test')]
-test-package *program:
-    node tools/dev-harness/package-suite.ts -- {{ program }}
-
 # Check that the release build has nothing of the debug builds
 [group('check')]
 check-release *args:
@@ -97,10 +92,10 @@ check-release *args:
 test crate="": onnxruntime
     cargo test {{ if crate == "" { "--workspace" } else { "-p " + crate } }}
 
-# Try every tool of the dev harness on a running Encore, without a window
+# Use a running Encore as a person does: this checkout's, or a finished one (`just test-app --encore <program>`)
 [group('test')]
-test-harness:
-    node tools/dev-harness/selftest.ts
+test-app *args:
+    uv run --project tests/app pytest tests/app {{ args }}
 
 # Run all checks and tests, and check that generated files are fresh
 [group('test')]

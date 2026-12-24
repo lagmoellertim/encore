@@ -58,3 +58,7 @@ if ($runs.Id -notcontains $front) { throw "the new version isn't in front: $((Ge
 if ($entries.Count -ne 1) { throw "Windows lists Encore $($entries.Count) times" }
 $runs | Stop-Process -Force
 Write-Host 'updated from 0.5.0, and the new version runs'
+
+# The updated copy is used for an evening
+uv run --project tests/app pytest tests/app --slow --out "$folder\evening" --expect-version $env:VERSION --encore $program
+if ($LASTEXITCODE) { throw 'the updated copy failed its tests' }

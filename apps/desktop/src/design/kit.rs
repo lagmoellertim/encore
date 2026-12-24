@@ -85,10 +85,8 @@ pub trait FocusRing {
 
 impl FocusRing for El {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self {
-        let e = self.outline(width, gap, color);
-        #[cfg(debug_assertions)]
-        let e = e.test_id(format!("focus-ring:{}", width + gap));
-        e
+        self.outline(width, gap, color)
+            .test_id(format!("focus-ring:{}", width + gap))
     }
 }
 

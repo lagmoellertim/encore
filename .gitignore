@@ -57,3 +57,8 @@ packaging/flatpak/repo/
 
 # Standalone tarballs
 *.tar.gz
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/

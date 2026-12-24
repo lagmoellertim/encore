@@ -18,10 +18,6 @@ export interface AppStartOptions {
   fake_plugins?: boolean;
   fake_sources?: boolean;
   rebuild?: boolean;
-  /** Another Encore than this checkout's debug build, such as an installed one: the program and its arguments. */
-  program?: string[];
-  /** How long Encore may take to start. */
-  start_ms?: number;
 }
 
 export interface AppStartResult {

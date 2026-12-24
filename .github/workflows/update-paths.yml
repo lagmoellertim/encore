@@ -1,7 +1,7 @@
 name: Update paths
 
 # Takes a real 0.5.0, the last release with Tauri, to the newest packages of this branch in every way it can update, and
-# the new app through Homebrew and Flatpak. Nothing is published: github.com, the tap and the Flatpak repository are
+# the new app through Homebrew and Flatpak. The updated copy then goes through tests/app. Nothing is published: github.com, the tap and the Flatpak repository are
 # stand-ins on the test machine (packaging/update-paths).
 on:
   push:
@@ -46,6 +46,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - name: Get 0.5.0 and the newest packages
         run: |
           # The newest build that got as far as signing its packages

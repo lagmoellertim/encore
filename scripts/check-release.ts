@@ -4,7 +4,7 @@
  * Encore Release Build Check
  * A released Encore has no debug switches (ENCORE_DEBUG_…), nothing that records the microphones or the sound, and none
  * of the tests' plugins and models. What it does have for tests, and that nobody else can use it, is checked by
- * tools/dev-harness/package-suite.ts.
+ * tests/app.
  *
  * Usage: node scripts/check-release.ts [program]
  *   program  an Encore built for release; without it, it is built first (`just build`)

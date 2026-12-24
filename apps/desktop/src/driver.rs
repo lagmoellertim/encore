@@ -1,4 +1,4 @@
-//! Drives a running Encore, for `tools/dev-harness`: one channel for everything, whatever draws the screen. The packages
+//! Drives a running Encore, for `tests/app` and `tools/dev-harness`: one channel for everything, whatever draws the screen. The packages
 //! have it too, so the tests can try exactly what people install.
 //!
 //! Started with `--test-driver`, each line on stdin is `{"id": 1, "cmd": "press", "args": {"key": "Enter"}}` and is
@@ -14,7 +14,7 @@
 //! - Rune's own developer options and the tests' environment variables do nothing without it
 //!   ([`close_other_ways_in`], [`start_args`]).
 //!
-//! `tools/dev-harness/package-suite.ts` checks these on every package.
+//! `tests/app/test_released.py` checks these on every package.
 
 use crate::app::EncoreApp;
 use crate::backend::events::AppEvent;

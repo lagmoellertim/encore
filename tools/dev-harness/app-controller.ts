@@ -103,10 +103,9 @@ export class AppController {
       await this.stopNow();
 
       const began = Date.now();
-      const wantsBuild = !o.program && o.rebuild && !process.env.ENCORE_SKIP_BUILD;
-      const built = wantsBuild ? this.build(o) : 'No rebuild requested';
-      const [binary, ...args] = o.program ?? [getAppBinaryPath()];
-      if (!o.program && !fs.existsSync(binary)) throw new Error(`Binary not found at ${binary}`);
+      const built = o.rebuild && !process.env.ENCORE_SKIP_BUILD ? this.build(o) : 'No rebuild requested';
+      const binary = getAppBinaryPath();
+      if (!fs.existsSync(binary)) throw new Error(`Binary not found at ${binary}`);
 
       const library = path.resolve(o.library_dir ?? 'target/test-songs');
       if (isGeneratedLibraryDir(library)) ensureTestLibrary(library, o.library_size);
@@ -137,7 +136,7 @@ export class AppController {
       if (o.fake_plugins) env.ENCORE_FAKE_PLUGINS = '1';
       if (o.fake_sources) env.ENCORE_FAKE_SOURCES = '1';
 
-      const child = spawn(binary, [...args, '--test-driver'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(binary, ['--test-driver'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
       this.child = child;
       this.lastExitCode = null;
       this.read(child.stdout);
@@ -154,7 +153,7 @@ export class AppController {
       });
 
       try {
-        await this.command('screen', undefined, o.start_ms ?? 60_000);
+        await this.command('screen', undefined, 60_000);
       } catch (e: any) {
         await this.stopNow();
         throw new Error(`Encore did not start: ${e.message}\n${this.lastLines()}`, { cause: e });
