@@ -114,6 +114,25 @@ Check 'ends without an error' ((Run $Setup '/SILENT') -eq 0)
 Check 'the running one was closed' (-not (Get-Process -Id $old -ErrorAction SilentlyContinue))
 Check 'without /R nothing starts' (-not (Test-Path $started))
 
+Write-Host 'An update, with another program in front'
+$front = Add-Type -PassThru -Namespace Test -Name Front -MemberDefinition '
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+function In-Front { $id = 0; [void]$front::GetWindowThreadProcessId($front::GetForegroundWindow(), [ref]$id); $id }
+$other = Start-Process notepad -PassThru
+Wait-For { $other.Refresh(); $other.MainWindowHandle -ne 0 } 10 | Out-Null
+[void](New-Object -ComObject WScript.Shell).AppActivate($other.Id); Start-Sleep 1
+Write-Host "  in front before: $((Get-Process -Id (In-Front)).Name)"
+$p = Start-Process $Setup -ArgumentList '/P /UPDATE /R' -PassThru
+$came = Wait-For { (Windows-Of-Setup).Id -contains (In-Front) } 20
+Shot 'update-in-front'
+Check 'the update ends' ($p.WaitForExit(120000))
+Check 'Encore starts again' (Wait-For { Test-Path $started })
+# Not on ARM: the first-run page again
+if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { Check 'Setup came in front' $came }
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-Encore
+
 Write-Host 'The uninstaller by hand'
 Start-Process "$default\unins000.exe"
 Check 'it asks' (Wait-For { Windows-Of-Setup })

@@ -381,19 +381,19 @@ begin
   end;
 end;
 
-procedure SendKey(Key, Scan: Byte; Flags, Extra: DWORD); external 'keybd_event@user32.dll stdcall';
+procedure SendMouse(Flags, DX, DY, Data, Extra: DWORD); external 'mouse_event@user32.dll stdcall';
 function BringToFront(Window: HWND): BOOL; external 'SetForegroundWindow@user32.dll stdcall';
 
 // The Encore that started this update has closed, and Windows gave the front to some other program. It lets a program take
-// it back only right after a key was pressed, so press Alt (18; 2 is letting go). What Setup starts then comes in front too.
+// it back only right after input of its own, so move the mouse (1) by nothing. A key won't do: Alt opens the window's menu,
+// and Setup waits there. What Setup starts comes in front too.
 procedure ComeForward;
 begin
   if WizardSilent or not HasOption('/UPDATE') then
     Exit;
-  SendKey(18, 0, 0, 0);
+  SendMouse(1, 0, 0, 0, 0);
   if not BringToFront(WizardForm.Handle) then
     Log('Windows kept another program in front');
-  SendKey(18, 0, 2, 0);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
