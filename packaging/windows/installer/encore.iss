@@ -76,6 +76,10 @@ UninstallAppFullTitle=Encore
 ConfirmUninstall=Remove Encore from this PC? Your songs stay.
 UninstalledAll=Encore was removed.
 
+[Dirs]
+; Setup removes only folders it made: also one from the earlier installer, once it's empty
+Name: "{app}"; Flags: uninsalwaysuninstall
+
 [Files]
 Source: "{#Files}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -252,6 +256,23 @@ begin
     Result := MsgBox('Encore is running. Close it and go on?', mbConfirmation, MB_OKCANCEL) = IDOK;
 end;
 
+var
+  BarDone: TBitmapImage;
+  BarWidth: Integer;
+
+// A strip of one colour ($BBGGRR). The system's bar is green, and the dark style takes no other colour.
+function Strip(const Color: TColor; const Width: Integer): TBitmapImage;
+begin
+  Result := TBitmapImage.Create(WizardForm);
+  Result.Parent := WizardForm;
+  Result.Bitmap.Width := 1;
+  Result.Bitmap.Height := 1;
+  Result.Bitmap.Canvas.Brush.Color := Color;
+  Result.Bitmap.Canvas.FillRect(Rect(0, 0, 1, 1));
+  Result.Stretch := True;
+  Result.SetBounds((WizardForm.ClientWidth - BarWidth) div 2, MulDiv(WizardForm.ClientHeight, 292, 360), Width, ScaleY(4));
+end;
+
 procedure InitializeWizard;
 var
   Line: TNewStaticText;
@@ -267,11 +288,15 @@ begin
   Line.Left := (WizardForm.ClientWidth - Line.Width) div 2;
   Line.Top := MulDiv(WizardForm.ClientHeight, 262, 360);
 
-  WizardForm.ProgressGauge.Parent := WizardForm;
-  WizardForm.ProgressGauge.Width := MulDiv(WizardForm.ClientWidth, 260, 497);
-  WizardForm.ProgressGauge.Height := ScaleY(6);
-  WizardForm.ProgressGauge.Left := (WizardForm.ClientWidth - WizardForm.ProgressGauge.Width) div 2;
-  WizardForm.ProgressGauge.Top := MulDiv(WizardForm.ClientHeight, 292, 360);
+  BarWidth := MulDiv(WizardForm.ClientWidth, 260, 497);
+  Strip($24262A, BarWidth);
+  BarDone := Strip($264AEC, 0);
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    BarDone.Width := Round(BarWidth * (CurProgress / MaxProgress));
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
