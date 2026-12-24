@@ -7,7 +7,7 @@ set -euo pipefail
 FILES=$(cd "$1" && pwd) PACKAGE=$2 PICTURE=$3
 PORT=8123
 if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
-  exec xvfb-run -a -s '-screen 0 1280x720x24' "$0" "$@"
+  exec xvfb-run -a -s '-noreset -screen 0 1280x720x24' "$0" "$@"
 fi
 # xvfb-run waits only a moment for its screen: go on when it answers
 if [[ $(uname) == Linux ]]; then
