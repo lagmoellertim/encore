@@ -256,27 +256,86 @@ begin
     Result := MsgBox('Encore is running. Close it and go on?', mbConfirmation, MB_OKCANCEL) = IDOK;
 end;
 
-var
-  BarDone: TBitmapImage;
-  BarWidth: Integer;
+const
+  // $BBGGRR
+  BackColor = $0A0A0A;
+  TrackColor = $24262A;
+  DoneColor = $264AEC;
 
-// A strip of one colour ($BBGGRR). The system's bar is green, and the dark style takes no other colour.
-function Strip(const Color: TColor; const Width: Integer): TBitmapImage;
 var
-  Pixel: TRect;
+  Bar: TBitmapImage;
+  BarFilled: Integer;
+
+// Between two colours: 0 is From, 64 is To
+function Mix(const From, Into: TColor; const Share: Integer): TColor;
+var
+  I, Shift, A, B: Integer;
 begin
-  Pixel.Left := 0;
-  Pixel.Top := 0;
-  Pixel.Right := 1;
-  Pixel.Bottom := 1;
-  Result := TBitmapImage.Create(WizardForm);
-  Result.Parent := WizardForm;
-  Result.Bitmap.Width := 1;
-  Result.Bitmap.Height := 1;
-  Result.Bitmap.Canvas.Brush.Color := Color;
-  Result.Bitmap.Canvas.FillRect(Pixel);
-  Result.Stretch := True;
-  Result.SetBounds((WizardForm.ClientWidth - BarWidth) div 2, MulDiv(WizardForm.ClientHeight, 292, 360), Width, ScaleY(4));
+  Result := 0;
+  for I := 0 to 2 do
+  begin
+    Shift := I * 8;
+    A := (From shr Shift) and $FF;
+    B := (Into shr Shift) and $FF;
+    Result := Result or ((A + (B - A) * Share div 64) shl Shift);
+  end;
+end;
+
+// How much of a pixel lies in the round left end of a bar, in 64ths
+function InRoundEnd(const X, Y, Height: Integer): Integer;
+var
+  I, J, DX, DY: Integer;
+begin
+  Result := 0;
+  for I := 0 to 7 do
+    for J := 0 to 7 do
+    begin
+      // In 16ths of a pixel, from the middle of the round end
+      DX := X * 16 + I * 2 + 1 - Height * 8;
+      DY := Y * 16 + J * 2 + 1 - Height * 8;
+      if DX * DX + DY * DY <= Height * Height * 64 then
+        Result := Result + 1;
+    end;
+end;
+
+// The system's bar is green in the dark style and takes no other colour, and its round shapes have
+// jagged edges, so the bar is drawn here: round ends with smooth edges.
+procedure DrawBar(const Filled: Integer);
+var
+  Canvas: TCanvas;
+  Part: TRect;
+  X, Y, W, H, Share: Integer;
+  LeftColor, RightColor: TColor;
+begin
+  Canvas := Bar.Bitmap.Canvas;
+  W := Bar.Bitmap.Width;
+  H := Bar.Bitmap.Height;
+  Part.Left := 0;
+  Part.Top := 0;
+  Part.Right := W;
+  Part.Bottom := H;
+  Canvas.Brush.Color := TrackColor;
+  Canvas.FillRect(Part);
+  Part.Right := Filled;
+  Canvas.Brush.Color := DoneColor;
+  Canvas.FillRect(Part);
+
+  LeftColor := TrackColor;
+  if Filled > 0 then
+    LeftColor := DoneColor;
+  RightColor := TrackColor;
+  if Filled = W then
+    RightColor := DoneColor;
+  for X := 0 to (H + 1) div 2 - 1 do
+    for Y := 0 to H - 1 do
+    begin
+      Share := InRoundEnd(X, Y, H);
+      if (Filled > 0) and (Filled < W) then
+        Canvas.Pixels[Filled - 1 - X, Y] := Mix(TrackColor, DoneColor, Share);
+      Canvas.Pixels[X, Y] := Mix(BackColor, LeftColor, Share);
+      Canvas.Pixels[W - 1 - X, Y] := Mix(BackColor, RightColor, Share);
+    end;
+  Bar.Repaint; // Setup draws nothing by itself while it unpacks a large file
 end;
 
 procedure InitializeWizard;
@@ -297,18 +356,28 @@ begin
   Line.Left := (WizardForm.ClientWidth - Line.Width) div 2;
   Line.Top := MulDiv(WizardForm.ClientHeight, 262, 360);
 
-  BarWidth := MulDiv(WizardForm.ClientWidth, 260, 497);
-  Strip($24262A, BarWidth);
-  BarDone := Strip($264AEC, 0);
+  Bar := TBitmapImage.Create(WizardForm);
+  Bar.Parent := WizardForm;
+  Bar.Bitmap.Width := MulDiv(WizardForm.ClientWidth, 260, 497);
+  Bar.Bitmap.Height := ScaleY(6);
+  Bar.SetBounds((WizardForm.ClientWidth - Bar.Bitmap.Width) div 2, MulDiv(WizardForm.ClientHeight, 292, 360), Bar.Bitmap.Width, Bar.Bitmap.Height);
+  DrawBar(0);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Filled: Integer;
 begin
-  if MaxProgress > 0 then
+  if MaxProgress <= 0 then
+    Exit;
+  // At least as long as it is high, so it starts as a dot
+  Filled := MulDiv(Bar.Bitmap.Width, CurProgress, MaxProgress);
+  if Filled < Bar.Bitmap.Height then
+    Filled := Bar.Bitmap.Height;
+  if Filled <> BarFilled then
   begin
-    BarDone.Width := Round(BarWidth * (CurProgress / MaxProgress));
-    // Setup draws nothing by itself while it unpacks a large file
-    WizardForm.Repaint;
+    BarFilled := Filled;
+    DrawBar(Filled);
   end;
 end;
 
