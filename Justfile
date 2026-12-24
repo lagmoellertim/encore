@@ -89,10 +89,10 @@ typecheck:
 check-view-purity:
     node scripts/check-view-purity.ts
 
-# Check the release build strips every debug command and tool
+# Check that the release build has nothing of the debug builds
 [group('check')]
-check-release: onnxruntime
-    node scripts/check-release.ts
+check-release *args:
+    node scripts/check-release.ts {{ args }}
 
 # ==============================================================================
 # Test
@@ -137,21 +137,17 @@ build-frontend:
     pnpm --filter encore-desktop exec tsc
     pnpm --filter encore-desktop exec vite build
 
-# Build the production frontend and the release binary
+# Build the release binary, as the packages have it
 [group('build')]
-build: onnxruntime build-frontend
-    cargo build --release
-
-# Build installers (e.g. `just bundle`, `just bundle -b dmg`, `just bundle -t universal-apple-darwin`)
-[group('build')]
-bundle *args: onnxruntime
-    pnpm --filter encore-desktop exec tauri build {{ args }}
+build: onnxruntime
+    cargo build --release --locked -p encore
 
 # Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
 [group('build')]
-dmg: onnxruntime
-    pnpm --filter encore-desktop exec tauri build --bundles app
-    packaging/macos/make-dmg.sh target/release/bundle/macos/Encore.app target/Encore.dmg
+dmg: build
+    packaging/fetch-tools.sh {{ arch() }}-apple-darwin target/tools
+    packaging/macos/make-app.sh target/release target/tools "$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)" target/app
+    packaging/macos/make-dmg.sh target/app/Encore.app target/Encore.dmg
 
 # Build the Flatpak bundle (Linux)
 [group('build')]

@@ -105,6 +105,7 @@ jobs:
           OUT=out
           REPO=$OUT/flatpak/repo
           mkdir -p "$OUT/flatpak"
+          cp apps/desktop/icons/128x128.png "$OUT/flatpak/icon.png"
           ostree --repo="$REPO" init --mode=archive-z2
           for bundle in bundles/*.flatpak; do
             flatpak build-import-bundle --gpg-sign="$GPG_KEY" "$REPO" "$bundle"
@@ -112,7 +113,7 @@ jobs:
           flatpak build-update-repo --gpg-sign="$GPG_KEY" --generate-static-deltas --prune \
             --title=Encore --comment='Karaoke game for singing with friends' \
             --homepage="https://github.com/$GH_REPO" \
-            --icon="https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png" \
+            --icon="$BASE_URL/flatpak/icon.png" \
             --default-branch=master "$REPO"
           flatpak repo "$REPO" --branches
 
@@ -129,7 +130,7 @@ jobs:
           Url=$URL
           SuggestRemoteName=encore
           Homepage=https://github.com/$GH_REPO
-          Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
+          Icon=$BASE_URL/flatpak/icon.png
           RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
           IsRuntime=false
           GPGKey=$KEY_B64
@@ -140,7 +141,7 @@ jobs:
           Url=$URL
           Homepage=https://github.com/$GH_REPO
           Comment=Karaoke game for singing with friends
-          Icon=https://raw.githubusercontent.com/$GH_REPO/$TAG/apps/desktop/src-tauri/icons/128x128.png
+          Icon=$BASE_URL/flatpak/icon.png
           GPGKey=$KEY_B64
           EOF
           du -sh "$OUT"
