@@ -48,7 +48,11 @@ jobs:
           node-version: 24
       - name: Get 0.5.0 and the newest packages
         run: |
-          run=$(gh run list --workflow artifacts.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          # The newest build that got as far as signing its packages
+          for run in $(gh run list --workflow artifacts.yml --branch "$GITHUB_REF_NAME" --limit 10 --json databaseId -q '.[].databaseId'); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=artifacts-signatures" -q '[.artifacts[] | select(.expired | not)] | length')
+            if [[ $n != 0 ]]; then break; fi
+          done
           echo "packages of run $run"
           gh run download "$run" -n "artifacts-${{ matrix.packages }}" -D files
           gh run download "$run" -n artifacts-signatures -D files

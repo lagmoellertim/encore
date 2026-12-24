@@ -42,6 +42,11 @@ foreach ($i in 1..180) {
 }
 Start-Sleep 25
 Picture 'new'
+Add-Type -Namespace Test -Name Front -MemberDefinition '
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+$front = 0
+[void][Test.Front]::GetWindowThreadProcessId([Test.Front]::GetForegroundWindow(), [ref]$front)
 $runs = @(Get-Process encore -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id })
 $entries = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { "$($_.DisplayName)" -like 'Encore*' })
 $entries | Format-List PSChildName, DisplayName, DisplayVersion, UninstallString
@@ -49,6 +54,7 @@ Get-Content "$folder\encore.log", "$folder\encore.err" -ErrorAction SilentlyCont
 Get-Content "$env:RUNNER_TEMP\release-page.log" -ErrorAction SilentlyContinue | Select-Object -Last 20
 if (-not $updated) { throw "0.5.0 wasn't replaced, or is still running" }
 if (-not $runs) { throw "the new version isn't running" }
+if ($runs.Id -notcontains $front) { throw "the new version isn't in front: $((Get-Process -Id $front).Name) is" }
 if ($entries.Count -ne 1) { throw "Windows lists Encore $($entries.Count) times" }
 $runs | Stop-Process -Force
 Write-Host 'updated from 0.5.0, and the new version runs'

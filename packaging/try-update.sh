@@ -15,7 +15,7 @@ WORK=$(mktemp -d)
 sed -i.bak -E "s#https://github.com/[^\"]*/#http://127.0.0.1:$PORT/#" "$FILES/latest.json"
 python3 -m http.server $PORT --bind 127.0.0.1 --directory "$FILES" > "${PICTURE%.png}-server.log" 2>&1 &
 server=$!
-trap 'kill $server 2> /dev/null || true; pkill -x encore 2> /dev/null || true; rm -rf "$WORK"' EXIT
+trap 'kill $server 2> /dev/null || true; pkill -x "encore|AppRun" 2> /dev/null || true; rm -rf "$WORK"' EXIT
 
 # The installed copy, marked so that the new one can be told apart
 if [[ $(uname) == Darwin ]]; then
@@ -40,7 +40,8 @@ for _ in $(seq 90); do
 done
 sleep 15
 runs=0
-pgrep -x encore > /dev/null && runs=1
+# An AppImage's process is named after its AppRun
+pgrep -x 'encore|AppRun' > /dev/null && runs=1
 if [[ $(uname) == Darwin ]]; then
   screencapture -x "$PICTURE" || true
   codesign --verify --deep --strict "$WORK/Encore.app"

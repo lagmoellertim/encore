@@ -12,21 +12,24 @@ ID=de.lagmoellertim.encore
 mkdir -p "$PICTURES"
 PICTURES=$(cd "$PICTURES" && pwd)
 if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
-  exec dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' "$0" "$HOW" "$FROM" "$FILES" "$PICTURES"
+  # The bus inside the screen: Flatpak's portal is started by the bus and starts Encore again
+  exec xvfb-run -a -s '-screen 0 1920x1080x24' dbus-run-session -- "$0" "$HOW" "$FROM" "$FILES" "$PICTURES"
 fi
 LOG=$PICTURES/encore.log
 step=0
+# The new AppImage's process is named after its AppRun
+pids() { pgrep -x 'encore|AppRun' || true; }
 fail() { echo "::error::$*"; picture failed; tail -c 5000 "$LOG" || true; tail -n 20 "$RUNNER_TEMP/release-page.log" || true; exit 1; }
 
 if [[ $(uname) == Darwin ]]; then
   picture() { step=$((step + 1)); screencapture -x "$PICTURES/$step-$1.png" || true; }
   key() { case $1 in Return) c=36 ;; Next) c=121 ;; esac; osascript -e "tell application \"System Events\" to key code $c"; }
-  running() { pgrep -x encore > /dev/null; }
+  running() { [[ -n $(pids) ]]; }
 else
   openbox > /dev/null 2>&1 &
   picture() { step=$((step + 1)); import -window root "$PICTURES/$step-$1.png" || true; }
   key() { xdotool key "$1"; }
-  running() { pgrep -x encore > /dev/null; }
+  running() { [[ -n $(pids) ]]; }
 fi
 # within <seconds> <command>...: until it succeeds
 within() { local n=$1; shift; for _ in $(seq "$n"); do if "$@"; then return 0; fi; sleep 1; done; return 1; }
@@ -105,13 +108,16 @@ case $HOW in
     ;;
 esac
 
+new_runs() { local p; for p in $(pids); do case " $old " in *" $p "*) ;; *) return 0 ;; esac; done; return 1; }
+old_gone() { local p; for p in $old; do if kill -0 "$p" 2> /dev/null; then return 1; fi; done; }
+
 if installed; then fail "the new version is there before the update"; fi
 export RUST_LOG=info
 if [[ $FROM == new ]]; then export ENCORE_TRY_UPDATE=http://127.0.0.1:8123/latest.json; fi
 start > "$LOG" 2>&1 &
 unset ENCORE_TRY_UPDATE
 within 60 running || fail "Encore didn't start"
-old=$(pgrep -x encore | sort | tr '\n' ' ')
+old=$(pids | sort | tr '\n' ' ')
 if [[ $FROM != new ]]; then
   sleep 25
   picture menu
@@ -131,9 +137,19 @@ if [[ $FROM != new ]]; then
   sleep 12
   picture installed
   key Return # Restart to finish
+  if [[ $HOW != flatpak ]]; then
+    # 0.5.0 only quits here: its own quitting ends the process before Tauri starts it again. The person opens it.
+    within 30 old_gone || fail "0.5.0 didn't quit"
+    sleep 5
+    if new_runs; then
+      echo "0.5.0 started the new version itself"
+    elif [[ $(uname) == Darwin ]]; then
+      open /Applications/Encore.app
+    else
+      start > "$PICTURES/new.log" 2>&1 &
+    fi
+  fi
 fi
-new_runs() { local p; for p in $(pgrep -x encore); do case " $old " in *" $p "*) ;; *) return 0 ;; esac; done; return 1; }
-old_gone() { local p; for p in $old; do if kill -0 "$p" 2> /dev/null; then return 1; fi; done; }
 within 60 new_runs || fail "the new version wasn't started"
 within 30 old_gone || fail "the old version is still running"
 sleep 15
@@ -143,4 +159,4 @@ if [[ $HOW == flatpak ]]; then flatpak ps --columns=application,commit,runtime; 
 if [[ $(uname) == Darwin ]]; then codesign --verify --deep --strict /Applications/Encore.app; fi
 grep -a updates "$LOG" || true
 echo "updated from $FROM ($HOW), and the new version runs"
-pkill -x encore || true
+pkill -x 'encore|AppRun' || true
