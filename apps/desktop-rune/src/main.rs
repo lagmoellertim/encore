@@ -33,8 +33,8 @@ fn main() {
 
     let spec = AppSpec::<EncoreApp> {
         title: "Encore".into(),
-        size: (1280.0, 720.0),
-        min_size: Some((960.0, 540.0)),
+        size: (1920.0, 1080.0),
+        min_size: Some((1280.0, 720.0)),
         init,
         view,
         scenes: scenes(),
@@ -43,7 +43,7 @@ fn main() {
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("Encore", (1280.0, 720.0), init, view)
+        ..AppSpec::new("Encore", (1920.0, 1080.0), init, view)
     };
     #[cfg(all(debug_assertions, feature = "debug-tools"))]
     if let Ok(names) = std::env::var("ENCORE_DEBUG_GPU_TIMES") {

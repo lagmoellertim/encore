@@ -65,6 +65,8 @@ impl Placing {
 pub struct Placed {
     now: Placing,
     leaving_until: Option<f64>,
+    #[cfg(windows)]
+    has_icon: bool,
 }
 
 /// The system takes about this long to bring a window back from its full-screen space; its frame can't be changed then.
@@ -75,6 +77,10 @@ impl Placed {
     pub fn poll(&mut self, want: Placing, t: f64, tx: &mut rune::Tx) -> bool {
         if is_headless() {
             return false;
+        }
+        #[cfg(windows)]
+        if !self.has_icon {
+            self.has_icon = set_icon();
         }
         if let Some(until) = self.leaving_until {
             if t < until {
@@ -107,6 +113,33 @@ impl Placed {
         }
         true
     }
+}
+
+/// Gives the window the program's own icon for its title bar and Alt+Tab. False while there is no window.
+#[cfg(windows)]
+fn set_icon() -> bool {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the bool below, alive for the whole call; resource 1 is the icon of build.rs.
+        unsafe {
+            if IsWindowVisible(window) != 0 {
+                let program = GetModuleHandleW(std::ptr::null());
+                for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
+                    let icon = LoadImageW(program, 1 as _, IMAGE_ICON, GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED);
+                    SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
+                }
+                *(found as *mut bool) = true;
+            }
+        }
+        1
+    }
+    let mut found = false;
+    // SAFETY: called on the thread of the window, and only for as long as `found` lives.
+    unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), &mut found as *mut bool as isize) };
+    found
 }
 
 #[cfg(not(target_os = "macos"))]
