@@ -27,7 +27,7 @@ use events::AppEvents;
 use std::collections::HashSet;
 
 /// Rich UI view of a library song (works identically with SQLite rows or demo data).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct LibrarySongItem {
     pub id: String,
     pub title: String,
@@ -469,9 +469,10 @@ impl AppBackend {
         let Some(store) = &self.store else {
             return seed_library();
         };
-        let Ok(records) = store.get_all_songs() else {
-            return seed_library();
-        };
+        let records = store.get_all_songs().unwrap_or_else(|e| {
+            tracing::error!("Couldn't read the songs: {e}");
+            Vec::new()
+        });
         let favs: HashSet<String> = store
             .list_favorites()
             .map(|v| v.into_iter().map(|f| f.song_id).collect())

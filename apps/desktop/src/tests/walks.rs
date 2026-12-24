@@ -9,7 +9,7 @@ use crate::input::InputDevice;
 use crate::mics::{Mic, MicColor, MicStatus, MicsChangedEvent};
 use crate::screens;
 use crate::screens::sing::SingSinger;
-use crate::shell::{TabRoute, ToastKind};
+use crate::shell::{ScreenRoute, TabRoute, ToastKind};
 use encore_audio::{AudioOutputStateEvent, AudioOutputStatus};
 
 fn key(c: &str) -> Key {
@@ -339,4 +339,34 @@ fn a_smaller_window_keeps_the_screen_and_a_click_opens_a_song() {
         .find(|k| k.contains(&song));
     s.click(&key.expect("the first song's card"));
     assert_eq!(s.name(), "get-ready");
+}
+
+#[test]
+fn the_open_song_stays_when_it_leaves_the_library() {
+    let mut s = on(TabRoute::Library, FULL_HD);
+    let app = s.app();
+    let second = app.songs[app.library.order[1]].clone();
+    s.key(Right);
+    s.key(Enter);
+    assert_eq!(s.name(), "get-ready");
+    s.says(&second.title);
+    let mut others = s.app().songs.clone();
+    others.retain(|o| o.id != second.id);
+    s.app().take_songs(others);
+    s.settle();
+    s.says(&second.title);
+
+    s.app().take_songs(Vec::new());
+    s.settle();
+    s.says(&second.title);
+    s.key(key("m"));
+    assert_eq!(s.name(), "sing");
+    assert_eq!(s.app().active_song().id, second.id);
+    let ended = ScreenRoute::Results {
+        result_id: "r".into(),
+        song_id: second.id.clone(),
+    };
+    s.app().shell.route = ended;
+    s.settle();
+    assert_eq!(s.app().active_song().title, second.title);
 }

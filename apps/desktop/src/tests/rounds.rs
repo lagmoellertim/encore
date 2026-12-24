@@ -86,3 +86,25 @@ fn a_mic_nobody_sings_into_hits_no_note() {
     // The singers are heard at half volume until somebody changes it
     assert_eq!(s.app().backend.settings.voice_volume, 0.5);
 }
+
+#[test]
+fn the_last_song_can_go_while_it_is_open() {
+    let Some(_) = own::run() else {
+        let home = Home::of(module_path!(), "the_last_song_can_go_while_it_is_open");
+        home.song("Two Notes", CHART);
+        return home.run("go", &[]);
+    };
+    let mut s = Screen::real();
+    s.until("song", 10, |s| s.app().songs.len() == 1);
+    s.app().switch_tab(TabRoute::Library);
+    s.settle();
+    s.key(Enter);
+    assert_eq!(s.name(), "get-ready");
+    let audio = s.app().songs[0].audio_path.clone().unwrap();
+    std::fs::remove_dir_all(std::path::Path::new(&audio).parent().unwrap()).unwrap();
+    s.app().backend.rescan_library_live();
+    s.until("empty library", 10, |s| s.app().songs.is_empty());
+    s.says("Two Notes");
+    s.key(Key::Escape);
+    assert_eq!(s.name(), "library");
+}

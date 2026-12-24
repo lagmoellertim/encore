@@ -755,7 +755,10 @@ pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
         t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
         (t ^ (t >> 14)) as f64 / 4_294_967_296.0
     };
-    let song = app.songs[((seed / 7) % app.songs.len() as u64) as usize].clone();
+    let songs = app.songs.len().max(1) as u64;
+    let Some(song) = app.songs.get(((seed / 7) % songs) as usize).cloned() else {
+        return;
+    };
     let roll = 1 + (r() * 4.0) as usize;
     let mut names = vec![
         "Mila", "Jonas", "Ava", "Theo", "Lena", "Noah", "Ida", "Finn", "Zoe", "Emil", "Clara",

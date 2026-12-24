@@ -89,6 +89,8 @@ pub struct EncoreApp {
     pub quitting: Option<f64>,
     pub file_picker: Option<FilePickerState>,
     pub active_song_id: String,
+    /// The active song as it was when it left the library: its screens show it until they close.
+    gone_song: LibrarySongItem,
     pub kitchen_sink: bool,
     pub ks: KitchenSinkState,
     pub last_t: f64,
@@ -165,6 +167,7 @@ impl EncoreApp {
             quitting: None,
             file_picker: None,
             active_song_id,
+            gone_song: Default::default(),
             kitchen_sink: false,
             ks: KitchenSinkState::default(),
             last_t: 0.0,
@@ -207,13 +210,17 @@ impl EncoreApp {
         self.songs
             .iter()
             .find(|s| s.id == self.active_song_id)
-            .or_else(|| self.songs.first())
-            .expect("library has at least one song")
+            .unwrap_or(&self.gone_song)
     }
 
     /// Reloads the songs and the library's shelf from the store.
     pub fn reload_songs(&mut self) {
         let songs = self.backend.load_library_songs();
+        self.take_songs(songs);
+    }
+
+    pub fn take_songs(&mut self, songs: Vec<LibrarySongItem>) {
+        self.gone_song = self.active_song().clone();
         self.library.refresh(&self.backend, &songs);
         self.songs = songs;
     }
