@@ -226,6 +226,7 @@ impl AppBackend {
                 .build()
                 .expect("failed to start Tokio runtime"),
         );
+        video::set_runtime(rt.handle().clone());
 
         let db_path = data_dir.join("encore.db");
         let store = Store::open(&db_path).expect("error initializing SQLite store");

@@ -307,6 +307,9 @@ pub struct SingRuntimeState {
     pub waiting_for_split: Option<f64>,
     /// When the mouse last did something: a still one is hidden after 3 s.
     pub mouse_at: f64,
+    /// The `mouse_at` the cursor was last put away for (macOS).
+    #[cfg(target_os = "macos")]
+    put_away_for: f64,
     /// Where each score pill is (window points), for the flight out of Get Ready.
     pub card_rects: HashMap<u32, [f32; 4]>,
     /// The last clock tick (seconds), the time base for the rating pops.
@@ -373,6 +376,8 @@ impl Default for SingRuntimeState {
             voiced: HashMap::new(),
             waiting_for_split: None,
             mouse_at: 0.0,
+            #[cfg(target_os = "macos")]
+            put_away_for: f64::NAN,
             now: 0.0,
             ratings: HashMap::new(),
             count_until: None,
@@ -534,9 +539,18 @@ impl SingRuntimeState {
         self.live_time.set(format_minutes(position_ms));
     }
 
+    /// A still mouse goes from view while singing (useIdleCursor.ts).
+    fn mouse_is_idle(&self) -> bool {
+        !self.paused_menu && self.now - self.mouse_at > 3.0
+    }
+
     /// Runs the clock on from the last report and shows the video frame for it.
     pub fn tick_clock(&mut self, t: f64) {
         self.now = t;
+        #[cfg(target_os = "macos")]
+        if self.mouse_is_idle() && self.put_away_for != self.mouse_at && crate::backend::window::hide_still_cursor() {
+            self.put_away_for = self.mouse_at;
+        }
         if self.playing && !self.paused_menu {
             let ahead = ((t - self.pos_at).clamp(0.0, 0.25)) * 1000.0;
             let to = self.pos_ms + ahead;
@@ -545,7 +559,7 @@ impl SingRuntimeState {
         }
         self.throw_particles(t);
         if let Some(vs) = &self.video_stream {
-            vs.present_for_song_ms(self.song_ms);
+            vs.present_for_song_ms(self.song_ms, (stage_w(), stage_h()), self.still);
         }
     }
 
@@ -581,7 +595,7 @@ impl SingRuntimeState {
         self.pos_ms = self.song_ms;
         self.live_time.set(format_minutes(self.song_ms));
         if let Some(vs) = &self.video_stream {
-            vs.present_for_song_ms(self.song_ms);
+            vs.present_for_song_ms(self.song_ms, (stage_w(), stage_h()), self.still);
         }
     }
 
@@ -1008,9 +1022,19 @@ fn display_line(line: &Line) -> Vec<String> {
 fn backdrop(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, st: &SingRuntimeState) -> El {
     let (sw, sh) = (m.px(stage_w()), m.px(stage_h()));
     let mut b = el().key("encs_backdrop").size(sw, sh).absolute(0.0, 0.0).fill(hex("#07051A")).clip_rounded(0.0);
-    let video = st.video_on.then_some(()).and(st.video_stream.as_ref());
+    let video = st.video_on.then_some(()).and(st.video_stream.as_ref()).filter(|v| !v.gave_up_waiting());
     if let Some(vs) = video {
-        b = b.child(el().key("encs_video").size(sw, sh).absolute(0.0, 0.0).native_surface(vs.surface(), SurfaceFit::Fill));
+        // A picture of about the screen's shape fills it; any other is whole, with its own soft blur in the room left
+        // free, and fades into it over 28 px
+        let fit = vs.fitted((stage_w(), stage_h())).filter(|f| !f.fills());
+        let mut picture = el().key("encs_video").size(sw, sh).absolute(0.0, 0.0);
+        if let Some(f) = fit {
+            let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
+            b = b.child(el().key("encs_video_soft").size(cw, ch).absolute((sw - cw) / 2.0, (sh - ch) / 2.0).native_surface(vs.soft_surface(), SurfaceFit::Fill));
+            picture = el().key("encs_video").size(m.px(f.w), m.px(f.h)).absolute(m.px(f.x), m.px(f.y));
+            picture = if f.x >= 0.5 { picture.mask_fade_x(28.0 / f.w, 28.0 / f.w) } else { picture.mask_fade_y(28.0 / f.h, 28.0 / f.h) };
+        }
+        b = b.child(picture.native_surface(vs.surface(), SurfaceFit::Fill));
     } else if let Some(cover) = song.cover_path.as_deref().and_then(|p| assets.load_cover(p)) {
         let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
         b = b.child(
@@ -1961,8 +1985,8 @@ pub fn render(
         root = root.child(pause_menu(m, input, song, st));
     }
     // No grain on Sing (`data-bg="plain"`)
-    // A still mouse fades from view while singing
-    if !st.paused_menu && st.now - st.mouse_at > 3.0 {
+    // On a Mac the system hides it (`tick_clock`)
+    if cfg!(not(target_os = "macos")) && st.mouse_is_idle() {
         root = root.cursor(Cursor::Hidden);
     }
     stage_shell(assets, false, root)

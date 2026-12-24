@@ -138,16 +138,21 @@ impl Placed {
 fn dress() -> bool {
     use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId};
+    use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
         // SAFETY: `found` is the bool below, alive for the whole call; resource 1 is the icon of build.rs.
         unsafe {
-            if IsWindowVisible(window) != 0 {
+            let mut owner = 0;
+            GetWindowThreadProcessId(window, &mut owner);
+            if owner == GetCurrentProcessId() && IsWindowVisible(window) != 0 {
                 let program = GetModuleHandleW(std::ptr::null());
                 for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
                     let icon = LoadImageW(program, 1 as _, IMAGE_ICON, GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED);
+                    if icon == 0 {
+                        tracing::warn!("encore.exe's icon can't be read: {}", std::io::Error::last_os_error());
+                    }
                     SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
                 }
                 // 0x00BBGGRR: the stage (#14110f) and ivory (#f4efe6) of design/tokens.rs
@@ -164,8 +169,9 @@ fn dress() -> bool {
         1
     }
     let mut found = false;
-    // SAFETY: called on the thread of the window, and only for as long as `found` lives.
-    unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), &mut found as *mut bool as isize) };
+    // All windows there are: Rune's belongs to another thread of this program.
+    // SAFETY: `each` is only called during this call, while `found` lives.
+    unsafe { EnumWindows(Some(each), &mut found as *mut bool as isize) };
     found
 }
 
@@ -209,6 +215,18 @@ fn borderless(on: bool) -> bool {
     }
     window.makeFirstResponder(keys.as_deref());
     true
+}
+
+/// Puts the mouse cursor away until the mouse moves. The system itself brings it back then, whichever app is in front:
+/// a cursor hidden by the window stayed hidden over it after a switch to another app. False when it couldn't yet.
+#[cfg(target_os = "macos")]
+pub fn hide_still_cursor() -> bool {
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+    let active = objc2_app_kit::NSApplication::sharedApplication(mtm).isActive();
+    if active {
+        objc2_app_kit::NSCursor::setHiddenUntilMouseMoves(true);
+    }
+    active
 }
 
 #[cfg(test)]
