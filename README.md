@@ -139,7 +139,6 @@ Run `just` to list every recipe, and `just ci` to run the checks CI runs.
 ```text
 encore/
 ├── apps/desktop-rune/   # The app: a native Rust app, its screens drawn with Rune
-├── apps/desktop/        # The web components of the app before it, for the design workbench
 ├── crates/
 │   ├── encore-audio/    # Mic capture, playback, video, DSP and key shifting
 │   ├── encore-core/     # UltraStar parser, pitch detection and scoring

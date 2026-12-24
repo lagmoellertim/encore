@@ -6,7 +6,7 @@
  * its size limit (scripts/prune-target.ts), validating:
  * 1. Rust workspace tests (including the pitch golden test, and every scene of the app drawn once)
  * 2. The generated files are fresh: the licence list and the plugin protocol
- * 3. The TypeScript code: types, lint, formatting, unit tests
+ * 3. The TypeScript code: types, lint, formatting
  * 4. The dev harness can start and drive the app
  */
 
@@ -63,8 +63,8 @@ async function main() {
     );
   }
 
-  console.log('===> [3/4] Typechecking, linting, formatting and unit tests of the TypeScript code...');
-  execSync('just typecheck lint format-check-web check-view-purity test-frontend', { stdio: 'inherit', env });
+  console.log('===> [3/4] Typechecking, linting and formatting of the TypeScript code...');
+  execSync('just typecheck lint format-check-web', { stdio: 'inherit', env });
 
   console.log('===> [4/4] Driving the app with the dev harness...');
   execSync('just test-harness', { stdio: 'inherit', env });

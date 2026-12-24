@@ -4,9 +4,7 @@ dist/
 **/dist/
 pnpm-lock.yaml
 Cargo.lock
-apps/desktop/src/ipc/
 protocol/plugin-protocol.openrpc.json
-apps/desktop/src/design-system/**/tokens*
 packaging/**/*.xml
 .prettierrc.json
 # Written by release-please (release-please-config.json).

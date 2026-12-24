@@ -36,7 +36,7 @@ onnxruntime *args:
 
 # Run every check CI runs
 [group('check')]
-ci: format-check lint clippy typecheck check-view-purity test
+ci: format-check lint clippy typecheck test
 
 # Format all Rust and web files
 [group('check')]
@@ -73,16 +73,10 @@ lint-fix:
 clippy: onnxruntime
     cargo clippy --workspace --all-targets -- -D warnings
 
-# Type-check the frontend and the Node scripts
+# Type-check the Node scripts
 [group('check')]
 typecheck:
-    pnpm exec tsc -p apps/desktop/tsconfig.json --noEmit
-    pnpm exec tsc -p tsconfig.node.json --noEmit
-
-# Check that Views never import IPC, services, shell or audio code
-[group('check')]
-check-view-purity:
-    node scripts/check-view-purity.ts
+    pnpm exec tsc -p tsconfig.json --noEmit
 
 # Check that the release build has no debug tools
 [group('check')]
@@ -93,19 +87,10 @@ check-release *args:
 # Test
 # ==============================================================================
 
-# Run the Rust and frontend tests
+# Run the Rust tests, or one crate's (e.g. `just test encore-core`)
 [group('test')]
-test: test-rust test-frontend
-
-# Run the Rust tests, or one crate's (e.g. `just test-rust encore-core`)
-[group('test')]
-test-rust crate="": onnxruntime
+test crate="": onnxruntime
     cargo test {{ if crate == "" { "--workspace" } else { "-p " + crate } }}
-
-# Run the frontend unit tests (`*.test.ts` under apps/desktop/src)
-[group('test')]
-test-frontend:
-    node apps/desktop/scripts/test-unit.ts
 
 # Try every tool of the dev harness on a running Encore, without a window
 [group('test')]
@@ -125,12 +110,6 @@ capture *args:
 # ==============================================================================
 # Build
 # ==============================================================================
-
-# Type-check and build the production frontend
-[group('build')]
-build-frontend:
-    pnpm --filter encore-desktop exec tsc
-    pnpm --filter encore-desktop exec vite build
 
 # Build the release binary, as the packages have it
 [group('build')]

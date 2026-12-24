@@ -54,10 +54,6 @@ Use Conventional Commits, for example:
 
 Do not edit generated files by hand. Regenerate them with their commands instead:
 
-- **TypeScript IPC bindings** (`apps/desktop/src/ipc/bindings.ts`, `apps/desktop/src/ipc/debug_bindings.ts`):
-  ```sh
-  just bindings
-  ```
 - **Plugin protocol OpenRPC document** (`protocol/plugin-protocol.openrpc.json`):
   ```sh
   just plugin-protocol
