@@ -19,36 +19,79 @@ env:
     libasound2t64 libudev1 libwayland-client0 libc6-dbg
 
 jobs:
-  earlier-package:
-    name: XAUTHORITY ${{ matrix.xauthority }}
+  two-threads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb gcc libxcb1-dev libxau-dev
+      - name: Connect from two threads at once
+        run: |
+          cat > two.c <<'EOF'
+          #include <pthread.h>
+          #include <xcb/xcb.h>
+          static pthread_barrier_t both;
+          static void *run(void *x) {
+            pthread_barrier_wait(&both);
+            xcb_disconnect(xcb_connect(0, 0));
+            return x;
+          }
+          int main(void) {
+            pthread_t a, b;
+            pthread_barrier_init(&both, 0, 2);
+            pthread_create(&a, 0, run, 0);
+            pthread_create(&b, 0, run, 0);
+            pthread_join(a, 0);
+            pthread_join(b, 0);
+          }
+          EOF
+          gcc -g two.c -o plain -lxcb -lpthread
+          gcc -g -fsanitize=address two.c -o checked -lxcb -lpthread
+          cat > loop.sh <<'EOF'
+          export HOME=$(mktemp -d) ASAN_OPTIONS=detect_leaks=0
+          for how in unset set; do
+            for program in plain checked; do
+              unset XAUTHORITY; if [[ $how == set ]]; then export XAUTHORITY=$HOME/.Xauthority; fi
+              bad=0
+              for i in $(seq 2000); do ./$program > log 2>&1 || { bad=$((bad + 1)); cp log bad-$how-$program; }; done
+              echo "RESULT $program, XAUTHORITY $how: $bad of 2000 ended badly"
+              if [[ $bad != 0 ]]; then head -n 45 bad-$how-$program; fi
+            done
+          done
+          EOF
+          packaging/virtual-screen.sh bash loop.sh
+
+  encore:
+    name: Encore, machine ${{ matrix.machine }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        xauthority: [unset, set]
+        machine: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
           gh run download 51595041977 -n artifacts-linux-x86_64 -D dist
           tar -xzf dist/*.tar.gz
+          grep -m1 "model name" /proc/cpuinfo
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Start it 150 times
+      - name: Start it, in turns
         run: |
           cat > loop.sh <<'EOF'
-          crashes=0
-          for i in $(seq 150); do
-            export HOME=$(mktemp -d)
-            unset XAUTHORITY
-            if [[ $HOW == set ]]; then export XAUTHORITY=$HOME/.Xauthority; fi
-            code=0
-            ENCORE_MUTE=1 timeout 2 encore/encore > log 2>&1 || code=$?
-            if [[ $code != 124 ]]; then crashes=$((crashes + 1)); fi
+          declare -A crashes=([unset]=0 [set]=0)
+          for i in $(seq 80); do
+            for how in unset set; do
+              export HOME=$(mktemp -d)
+              unset XAUTHORITY
+              if [[ $how == set ]]; then export XAUTHORITY=$HOME/.Xauthority; fi
+              code=0
+              ENCORE_MUTE=1 timeout 4 encore/encore > log 2>&1 || code=$?
+              if [[ $code != 124 ]]; then crashes[$how]=$((crashes[$how] + 1)); fi
+            done
           done
-          echo "RESULT XAUTHORITY $HOW: $crashes of 150 starts crashed"
+          echo "RESULT crashes of 80 each: unset ${crashes[unset]}, set ${crashes[set]}"
           EOF
           packaging/virtual-screen.sh bash loop.sh
-        env:
-          HOW: ${{ matrix.xauthority }}
