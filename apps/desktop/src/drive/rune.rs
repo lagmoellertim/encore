@@ -91,8 +91,13 @@ fn ask(method: &str, params: Value) -> Result<Value, String> {
     }
 }
 
+/// Rune answers when the next frame is drawn. A mouse that moves over nothing changes nothing, and Windows draws no
+/// frame for that: the input was taken all the same.
 fn input(event: Value) -> Result<(), String> {
-    ask("input", json!({ "events": [event] })).map(|_| ())
+    match ask("input", json!({ "events": [event], "timeout": 0.5 })) {
+        Err(e) if !e.contains("timed out after") => Err(e),
+        _ => Ok(()),
+    }
 }
 
 impl Frontend for Running {

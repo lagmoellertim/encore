@@ -33,8 +33,26 @@ use rune::{App, AppSpec, WindowOptions, WindowSpec};
 /// What the desktops know Encore by: the Flatpak, the .desktop file and the Windows shortcuts have it too.
 const APP_ID: &str = "de.lagmoellertim.encore";
 
+/// libXau, which X11 programs ask for the user's key to the display, puts the name of `~/.Xauthority` together in one
+/// buffer for all threads. Rune connects from two at once, for the window and for the graphics card, and now and then one
+/// freed it while the other wrote: Encore ended with a broken heap at its start. With the name given there is no buffer.
+#[cfg(target_os = "linux")]
+fn name_the_xauthority_file() {
+    if std::env::var_os("XAUTHORITY").is_none() {
+        if let Some(home) = std::env::var_os("HOME") {
+            std::env::set_var(
+                "XAUTHORITY",
+                std::path::Path::new(&home).join(".Xauthority"),
+            );
+        }
+    }
+}
+
 fn main() {
+    // Both change the environment: before there are other threads
     driver::close_other_ways_in();
+    #[cfg(target_os = "linux")]
+    name_the_xauthority_file();
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();

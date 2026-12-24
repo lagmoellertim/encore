@@ -20,8 +20,13 @@ env:
 
 jobs:
   earlier-package:
+    name: XAUTHORITY ${{ matrix.xauthority }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        xauthority: [unset, set]
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -30,66 +35,20 @@ jobs:
           tar -xzf dist/*.tar.gz
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Start it 60 times
+      - name: Start it 150 times
         run: |
           cat > loop.sh <<'EOF'
-          for i in $(seq 60); do
-            export HOME=$(mktemp -d)
-            ENCORE_MUTE=1 timeout 4 encore/encore > log 2>&1; code=$?
-            if [[ $code != 124 ]]; then echo "start $i ended with $code: $(tail -n1 log)"; fi
-          done
-          EOF
-          packaging/virtual-screen.sh bash loop.sh
-
-  with-symbols:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends $PACKAGES libasound2-dev libpipewire-0.3-dev libclang-dev libudev-dev
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: x86_64-unknown-linux-gnu
-          shared-key: ''
-          save-if: false
-      - run: node scripts/onnxruntime.ts --target x86_64-unknown-linux-gnu --github-env
-      - run: cargo build --release --locked -p encore-rune --target x86_64-unknown-linux-gnu
-        env:
-          CARGO_PROFILE_RELEASE_STRIP: none
-          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
-          CARGO_PROFILE_RELEASE_LTO: 'off'
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-      - name: Start it until it crashes
-        if: ${{ !cancelled() }}
-        run: |
-          sudo sysctl -w kernel.core_pattern=/tmp/core.%p
-          cat > loop.sh <<'EOF'
-          ulimit -c unlimited
-          app=target/x86_64-unknown-linux-gnu/release/encore
           crashes=0
-          for i in $(seq 80); do
+          for i in $(seq 150); do
             export HOME=$(mktemp -d)
-            ENCORE_MUTE=1 timeout 4 $app > log 2>&1; code=$?
-            if [[ $code != 124 ]]; then
-              echo "=== start $i ended with $code: $(tail -n1 log)"
-              core=$(ls -t /tmp/core.* 2> /dev/null | head -n1)
-              if [[ -n $core ]]; then gdb -batch -ex 'set print frame-arguments none' -ex 'bt 40' -ex 'thread apply all bt 25' $app $core 2>&1 | grep -v '^\[New LWP\|^warning' | cut -c1-240 | head -n 500; sudo rm -f /tmp/core.*; fi
-              crashes=$((crashes + 1)); if [[ $crashes == 4 ]]; then break; fi
-            fi
+            unset XAUTHORITY
+            if [[ $HOW == set ]]; then export XAUTHORITY=$HOME/.Xauthority; fi
+            code=0
+            ENCORE_MUTE=1 timeout 2 encore/encore > log 2>&1 || code=$?
+            if [[ $code != 124 ]]; then crashes=$((crashes + 1)); fi
           done
+          echo "RESULT XAUTHORITY $HOW: $crashes of 150 starts crashed"
           EOF
           packaging/virtual-screen.sh bash loop.sh
-      - name: Watch it with Valgrind
-        if: ${{ !cancelled() }}
-        run: |
-          export HOME=$(mktemp -d)
-          ENCORE_MUTE=1 packaging/virtual-screen.sh timeout 420 valgrind --num-callers=30 --error-limit=no --log-file=valgrind.txt \
-            target/x86_64-unknown-linux-gnu/release/encore > log 2>&1 || true
-          tail -n 5 log
-          grep -n "Invalid write\|Invalid free\|Mismatched\|Invalid read" valgrind.txt | cut -d' ' -f2- | sort | uniq -c
-          head -n 700 valgrind.txt | cut -c1-220
+        env:
+          HOW: ${{ matrix.xauthority }}
