@@ -286,6 +286,9 @@ begin
   // Off the wizard's frame and pages: only the picture, a line of text and the bar stay
   WizardForm.OuterNotebook.Visible := False;
   WizardForm.BackButton.Visible := False;
+  // Setup shows these two again on every page, so they go out of sight instead
+  WizardForm.NextButton.Top := 2 * WizardForm.ClientHeight;
+  WizardForm.CancelButton.Top := 2 * WizardForm.ClientHeight;
 
   Line := TNewStaticText.Create(WizardForm);
   Line.Parent := WizardForm;
@@ -302,12 +305,15 @@ end;
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
   if MaxProgress > 0 then
+  begin
     BarDone.Width := Round(BarWidth * (CurProgress / MaxProgress));
+    // Setup draws nothing by itself while it unpacks a large file
+    WizardForm.Repaint;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  WizardForm.CancelButton.Visible := False;
   // Setup always stops at "Ready to install" when it isn't silent. Opening the installer was the click.
   if CurPageID = wpReady then
     PostMessage(WizardForm.Handle, WM_COMMAND, 0, WizardForm.NextButton.Handle);

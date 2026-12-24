@@ -54,11 +54,24 @@ function AppId([string] $lnk) {
   (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).ExtendedProperty('System.AppUserModel.ID')
 }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-function Shot([string] $name) {
+# A picture of the screen. With 'vermilion' it also returns how far the installer's bar is.
+function Shot([string] $name, [string] $measure) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
   $bmp.Save("$Shots\$name.png")
+  if ($measure) {
+    # The longest run of the bar's colour in the lower half (the logo in the upper half has it too)
+    $longest = 0
+    for ($y = [int]($b.Height * 0.55); $y -lt $b.Height * 0.8; $y += 2) {
+      $run = 0
+      for ($x = 0; $x -lt $b.Width; $x++) {
+        $c = $bmp.GetPixel($x, $y)
+        if ([Math]::Abs($c.R - 0xEC) + [Math]::Abs($c.G - 0x4A) + [Math]::Abs($c.B - 0x26) -lt 12) { $run++; if ($run -gt $longest) { $longest = $run } } else { $run = 0 }
+      }
+    }
+    $longest
+  }
 }
 
 Write-Host 'A fresh, silent install'
@@ -84,8 +97,13 @@ Check 'scores and settings stay' (Test-Path "$data\keep.txt")
 Write-Host 'One click: opened by hand'
 $p = Start-Process $Setup -PassThru
 Check 'its window comes up' (Wait-For { Windows-Of-Setup })
-foreach ($i in 1..4) { Shot "install-$i"; Start-Sleep -Milliseconds 700 }
+$filled = foreach ($i in 1..8) { Shot "install-$i" 'vermilion'; Start-Sleep -Milliseconds 250 }
+Write-Host "  the bar, in pixels: $filled"
 Check 'it ends by itself' ($p.WaitForExit(120000))
+# Windows on ARM at GitHub shows its first-run page over everything, so there is nothing to see there
+if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') {
+  Check 'the bar fills step by step' (@($filled | Where-Object { $_ -gt 0 } | Select-Object -Unique).Count -ge 2)
+}
 Check 'Encore starts' (Wait-For { Test-Path $started })
 Check 'from its folder' ((Get-Content $started -First 1).TrimEnd('\') -eq $default)
 
