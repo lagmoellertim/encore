@@ -63,8 +63,7 @@ pub enum StemsSpeed {
 /// The preview volume to start with: about 13 dB under the song while singing (see preview_volume_to_gain).
 pub const DEFAULT_PREVIEW_VOLUME: f32 = 0.6;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "settings_changed")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct Settings {
     pub video_default: bool,
@@ -80,6 +79,10 @@ pub struct Settings {
     pub voice_volume: f32,
     pub lane_mode: LaneMode,
     pub window_mode: WindowMode,
+    /// `Fullscreen` as a borderless window over the whole display (macOS). Not a `WindowMode` of its own: a version
+    /// that doesn't know a mode can't read the settings and falls back to the defaults for all of them.
+    #[specta(skip)]
+    pub window_borderless: bool,
     pub stems_model: Option<String>,
     pub stems_mode: StemsMode,
     pub stems_live: bool,
@@ -104,6 +107,7 @@ impl Default for Settings {
             voice_volume: 0.5,
             lane_mode: LaneMode::Part,
             window_mode: WindowMode::Windowed,
+            window_borderless: false,
             stems_model: None,
             stems_mode: StemsMode::PickedAndNew,
             stems_live: false,
@@ -150,6 +154,9 @@ impl Settings {
         if let Some(v) = patch.window_mode {
             self.window_mode = v;
         }
+        if let Some(v) = patch.window_borderless {
+            self.window_borderless = v;
+        }
         if let Some(v) = patch.stems_model {
             self.stems_model = v;
         }
@@ -187,6 +194,9 @@ pub struct SettingsPatch {
     pub voice_volume: Option<f32>,
     pub lane_mode: Option<LaneMode>,
     pub window_mode: Option<WindowMode>,
+    #[serde(default)]
+    #[specta(skip)]
+    pub window_borderless: Option<bool>,
     /// `None` leaves `stems_model` unchanged; `Some(None)` clears it; `Some(Some(id))` sets it.
     pub stems_model: Option<Option<String>>,
     pub stems_mode: Option<StemsMode>,

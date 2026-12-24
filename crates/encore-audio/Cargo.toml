@@ -21,7 +21,6 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 specta = { workspace = true }
-tauri-specta = { workspace = true }
 cute-dsp = "0.0.41"
 num-traits = "0.2"
 rustfft = "6.4"
@@ -32,6 +31,10 @@ rustfft = "6.4"
 cpal = { version = "0.18", features = ["pipewire", "pulseaudio"] }
 pipewire = { version = "0.10", features = ["v0_3_53"] }
 libloading = "0.8"
+
+# Thread priorities (src/urgent.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 log = "0.4"

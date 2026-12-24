@@ -1,0 +1,117 @@
+[package]
+name = "encore-rune"
+version.workspace = true
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "encore"
+path = "src/main.rs"
+
+[features]
+default = ["debug-tools"]
+# Rune's inspection, remote control and headless pictures. Tests and tools need them; the packages are
+# built with --no-default-features, so nobody can drive a released Encore from outside.
+debug-tools = ["rune/devtools", "rune/headless", "rune/tooling"]
+
+[dependencies]
+# Native GPU UI framework — zero webview, zero Tauri, zero GStreamer / AVFoundation / MediaFoundation.
+# `native-surface` keeps GPU NV12 video presentation without pulling in `rune-media-av`.
+rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = [
+    "a11y-tree",
+    "aat",
+    "accessibility",
+    "animated",
+    "animated-icons",
+    "app-drag",
+    "autohint",
+    "cpu-boot",
+    "css-grid",
+    "dbus",
+    "desktop-shell",
+    "embedded-fonts",
+    "full-runtime",
+    "ico",
+    "icons",
+    "jpeg",
+    "json",
+    "layer-effects",
+    "macos-standard-menus",
+    "metal-backend",
+    "metal-wgsl-compiler",
+    "native-surface",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "svg",
+    "svg-raster",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "tt-hinting",
+    "uber-shaders",
+    "virtual-list",
+    "wayland-csd-frame",
+    "wayland-csd-title",
+    "webp",
+    "wgsl-compiler",
+    "woff2",
+    "x11",
+] }
+
+# Encore pure-Rust core crates (100% Tauri-free)
+encore-core = { path = "../../crates/encore-core" }
+encore-audio = { path = "../../crates/encore-audio" }
+encore-store = { path = "../../crates/encore-store" }
+encore-plugins = { path = "../../crates/encore-plugins" }
+encore-stems = { path = "../../crates/encore-stems" }
+
+# App services & platform integration
+sdl3-sys = { workspace = true }
+starship-battery = "0.12"
+parking_lot = "0.12"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6.0"
+trash = "5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = "0.22"
+tokio = { workspace = true }
+crossbeam-channel = "0.5"
+notify = "9"
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The borderless window (src/backend/window.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+    "NSGraphics",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Shell"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

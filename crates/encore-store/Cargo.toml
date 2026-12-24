@@ -16,7 +16,6 @@ sha2 = "0.10"
 chrono = "0.4"
 tracing = { workspace = true }
 specta = { workspace = true }
-tauri-specta = { workspace = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 unicode-normalization = "0.1.26"
 

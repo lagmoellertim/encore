@@ -29,8 +29,7 @@ pub enum AudioOutputStatus {
     Restored,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "audio_output_state")]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct AudioOutputStateEvent {
     pub state: AudioOutputStatus,
 }
