@@ -15,6 +15,10 @@ if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
   # The bus inside the screen: Flatpak's portal is started by the bus and starts Encore again
   exec xvfb-run -a -s '-screen 0 1920x1080x24' dbus-run-session -- "$0" "$HOW" "$FROM" "$FILES" "$PICTURES"
 fi
+# xvfb-run waits only a moment for its screen: go on when it answers
+if [[ $(uname) == Linux ]]; then
+  for _ in $(seq 60); do if import -window root miff:- > /dev/null 2>&1; then break; fi; sleep 0.5; done
+fi
 LOG=$PICTURES/encore.log
 step=0
 # The new AppImage's process is named after its AppRun

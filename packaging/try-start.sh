@@ -11,6 +11,10 @@ mkdir -p "$(dirname "$PICTURE")"
 if [[ $(uname) == Linux && -z ${DISPLAY:-} ]]; then
   exec xvfb-run -a -s '-screen 0 1280x720x24' "$0" "$PICTURE" "$@"
 fi
+# xvfb-run waits only a moment for its screen: go on when it answers
+if [[ $(uname) == Linux ]]; then
+  for _ in $(seq 60); do if import -window root miff:- > /dev/null 2>&1; then break; fi; sleep 0.5; done
+fi
 LOG=${PICTURE%.png}.log
 RUST_LOG=info "$@" > "$LOG" 2>&1 &
 pid=$!
