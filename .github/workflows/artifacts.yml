@@ -331,8 +331,15 @@ jobs:
       - name: Start both once
         run: |
           tar -xzf "dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
-          packaging/try-start.sh "try/tarball-${{ matrix.arch }}.png" "$RUNNER_TEMP/encore/encore"
-          packaging/try-start.sh "try/appimage-${{ matrix.arch }}.png" "$PWD/dist/encore-$VERSION-linux-${{ matrix.arch }}.AppImage" --appimage-extract-and-run
+          # One virtual screen for both: a second one right after the first isn't always up in time
+          cat > "$RUNNER_TEMP/both.sh" <<'EOF'
+          set -e
+          packaging/try-start.sh "try/tarball-$ARCH.png" "$RUNNER_TEMP/encore/encore"
+          packaging/try-start.sh "try/appimage-$ARCH.png" "$PWD/dist/encore-$VERSION-linux-$ARCH.AppImage" --appimage-extract-and-run
+          EOF
+          xvfb-run -a -s '-screen 0 1280x720x24' bash "$RUNNER_TEMP/both.sh"
+        env:
+          ARCH: ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
