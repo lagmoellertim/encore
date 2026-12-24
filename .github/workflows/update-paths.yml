@@ -60,7 +60,7 @@ jobs:
           if [[ "${{ matrix.packages }}" == flatpak-* ]]; then gh run download "$run" -n artifacts-linux-x86_64 -D files; fi
           gh release download v0.5.0 -p "encore-0.5.0${{ matrix.old }}" -D files/old
           gh api repos/lagmoellertim/homebrew-tap/contents/Casks/encore.rb -H 'Accept: application/vnd.github.raw' > files/old/encore.rb
-          echo "VERSION=$(node -p "require('./apps/desktop/package.json').version")" >> "$GITHUB_ENV"
+          echo "VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)" >> "$GITHUB_ENV"
           ls -la files files/old
       - name: Install what the test needs
         if: runner.os == 'Linux'

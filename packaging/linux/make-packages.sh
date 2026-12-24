@@ -9,7 +9,7 @@ mkdir -p "$4"
 OUT=$(cd "$4" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 ID=de.lagmoellertim.encore
-ICONS=$HERE/../../apps/desktop/src-tauri/icons
+ICONS=$HERE/../../apps/desktop-rune/icons
 DESKTOP=$HERE/../flatpak/$ID.desktop
 ARCH=$(uname -m)
 APPIMAGETOOL=1.9.1

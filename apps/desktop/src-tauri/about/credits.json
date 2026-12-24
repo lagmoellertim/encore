@@ -1,9 +1,0 @@
-{
-  "made_by": ["Tim-Luca Lagmöller"],
-  "made_by_logins": ["lagmoellertim"],
-  "typefaces": [
-    { "name": "Bricolage Grotesque", "by": "Mathieu Triay" },
-    { "name": "Inter", "by": "Rasmus Andersson" }
-  ],
-  "thanks": [{ "name": "UltraStar", "detail": "the karaoke game whose song format Encore plays" }]
-}

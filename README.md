@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img alt="Encore logo" src="apps/desktop/src-tauri/icons/128x128@2x.png" width="128"/>
+  <img alt="Encore logo" src="apps/desktop-rune/icons/128x128@2x.png" width="128"/>
   <br/>
   Encore
 </h1>

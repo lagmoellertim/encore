@@ -82,12 +82,9 @@ jobs:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Install the app's npm packages (their licences)
-        run: pnpm install --frozen-lockfile
       - name: Update Cargo.lock, the metainfo, the licences and contributors, and format the version files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,12 +96,11 @@ jobs:
           node scripts/contributors.ts "${{ github.repository }}"
           # The Prettier version of pnpm-lock.yaml, and the repository's .prettierrc.json.
           prettier=$(sed -nE 's/^  prettier@([0-9.]+):$/\1/p' pnpm-lock.yaml | head -n1)
-          npx --yes "prettier@$prettier" --write package.json apps/desktop/package.json \
-            tools/dev-harness/package.json
+          npx --yes "prettier@$prettier" --write package.json tools/dev-harness/package.json
           if git diff --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A apps/desktop/src-tauri/about
+          git add -A apps/desktop-rune/about
           git commit -am 'chore: update Cargo.lock, the metainfo, licences and contributors for the release'
           git push
 

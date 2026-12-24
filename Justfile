@@ -20,9 +20,9 @@ default:
 install:
     pnpm install
 
-# Build the frontend and run the app (debug build)
+# Run the app (debug build)
 [group('run')]
-run: onnxruntime build-frontend
+run: onnxruntime
     cargo run --bin encore
 
 # Download and unpack Encore's ONNX Runtime for this computer (or `just onnxruntime --target <triple>`)
@@ -30,18 +30,13 @@ run: onnxruntime build-frontend
 onnxruntime *args:
     node scripts/onnxruntime.ts {{ args }}
 
-# Run a Tauri CLI command (e.g. `just tauri info`)
-[group('run')]
-tauri *args:
-    pnpm --filter encore-desktop exec tauri {{ args }}
-
 # ==============================================================================
 # Check
 # ==============================================================================
 
 # Run every check CI runs
 [group('check')]
-ci: format-check lint clippy typecheck check-view-purity test build-frontend
+ci: format-check lint clippy typecheck check-view-purity test
 
 # Format all Rust and web files
 [group('check')]
@@ -89,10 +84,10 @@ typecheck:
 check-view-purity:
     node scripts/check-view-purity.ts
 
-# Check the release build strips every debug command and tool
+# Check that the release build has no debug tools
 [group('check')]
-check-release: onnxruntime
-    node scripts/check-release.ts
+check-release *args:
+    node scripts/check-release.ts {{ args }}
 
 # ==============================================================================
 # Test
@@ -117,7 +112,7 @@ test-frontend:
 test-app suite *args:
     node tests/{{ suite }}.ts {{ args }}
 
-# Run everything: all checks and tests, bindings freshness, release leak checks and the app test suites
+# Run all checks and tests, and check that generated files are fresh
 [group('test')]
 verify:
     node scripts/verify.ts
@@ -137,33 +132,24 @@ build-frontend:
     pnpm --filter encore-desktop exec tsc
     pnpm --filter encore-desktop exec vite build
 
-# Build the production frontend and the release binary
+# Build the release binary, as the packages have it
 [group('build')]
-build: onnxruntime build-frontend
-    cargo build --release
-
-# Build installers (e.g. `just bundle`, `just bundle -b dmg`, `just bundle -t universal-apple-darwin`)
-[group('build')]
-bundle *args: onnxruntime
-    pnpm --filter encore-desktop exec tauri build {{ args }}
+build: onnxruntime
+    cargo build --release --locked -p encore-rune --no-default-features
 
 # Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
 [group('build')]
-dmg: onnxruntime
-    pnpm --filter encore-desktop exec tauri build --bundles app
-    packaging/macos/make-dmg.sh target/release/bundle/macos/Encore.app target/Encore.dmg
+dmg: build
+    packaging/fetch-tools.sh {{ arch() }}-apple-darwin target/tools
+    packaging/macos/make-app.sh target/release target/tools "$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)" target/app
+    packaging/macos/make-dmg.sh target/app/Encore.app target/Encore.dmg
 
 # Build the Flatpak bundle (Linux)
 [group('build')]
 flatpak: onnxruntime
     node scripts/build-flatpak.ts
 
-# Regenerate the TypeScript IPC bindings in apps/desktop/src/ipc/
-[group('build')]
-bindings: onnxruntime
-    cargo run --bin export_bindings
-
-# Regenerate the licence list Settings › About › Licences shows (apps/desktop/src-tauri/about/licences.json)
+# Regenerate the licence list Settings › About › Licences shows (apps/desktop-rune/about/licences.json)
 [group('build')]
 licences:
     cargo fetch --locked

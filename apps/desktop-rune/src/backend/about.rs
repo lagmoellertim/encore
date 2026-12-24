@@ -14,9 +14,9 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
-const LICENCES: &str = include_str!("../../../desktop/src-tauri/about/licences.json");
-const CREDITS: &str = include_str!("../../../desktop/src-tauri/about/credits.json");
-const CONTRIBUTORS: &str = include_str!("../../../desktop/src-tauri/about/contributors.json");
+const LICENCES: &str = include_str!("../../about/licences.json");
+const CREDITS: &str = include_str!("../../about/credits.json");
+const CONTRIBUTORS: &str = include_str!("../../about/contributors.json");
 const OWN_LICENCE: &str = include_str!("../../../../LICENSE");
 
 /// The store key of the version that ran last, to tell that an update just happened.
@@ -257,19 +257,19 @@ struct GroupFile {
 /// The texts in about/licences/, by id.
 fn licence_text(id: &str) -> Option<&'static str> {
     Some(match id {
-        "MIT" => include_str!("../../../desktop/src-tauri/about/licences/MIT.txt"),
-        "Apache-2.0" => include_str!("../../../desktop/src-tauri/about/licences/Apache-2.0.txt"),
-        "MPL-2.0" => include_str!("../../../desktop/src-tauri/about/licences/MPL-2.0.txt"),
-        "Unicode-3.0" => include_str!("../../../desktop/src-tauri/about/licences/Unicode-3.0.txt"),
-        "BSD-3-Clause" => include_str!("../../../desktop/src-tauri/about/licences/BSD-3-Clause.txt"),
-        "BSD-2-Clause" => include_str!("../../../desktop/src-tauri/about/licences/BSD-2-Clause.txt"),
-        "ISC" => include_str!("../../../desktop/src-tauri/about/licences/ISC.txt"),
-        "Zlib" => include_str!("../../../desktop/src-tauri/about/licences/Zlib.txt"),
-        "OFL-1.1" => include_str!("../../../desktop/src-tauri/about/licences/OFL-1.1.txt"),
-        "CDLA-Permissive-2.0" => include_str!("../../../desktop/src-tauri/about/licences/CDLA-Permissive-2.0.txt"),
-        "ONNX-Runtime" => include_str!("../../../desktop/src-tauri/about/licences/ONNX-Runtime.txt"),
-        "ONNX-Runtime-Notices" => include_str!("../../../desktop/src-tauri/about/licences/ONNX-Runtime-Notices.txt"),
-        "Dawn" => include_str!("../../../desktop/src-tauri/about/licences/Dawn.txt"),
+        "MIT" => include_str!("../../about/licences/MIT.txt"),
+        "Apache-2.0" => include_str!("../../about/licences/Apache-2.0.txt"),
+        "MPL-2.0" => include_str!("../../about/licences/MPL-2.0.txt"),
+        "Unicode-3.0" => include_str!("../../about/licences/Unicode-3.0.txt"),
+        "BSD-3-Clause" => include_str!("../../about/licences/BSD-3-Clause.txt"),
+        "BSD-2-Clause" => include_str!("../../about/licences/BSD-2-Clause.txt"),
+        "ISC" => include_str!("../../about/licences/ISC.txt"),
+        "Zlib" => include_str!("../../about/licences/Zlib.txt"),
+        "OFL-1.1" => include_str!("../../about/licences/OFL-1.1.txt"),
+        "CDLA-Permissive-2.0" => include_str!("../../about/licences/CDLA-Permissive-2.0.txt"),
+        "ONNX-Runtime" => include_str!("../../about/licences/ONNX-Runtime.txt"),
+        "ONNX-Runtime-Notices" => include_str!("../../about/licences/ONNX-Runtime-Notices.txt"),
+        "Dawn" => include_str!("../../about/licences/Dawn.txt"),
         _ => return None,
     })
 }

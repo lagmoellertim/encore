@@ -27,8 +27,8 @@ use gamepad::GamepadService;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-const CREDITS_JSON: &str = include_str!("../../assets/about/credits.json");
-const CONTRIBUTORS_JSON: &str = include_str!("../../assets/about/contributors.json");
+const CREDITS_JSON: &str = include_str!("../../about/credits.json");
+const CONTRIBUTORS_JSON: &str = include_str!("../../about/contributors.json");
 
 #[derive(Debug, Clone, Default)]
 pub struct AboutCredits {

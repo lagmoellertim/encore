@@ -612,8 +612,9 @@ pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
     if app.songs.is_empty() || matches!(app.shell.route, crate::shell::ScreenRoute::Sing { .. }) {
         return;
     }
-    let seed = std::env::var("ENCORE_DEBUG_SEED")
-        .ok()
+    let seed = cfg!(debug_assertions)
+        .then(|| std::env::var("ENCORE_DEBUG_SEED").ok())
+        .flatten()
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0));
     let mut a = seed as u32;

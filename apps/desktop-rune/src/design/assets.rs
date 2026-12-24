@@ -503,7 +503,10 @@ mod cover_tests {
 
     #[test]
     fn every_emoji_is_in_the_program() {
-        let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/emoji")).unwrap().count();
+        let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/emoji"))
+            .unwrap()
+            .filter(|f| f.as_ref().unwrap().path().extension().is_some_and(|e| e == "webp")) // not the licence
+            .count();
         assert_eq!(EMOJIS.len(), files);
         assert!(EMOJIS.is_sorted_by_key(|e| e.0), "looked up by binary search");
         assert!(EMOJIS.iter().all(|e| decode_pixels(e.1).is_some()));

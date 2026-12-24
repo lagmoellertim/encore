@@ -55,7 +55,7 @@ fn embed_emojis() {
 /// The icon and the version Explorer shows for encore.exe.
 #[cfg(windows)]
 fn windows_resources() {
-    let icon = "../desktop/src-tauri/icons/icon.ico";
+    let icon = "icons/icon.ico";
     println!("cargo:rerun-if-changed={icon}");
     winresource::WindowsResource::new()
         .set_icon(icon)

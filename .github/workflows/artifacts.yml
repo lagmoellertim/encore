@@ -63,15 +63,10 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          # release-please bumps apps/desktop/package.json and the Cargo workspace together.
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          cargo=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)
-          if [ "$cargo" != "$version" ]; then
-            echo "::error::apps/desktop/package.json says $version but Cargo.toml says $cargo"
-            exit 1
-          fi
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)".*/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then echo "::error::Cargo.toml has no [workspace.package] version"; exit 1; fi
           if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$version" ]; then
-            echo "::error::The release is $RELEASE_TAG but apps/desktop/package.json says $version (release-please-config.json extra-files)"
+            echo "::error::The release is $RELEASE_TAG but Cargo.toml says $version (release-please-config.json extra-files)"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -109,6 +104,8 @@ jobs:
       # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
         run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Check that it has no debug tools
+        run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
       - name: Package the app and the DMG
@@ -216,6 +213,8 @@ jobs:
       # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
         run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Check that it has no debug tools
+        run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore.exe
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
       - name: Build the installer
@@ -324,6 +323,8 @@ jobs:
       # Without the default features: Rune's inspection and remote control stay out of the packages.
       - name: Build Encore
         run: cargo build --release --locked -p encore-rune --no-default-features --target ${{ matrix.target }}
+      - name: Check that it has no debug tools
+        run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv
         run: packaging/fetch-tools.sh ${{ matrix.target }} tools
       - name: Package the tarball and the AppImage
@@ -388,7 +389,7 @@ jobs:
       - name: Build Flatpak
         run: |
           F=packaging/flatpak
-          ICONS=apps/desktop/src-tauri/icons
+          ICONS=apps/desktop-rune/icons
           tar -xzf "linux-dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
           install -m755 "$RUNNER_TEMP/encore/encore" "$F/encore"
           install -m755 "$RUNNER_TEMP/encore/ffmpeg" "$F/ffmpeg"

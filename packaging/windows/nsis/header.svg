@@ -2,7 +2,7 @@
   <!-- NSIS inner-page header (150x57 at 2x, right of the page title; rendered to header.bmp by make-art.sh).
        Windows draws the header on white, so only the app icon sits at the right edge. -->
   <rect width="150" height="57" fill="#ffffff"/>
-  <!-- the app icon (apps/desktop/src-tauri/icons/icon.svg) -->
+  <!-- the app icon (apps/desktop-rune/icons/icon.svg) -->
   <svg x="96" y="2" width="53" height="53" viewBox="0 0 512 512">
   <defs>
     <!-- Hard Squircle Clip Path: strictly constrains ALL pixels to HIG squircle -->
