@@ -2173,7 +2173,8 @@ impl EngineInner {
         last_sig: &mut String,
         interval: &mut std::time::Duration,
     ) {
-        if last_scan.elapsed() < *interval {
+        // What nobody hears of would count as told
+        if last_scan.elapsed() < *interval || self.input_device_listener.lock().is_none() {
             return;
         }
         let start = std::time::Instant::now();
@@ -4260,6 +4261,23 @@ mod tests {
                 kind
             );
         }
+    }
+
+    #[test]
+    fn input_devices_are_listed_once_someone_listens() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let start = std::time::Instant::now();
+        let mut last_scan = start;
+        let mut scan = || {
+            let mut interval = std::time::Duration::ZERO;
+            engine
+                .inner
+                .scan_input_devices(&mut last_scan, &mut String::new(), &mut interval);
+            last_scan > start
+        };
+        assert!(!scan(), "the first list would be lost");
+        engine.on_input_devices_changed(|_| {});
+        assert!(scan());
     }
 
     #[test]

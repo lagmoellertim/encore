@@ -6,7 +6,7 @@ use encore_store::{MicRecord, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 /// A mic's colour. The twelve base colours come first (new mics take them in this order), then a light and a dark
 /// shade of each, so mics that share a body colour can still be told apart.
@@ -454,8 +454,12 @@ fn answer_within<T: Send + 'static>(
 ///
 /// Opening a device or listing the devices can block for minutes when the system's sound is stuck. So
 /// what the UI thread calls (`list_mics`, `input_devices`, `set_gain`, `set_color`,
-/// `set_device_latency`) never touches the hardware; everything else belongs on a worker thread.
+/// `set_device_latency`) never touches the hardware; everything else belongs on a worker thread. A change of the
+/// mics is done and told before their streams follow ([`MicRegistry::sync_streams_soon`]).
 pub struct MicRegistry {
+    me: Weak<Self>,
+    /// A sync waits for its turn and will see every change made until then.
+    sync_waits: AtomicBool,
     configuration_write: parking_lot::Mutex<()>,
     stream_sync: parking_lot::Mutex<()>,
     store: Store,
@@ -474,7 +478,9 @@ impl MicRegistry {
             tracing::warn!("The input devices are not known yet; starting without them");
         }
 
-        let registry = Arc::new(Self {
+        let registry = Arc::new_cyclic(|me| Self {
+            me: Weak::clone(me),
+            sync_waits: AtomicBool::new(false),
             configuration_write: parking_lot::Mutex::new(()),
             stream_sync: parking_lot::Mutex::new(()),
             store,
@@ -1015,13 +1021,23 @@ impl MicRegistry {
         }
         drop(write);
 
-        self.sync_streams();
         self.emit_mics_changed();
+        self.sync_streams_soon();
         Ok(())
     }
 
+    /// `sync_streams` on a thread of its own, for who must not wait for the hardware.
+    fn sync_streams_soon(&self) {
+        let Some(me) = self.me.upgrade() else { return };
+        if !self.sync_waits.swap(true, Ordering::SeqCst) {
+            std::thread::spawn(move || me.sync_streams());
+        }
+    }
+
+    /// Opens and closes streams until they are what the leases ask for. Can take minutes.
     fn sync_streams(&self) {
         let _sync = self.stream_sync.lock();
+        self.sync_waits.store(false, Ordering::SeqCst);
         let (mics, leases) = {
             let inner = self.inner.lock();
             let (resolved, _) = match_mics_to_devices(&inner.configured, inner.known_devices());
@@ -1331,7 +1347,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stuck_sound_system_keeps_neither_the_start_nor_the_mic_list_waiting() {
+    fn a_stuck_sound_system_keeps_neither_the_start_nor_the_mics_waiting() {
         let short = std::time::Duration::from_millis(20);
         let (_never, stuck) = std::sync::mpsc::channel::<()>();
         assert!(answer_within(short, move || stuck.recv()).is_none());
@@ -1345,20 +1361,20 @@ mod tests {
             default: true,
             max_channels: 1,
         }]);
-        registry.add_mic("usb".into(), 1, None).unwrap();
 
         // As while a device is being opened
         let opening = registry.stream_sync.lock();
         let (sent, received) = std::sync::mpsc::channel();
         let ui = registry.clone();
         let thread = std::thread::spawn(move || {
+            ui.add_mic("usb".into(), 1, None).unwrap();
             ui.set_device_latency("usb".into(), 30, None).unwrap();
             sent.send((ui.list_mics(), ui.input_devices())).unwrap();
         });
         let answer = received.recv_timeout(std::time::Duration::from_secs(2));
         drop(opening);
         thread.join().unwrap();
-        let (mics, devices) = answer.expect("the list waited for the device to open");
+        let (mics, devices) = answer.expect("waited for the device to open");
         assert_eq!((mics.len(), devices.len()), (1, 1));
         assert!(mics[0].connected && mics[0].latency_ms == 30);
     }
