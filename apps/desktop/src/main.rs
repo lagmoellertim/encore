@@ -101,6 +101,7 @@ fn main() {
             .app_id(APP_ID)
             .color_scheme(rune::ColorScheme::Dark)
             .on_window_event(app::on_window_event)
+            .on_focus(|_, here, _| window::set_focused(here))
             .on_quit_cleanup(app::QUIT_LIMIT, app::on_quit);
         [WindowSpec::from_app("main", app).options(options)]
     };

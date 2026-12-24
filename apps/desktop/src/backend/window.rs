@@ -1,4 +1,6 @@
 use encore_store::{Settings, SettingsPatch, WindowMode};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use crate::backend::events::AppHandle;
 
@@ -6,6 +8,48 @@ pub fn is_headless() -> bool {
     std::env::var("ENCORE_HEADLESS")
         .map(|v| v == "1" || v == "true")
         .unwrap_or(false)
+}
+
+/// Whether the keyboard belongs to Encore's window, and since when. Nothing until the system has told.
+#[derive(Debug, Default)]
+struct Focus(Option<(bool, Instant)>);
+
+impl Focus {
+    fn is_here(&self) -> bool {
+        self.0.is_none_or(|(here, _)| here)
+    }
+
+    fn stayed(&self, long: Duration, now: Instant) -> bool {
+        self.0
+            .is_some_and(|(here, since)| here && now.duration_since(since) >= long)
+    }
+}
+
+static FOCUS: Mutex<Focus> = Mutex::new(Focus(None));
+
+/// The window got the focus or lost it.
+pub fn set_focused(here: bool) {
+    tracing::debug!(here, "window focus changed");
+    *FOCUS.lock().unwrap() = Focus(Some((here, Instant::now())));
+}
+
+/// Whether the player means Encore, not another program.
+pub fn is_focused() -> bool {
+    FOCUS.lock().unwrap().is_here()
+}
+
+/// Waits until the window has the focus for good: while windows open and close, a Mac hands it back and forth, and a
+/// click in between is lost.
+pub fn wait_for_focus() -> Result<(), String> {
+    const FOR_GOOD: Duration = Duration::from_millis(500);
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        if FOCUS.lock().unwrap().stayed(FOR_GOOD, Instant::now()) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Err("the window doesn't keep the focus".into())
 }
 
 pub fn apply_window_mode(_app: &AppHandle, mode: WindowMode) {
@@ -299,6 +343,23 @@ fn hide_still_cursor() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_in_the_background_is_not_meant() {
+        let (long, start) = (Duration::from_millis(500), Instant::now());
+        let untold = Focus::default();
+        assert!(untold.is_here(), "not every system tells");
+        assert!(!untold.stayed(long, start + long));
+
+        let here = Focus(Some((true, start)));
+        assert!(here.is_here());
+        assert!(!here.stayed(long, start + long / 2), "it can go again");
+        assert!(here.stayed(long, start + long));
+
+        let gone = Focus(Some((false, start)));
+        assert!(!gone.is_here());
+        assert!(!gone.stayed(long, start + long));
+    }
 
     #[test]
     fn the_window_opens_no_larger_than_its_display() {

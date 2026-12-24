@@ -355,10 +355,6 @@ fn collect_connected_devices(
     devices
 }
 
-fn is_window_focused(_app: &AppHandle, _is_headless: bool) -> bool {
-    true
-}
-
 fn set_hint(name: *const std::ffi::c_char, value: &CStr) {
     // SAFETY: both are valid NUL-terminated strings; SDL copies the value.
     unsafe {
@@ -412,7 +408,7 @@ fn run_gamepad_loop(app: AppHandle) {
         while unsafe { SDL_PollEvent(event.as_mut_ptr()) } {
             let event = unsafe { event.assume_init_ref() };
             let kind = SDL_EventType(unsafe { event.r#type });
-            let focused = is_window_focused(&app, is_headless);
+            let focused = is_headless || crate::window::is_focused();
 
             match kind {
                 SDL_EventType::GAMEPAD_ADDED => {

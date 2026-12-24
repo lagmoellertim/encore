@@ -60,7 +60,7 @@ enum Command {
         width: f32,
         height: f32,
     },
-    /// Puts the window before the others.
+    /// Puts the window before the others, and waits until it stays there.
     Front,
     /// Saves a PNG of the window.
     Picture {
@@ -256,7 +256,10 @@ fn act(command: Command) -> Answer {
             let (width, height) = on.resize((width, height))?;
             Ok(json!({ "width": width, "height": height }))
         }
-        Command::Front => on.to_front().map(nothing),
+        Command::Front => {
+            on.to_front()?;
+            crate::window::wait_for_focus().map(nothing)
+        }
         Command::Picture { file } => on.picture(&file).map(nothing),
         Command::Parts => value(on.look()?),
         Command::Screen => {
