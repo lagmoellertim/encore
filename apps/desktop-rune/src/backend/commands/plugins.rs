@@ -1,7 +1,7 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -71,10 +71,7 @@ pub fn plugins_list(state: &AppState) -> Result<Vec<PluginInfo>, AppError> {
     }
     Ok(list)
 }
-pub async fn plugins_rescan(
-    app: AppHandle,
-    state: &AppState,
-) -> Result<Vec<PluginInfo>, AppError> {
+pub async fn plugins_rescan(app: AppHandle, state: &AppState) -> Result<Vec<PluginInfo>, AppError> {
     state
         .plugin_host
         .rescan()
@@ -90,10 +87,7 @@ pub async fn plugins_rescan(
 
     Ok(list)
 }
-pub fn plugins_inspect_zip(
-    path: String,
-    state: &AppState,
-) -> Result<InspectZipResult, AppError> {
+pub fn plugins_inspect_zip(path: String, state: &AppState) -> Result<InspectZipResult, AppError> {
     let p = std::path::Path::new(&path);
     let info = state
         .plugin_host
@@ -131,11 +125,7 @@ pub async fn plugins_install(
 
     Ok(info)
 }
-pub async fn plugins_remove(
-    app: AppHandle,
-    id: String,
-    state: &AppState,
-) -> Result<(), AppError> {
+pub async fn plugins_remove(app: AppHandle, id: String, state: &AppState) -> Result<(), AppError> {
     state
         .plugin_host
         .remove(&id)
@@ -189,7 +179,6 @@ pub fn plugins_open_folder(_app: AppHandle) -> Result<(), AppError> {
     if !folder.exists() {
         let _ = std::fs::create_dir_all(folder);
     }
-    crate::updates::open_path(folder)
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    crate::updates::open_path(folder).map_err(|e| AppError::internal(e.to_string()))?;
     Ok(())
 }

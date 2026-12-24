@@ -17,10 +17,39 @@ use rune::tok::motion;
 use rune::{col, el, row, text, Cursor, El};
 
 const SHOWCASE_ICONS: &[&str] = &[
-    "play", "pause", "mic", "search", "heart", "star", "gear", "sliders", "download", "clock",
-    "party", "speaker", "display", "gamepad", "warning", "info", "folder", "drive", "file",
-    "trash", "plug", "split", "gauge", "hourglass", "rotate", "swap", "sort", "plus", "minus",
-    "check", "close", "back", "forward",
+    "play",
+    "pause",
+    "mic",
+    "search",
+    "heart",
+    "star",
+    "gear",
+    "sliders",
+    "download",
+    "clock",
+    "party",
+    "speaker",
+    "display",
+    "gamepad",
+    "warning",
+    "info",
+    "folder",
+    "drive",
+    "file",
+    "trash",
+    "plug",
+    "split",
+    "gauge",
+    "hourglass",
+    "rotate",
+    "swap",
+    "sort",
+    "plus",
+    "minus",
+    "check",
+    "close",
+    "back",
+    "forward",
 ];
 
 #[derive(Debug, Clone)]
@@ -65,8 +94,16 @@ fn swatch(m: StageMetrics, name: &str, hex_code: &str) -> El {
                 .fill(hex(hex_code))
                 .border(m.px(1.0), hexa("#f4efe6", 0.12)),
         )
-        .child(text(name).font(body(m.px(12.0), 700.0)).color(tokens::ivory()))
-        .child(text(hex_code).font(body(m.px(11.0), 500.0)).color(tokens::text_4()))
+        .child(
+            text(name)
+                .font(body(m.px(12.0), 700.0))
+                .color(tokens::ivory()),
+        )
+        .child(
+            text(hex_code)
+                .font(body(m.px(11.0), 500.0))
+                .color(tokens::text_4()),
+        )
 }
 
 fn ks_button(
@@ -77,9 +114,21 @@ fn ks_button(
     primary: bool,
     on_click: impl Fn(&mut EncoreApp) + 'static,
 ) -> El {
-    let bg = if primary { tokens::ivory() } else { tokens::raised_2() };
-    let hbg = if primary { hex("#ffffff") } else { hex("#3b3530") };
-    let fg = if primary { tokens::ink() } else { tokens::ivory() };
+    let bg = if primary {
+        tokens::ivory()
+    } else {
+        tokens::raised_2()
+    };
+    let hbg = if primary {
+        hex("#ffffff")
+    } else {
+        hex("#3b3530")
+    };
+    let fg = if primary {
+        tokens::ink()
+    } else {
+        tokens::ivory()
+    };
     let mut inner = row().gap(m.px(10.0)).center_y();
     if let Some(name) = ic {
         inner = inner.child(icon(name, m.px(18.0), fg));
@@ -107,7 +156,11 @@ pub fn render(
 ) -> El {
     // Interactive header bar with clickable tabs
     let tab_names = ["Overview", "Controls", "Icons & Emoji"];
-    let mut track = row().gap(m.px(4.0)).padding(m.px(5.0)).radius(R_PILL).fill(tokens::raised());
+    let mut track = row()
+        .gap(m.px(4.0))
+        .padding(m.px(5.0))
+        .radius(R_PILL)
+        .fill(tokens::raised());
     for (i, lbl) in tab_names.iter().enumerate() {
         let active = st.tab == i;
         track = track.child(
@@ -115,14 +168,26 @@ pub fn render(
                 .h(m.px(40.0))
                 .px(m.px(20.0))
                 .radius(R_PILL)
-                .fill(if active { tokens::ivory() } else { tokens::TRANSPARENT })
-                .hover_fill(if active { tokens::ivory() } else { tokens::raised_2() })
+                .fill(if active {
+                    tokens::ivory()
+                } else {
+                    tokens::TRANSPARENT
+                })
+                .hover_fill(if active {
+                    tokens::ivory()
+                } else {
+                    tokens::raised_2()
+                })
                 .cursor(Cursor::Pointer)
                 .press_scale(0.96)
                 .motion(motion::SNAPPY)
                 .center()
                 .on_press(move |s: &mut EncoreApp| s.ks.tab = i)
-                .child(text(*lbl).font(body(m.px(15.0), 600.0)).color(if active { tokens::ink() } else { tokens::text_3() })),
+                .child(text(*lbl).font(body(m.px(15.0), 600.0)).color(if active {
+                    tokens::ink()
+                } else {
+                    tokens::text_3()
+                })),
         );
     }
 
@@ -141,8 +206,16 @@ pub fn render(
                     row()
                         .gap(m.px(14.0))
                         .items_baseline()
-                        .child(text("Design System").font(display(m.px(44.0), 800.0)).color(tokens::ivory()))
-                        .child(text(format!("{} clicks", st.clicks)).font(body(m.px(16.0), 600.0)).color(tokens::text_3())),
+                        .child(
+                            text("Design System")
+                                .font(display(m.px(44.0), 800.0))
+                                .color(tokens::ivory()),
+                        )
+                        .child(
+                            text(format!("{} clicks", st.clicks))
+                                .font(body(m.px(16.0), 600.0))
+                                .color(tokens::text_3()),
+                        ),
                 )
                 .child(track),
         )
@@ -150,18 +223,36 @@ pub fn render(
             row()
                 .gap(m.px(10.0))
                 .center_y()
-                .child(ks_button(m, "ks_open_mm", "Open Main Menu", Some("play"), true, |s| {
-                    s.kitchen_sink = false;
-                    s.shell.route = ScreenRoute::MainMenu;
-                }))
+                .child(ks_button(
+                    m,
+                    "ks_open_mm",
+                    "Open Main Menu",
+                    Some("play"),
+                    true,
+                    |s| {
+                        s.kitchen_sink = false;
+                        s.shell.route = ScreenRoute::MainMenu;
+                    },
+                ))
                 .child(ks_button(m, "ks_open_lib", "Library", None, false, |s| {
                     s.kitchen_sink = false;
                     s.shell.route = ScreenRoute::Library { shelf: None };
                 }))
-                .child(ks_button(m, "ks_open_sing", "Sing", Some("mic"), false, |s| {
-                    s.kitchen_sink = false;
-                    s.shell.route = ScreenRoute::Sing { song_id: "midnight-lights".into(), key_shift: 0, duet: false };
-                })),
+                .child(ks_button(
+                    m,
+                    "ks_open_sing",
+                    "Sing",
+                    Some("mic"),
+                    false,
+                    |s| {
+                        s.kitchen_sink = false;
+                        s.shell.route = ScreenRoute::Sing {
+                            song_id: "midnight-lights".into(),
+                            key_shift: 0,
+                            duet: false,
+                        };
+                    },
+                )),
         );
 
     let accent_color = tokens::mic_color(&st.selected_mic_color);
@@ -180,10 +271,17 @@ pub fn render(
                         .center_y()
                         .child(
                             el().cursor(Cursor::Pointer)
-                                .on_press(|s: &mut EncoreApp| { s.ks.toggle_a = !s.ks.toggle_a; s.ks.clicks += 1; })
+                                .on_press(|s: &mut EncoreApp| {
+                                    s.ks.toggle_a = !s.ks.toggle_a;
+                                    s.ks.clicks += 1;
+                                })
                                 .child(toggle_switch(m, "ks_ta", st.toggle_a, false, false)),
                         )
-                        .child(text(if st.toggle_a { "Video on" } else { "Video off" }).font(body(m.px(18.0), 600.0)).color(tokens::ivory())),
+                        .child(
+                            text(if st.toggle_a { "Video on" } else { "Video off" })
+                                .font(body(m.px(18.0), 600.0))
+                                .color(tokens::ivory()),
+                        ),
                 )
                 .child(
                     row()
@@ -191,10 +289,21 @@ pub fn render(
                         .center_y()
                         .child(
                             el().cursor(Cursor::Pointer)
-                                .on_press(|s: &mut EncoreApp| { s.ks.toggle_b = !s.ks.toggle_b; s.ks.clicks += 1; })
+                                .on_press(|s: &mut EncoreApp| {
+                                    s.ks.toggle_b = !s.ks.toggle_b;
+                                    s.ks.clicks += 1;
+                                })
                                 .child(toggle_switch(m, "ks_tb", st.toggle_b, false, false)),
                         )
-                        .child(text(if st.toggle_b { "Reduce motion on" } else { "Reduce motion off" }).font(body(m.px(18.0), 600.0)).color(tokens::ivory())),
+                        .child(
+                            text(if st.toggle_b {
+                                "Reduce motion on"
+                            } else {
+                                "Reduce motion off"
+                            })
+                            .font(body(m.px(18.0), 600.0))
+                            .color(tokens::ivory()),
+                        ),
                 )
                 .child(
                     row()
@@ -202,10 +311,21 @@ pub fn render(
                         .center_y()
                         .child(
                             el().cursor(Cursor::Pointer)
-                                .on_press(|s: &mut EncoreApp| { s.ks.toggle_c = !s.ks.toggle_c; s.ks.clicks += 1; })
+                                .on_press(|s: &mut EncoreApp| {
+                                    s.ks.toggle_c = !s.ks.toggle_c;
+                                    s.ks.clicks += 1;
+                                })
                                 .child(toggle_switch(m, "ks_tc", st.toggle_c, false, false)),
                         )
-                        .child(text(if st.toggle_c { "Line ratings on" } else { "Line ratings off" }).font(body(m.px(18.0), 600.0)).color(tokens::ivory())),
+                        .child(
+                            text(if st.toggle_c {
+                                "Line ratings on"
+                            } else {
+                                "Line ratings off"
+                            })
+                            .font(body(m.px(18.0), 600.0))
+                            .color(tokens::ivory()),
+                        ),
                 );
 
             let steppers = surface_panel(m, 26.0, 20.0, false)
@@ -217,12 +337,22 @@ pub fn render(
                         .w_full()
                         .justify_between()
                         .center_y()
-                        .child(text("Key shift").font(body(m.px(18.0), 600.0)).color(tokens::ivory()))
+                        .child(
+                            text("Key shift")
+                                .font(body(m.px(18.0), 600.0))
+                                .color(tokens::ivory()),
+                        )
                         .child(stepper_control(
                             m,
                             &format!("{:+} st", st.key_shift),
-                            |s| { s.ks.key_shift = (s.ks.key_shift - 1).max(-6); s.ks.clicks += 1; },
-                            |s| { s.ks.key_shift = (s.ks.key_shift + 1).min(6); s.ks.clicks += 1; },
+                            |s| {
+                                s.ks.key_shift = (s.ks.key_shift - 1).max(-6);
+                                s.ks.clicks += 1;
+                            },
+                            |s| {
+                                s.ks.key_shift = (s.ks.key_shift + 1).min(6);
+                                s.ks.clicks += 1;
+                            },
                         )),
                 )
                 .child(
@@ -230,7 +360,11 @@ pub fn render(
                         .w_full()
                         .justify_between()
                         .center_y()
-                        .child(text("Music").font(body(m.px(18.0), 600.0)).color(tokens::ivory()))
+                        .child(
+                            text("Music")
+                                .font(body(m.px(18.0), 600.0))
+                                .color(tokens::ivory()),
+                        )
                         .child(
                             row()
                                 .gap(m.px(14.0))
@@ -239,8 +373,14 @@ pub fn render(
                                 .child(stepper_control(
                                     m,
                                     &format!("{}%", (st.music_vol * 100.0).round() as i32),
-                                    |s| { s.ks.music_vol = (s.ks.music_vol - 0.1).max(0.0); s.ks.clicks += 1; },
-                                    |s| { s.ks.music_vol = (s.ks.music_vol + 0.1).min(1.0); s.ks.clicks += 1; },
+                                    |s| {
+                                        s.ks.music_vol = (s.ks.music_vol - 0.1).max(0.0);
+                                        s.ks.clicks += 1;
+                                    },
+                                    |s| {
+                                        s.ks.music_vol = (s.ks.music_vol + 0.1).min(1.0);
+                                        s.ks.clicks += 1;
+                                    },
                                 )),
                         ),
                 )
@@ -249,7 +389,11 @@ pub fn render(
                         .w_full()
                         .justify_between()
                         .center_y()
-                        .child(text("Guide vocal").font(body(m.px(18.0), 600.0)).color(tokens::ivory()))
+                        .child(
+                            text("Guide vocal")
+                                .font(body(m.px(18.0), 600.0))
+                                .color(tokens::ivory()),
+                        )
                         .child(
                             row()
                                 .gap(m.px(14.0))
@@ -258,8 +402,14 @@ pub fn render(
                                 .child(stepper_control(
                                     m,
                                     &format!("{}%", (st.guide_vol * 100.0).round() as i32),
-                                    |s| { s.ks.guide_vol = (s.ks.guide_vol - 0.1).max(0.0); s.ks.clicks += 1; },
-                                    |s| { s.ks.guide_vol = (s.ks.guide_vol + 0.1).min(1.0); s.ks.clicks += 1; },
+                                    |s| {
+                                        s.ks.guide_vol = (s.ks.guide_vol - 0.1).max(0.0);
+                                        s.ks.clicks += 1;
+                                    },
+                                    |s| {
+                                        s.ks.guide_vol = (s.ks.guide_vol + 0.1).min(1.0);
+                                        s.ks.clicks += 1;
+                                    },
                                 )),
                         ),
                 );
@@ -270,18 +420,39 @@ pub fn render(
                 .child(
                     row()
                         .gap(m.px(14.0))
-                        .child(ks_button(m, "ks_toast_ok", "Trigger success toast", Some("check"), false, |s| {
-                            s.ks.clicks += 1;
-                            s.push_toast("Saved to Encore library", ToastKind::Success);
-                        }))
-                        .child(ks_button(m, "ks_toast_warn", "Trigger warning toast", Some("warning"), false, |s| {
-                            s.ks.clicks += 1;
-                            s.push_toast("Mic 3 disconnected", ToastKind::Warning);
-                        }))
-                        .child(ks_button(m, "ks_modal_btn", "Open modal dialog", Some("info"), true, |s| {
-                            s.ks.clicks += 1;
-                            s.ks.modal_open = true;
-                        })),
+                        .child(ks_button(
+                            m,
+                            "ks_toast_ok",
+                            "Trigger success toast",
+                            Some("check"),
+                            false,
+                            |s| {
+                                s.ks.clicks += 1;
+                                s.push_toast("Saved to Encore library", ToastKind::Success);
+                            },
+                        ))
+                        .child(ks_button(
+                            m,
+                            "ks_toast_warn",
+                            "Trigger warning toast",
+                            Some("warning"),
+                            false,
+                            |s| {
+                                s.ks.clicks += 1;
+                                s.push_toast("Mic 3 disconnected", ToastKind::Warning);
+                            },
+                        ))
+                        .child(ks_button(
+                            m,
+                            "ks_modal_btn",
+                            "Open modal dialog",
+                            Some("info"),
+                            true,
+                            |s| {
+                                s.ks.clicks += 1;
+                                s.ks.modal_open = true;
+                            },
+                        )),
                 );
 
             col()
@@ -290,7 +461,13 @@ pub fn render(
                 .grow(1.0)
                 .px(m.px(96.0))
                 .gap(m.px(20.0))
-                .child(row().w_full().gap(m.px(20.0)).child(switches).child(steppers))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(m.px(20.0))
+                        .child(switches)
+                        .child(steppers),
+                )
                 .child(dialogs)
         }
         2 => {
@@ -314,7 +491,11 @@ pub fn render(
                                 s.push_toast(format!("Icon: {name}"), ToastKind::Info);
                             })
                             .child(icon(name, m.px(32.0), tokens::ivory()))
-                            .child(text(*name).font(body(m.px(12.0), 600.0)).color(tokens::text_3())),
+                            .child(
+                                text(*name)
+                                    .font(body(m.px(12.0), 600.0))
+                                    .color(tokens::text_3()),
+                            ),
                     );
                 }
                 icon_grid = icon_grid.child(r);
@@ -334,8 +515,21 @@ pub fn render(
                 .grow(1.0)
                 .px(m.px(96.0))
                 .gap(m.px(20.0))
-                .child(surface_panel(m, 24.0, 20.0, false).gap(m.px(14.0)).child(section_overline(m, "ENCORE SVG ICONS (CLICK ANY TO INSPECT)")).child(icon_grid))
-                .child(surface_panel(m, 24.0, 20.0, false).gap(m.px(14.0)).child(section_overline(m, "BUNDLED EMOJI WEBP ASSETS")).child(emoji_grid))
+                .child(
+                    surface_panel(m, 24.0, 20.0, false)
+                        .gap(m.px(14.0))
+                        .child(section_overline(
+                            m,
+                            "ENCORE SVG ICONS (CLICK ANY TO INSPECT)",
+                        ))
+                        .child(icon_grid),
+                )
+                .child(
+                    surface_panel(m, 24.0, 20.0, false)
+                        .gap(m.px(14.0))
+                        .child(section_overline(m, "BUNDLED EMOJI WEBP ASSETS"))
+                        .child(emoji_grid),
+                )
         }
         _ => {
             // Overview — fits comfortably inside 1920×1080 with generous margins & full interactivity!
@@ -364,8 +558,19 @@ pub fn render(
                         .px(m.px(12.0))
                         .py(m.px(6.0))
                         .radius(R_PILL)
-                        .fill(if selected { hexa(hex_code, 0.30) } else { hexa(hex_code, 0.14) })
-                        .border(m.px(if selected { 2.5 } else { 1.0 }), if selected { tokens::ivory() } else { hexa(hex_code, 0.5) })
+                        .fill(if selected {
+                            hexa(hex_code, 0.30)
+                        } else {
+                            hexa(hex_code, 0.14)
+                        })
+                        .border(
+                            m.px(if selected { 2.5 } else { 1.0 }),
+                            if selected {
+                                tokens::ivory()
+                            } else {
+                                hexa(hex_code, 0.5)
+                            },
+                        )
                         .cursor(Cursor::Pointer)
                         .press_scale(0.95)
                         .motion(motion::SNAPPY)
@@ -375,7 +580,11 @@ pub fn render(
                             s.ks.clicks += 1;
                         })
                         .child(el().size(m.px(11.0), m.px(11.0)).radius(R_PILL).fill(c))
-                        .child(text(*name).font(body(m.px(13.0), 700.0)).color(tokens::ivory())),
+                        .child(
+                            text(*name)
+                                .font(body(m.px(13.0), 700.0))
+                                .color(tokens::ivory()),
+                        ),
                 );
             }
 
@@ -388,11 +597,30 @@ pub fn render(
             let type_card = surface_panel(m, 20.0, 20.0, false)
                 .gap(m.px(6.0))
                 .grow(1.0)
-                .child(section_overline(m, "TYPOGRAPHY — BRICOLAGE GROTESQUE + INTER"))
-                .child(text("Midnight Lights").font(display(m.px(48.0), 800.0)).color(tokens::ivory()))
-                .child(text("Display heading · 28 px Bold tight tracking").font(display(m.px(28.0), 700.0)).color(tokens::text_2()))
-                .child(text("Body 18 px Inter tabular: 01:24.8 · 9,840 pts").font(body(m.px(18.0), 500.0)).color(tokens::text_2()))
-                .child(text("Caption 15 px muted · Duet · Video · Stems ready").font(body(m.px(15.0), 500.0)).color(tokens::text_3()));
+                .child(section_overline(
+                    m,
+                    "TYPOGRAPHY — BRICOLAGE GROTESQUE + INTER",
+                ))
+                .child(
+                    text("Midnight Lights")
+                        .font(display(m.px(48.0), 800.0))
+                        .color(tokens::ivory()),
+                )
+                .child(
+                    text("Display heading · 28 px Bold tight tracking")
+                        .font(display(m.px(28.0), 700.0))
+                        .color(tokens::text_2()),
+                )
+                .child(
+                    text("Body 18 px Inter tabular: 01:24.8 · 9,840 pts")
+                        .font(body(m.px(18.0), 500.0))
+                        .color(tokens::text_2()),
+                )
+                .child(
+                    text("Caption 15 px muted · Duet · Video · Stems ready")
+                        .font(body(m.px(15.0), 500.0))
+                        .color(tokens::text_3()),
+                );
 
             let ctrl_card = surface_panel(m, 20.0, 20.0, false)
                 .gap(m.px(12.0))
@@ -402,14 +630,28 @@ pub fn render(
                     row()
                         .gap(m.px(12.0))
                         .center_y()
-                        .child(ks_button(m, "ks_btn_toast", "Show toast", Some("check"), true, |s| {
-                            s.ks.clicks += 1;
-                            s.push_toast("Interactive button clicked!", ToastKind::Success);
-                        }))
-                        .child(ks_button(m, "ks_btn_modal", "Open modal", Some("info"), false, |s| {
-                            s.ks.clicks += 1;
-                            s.ks.modal_open = true;
-                        }))
+                        .child(ks_button(
+                            m,
+                            "ks_btn_toast",
+                            "Show toast",
+                            Some("check"),
+                            true,
+                            |s| {
+                                s.ks.clicks += 1;
+                                s.push_toast("Interactive button clicked!", ToastKind::Success);
+                            },
+                        ))
+                        .child(ks_button(
+                            m,
+                            "ks_btn_modal",
+                            "Open modal",
+                            Some("info"),
+                            false,
+                            |s| {
+                                s.ks.clicks += 1;
+                                s.ks.modal_open = true;
+                            },
+                        ))
                         .child(badge(m, "DUET", hexa("#3e9bff", 0.25), hex("#8ac4ff")))
                         .child(badge(m, "GOLD", hexa("#ffc23d", 0.25), tokens::gold())),
                 )
@@ -419,29 +661,51 @@ pub fn render(
                         .center_y()
                         .child(
                             el().cursor(Cursor::Pointer)
-                                .on_press(|s: &mut EncoreApp| { s.ks.toggle_a = !s.ks.toggle_a; s.ks.clicks += 1; })
+                                .on_press(|s: &mut EncoreApp| {
+                                    s.ks.toggle_a = !s.ks.toggle_a;
+                                    s.ks.clicks += 1;
+                                })
                                 .child(toggle_switch(m, "ov_ta", st.toggle_a, false, false)),
                         )
                         .child(
                             el().cursor(Cursor::Pointer)
-                                .on_press(|s: &mut EncoreApp| { s.ks.toggle_b = !s.ks.toggle_b; s.ks.clicks += 1; })
+                                .on_press(|s: &mut EncoreApp| {
+                                    s.ks.toggle_b = !s.ks.toggle_b;
+                                    s.ks.clicks += 1;
+                                })
                                 .child(toggle_switch(m, "ov_tb", st.toggle_b, false, false)),
                         )
                         .child(stepper_control(
                             m,
                             &format!("{:+} st", st.key_shift),
-                            |s| { s.ks.key_shift = (s.ks.key_shift - 1).max(-6); s.ks.clicks += 1; },
-                            |s| { s.ks.key_shift = (s.ks.key_shift + 1).min(6); s.ks.clicks += 1; },
+                            |s| {
+                                s.ks.key_shift = (s.ks.key_shift - 1).max(-6);
+                                s.ks.clicks += 1;
+                            },
+                            |s| {
+                                s.ks.key_shift = (s.ks.key_shift + 1).min(6);
+                                s.ks.clicks += 1;
+                            },
                         )),
                 )
                 .child(
                     row()
                         .gap(m.px(14.0))
                         .center_y()
-                        .child(text("Volume").font(body(m.px(15.0), 600.0)).color(tokens::text_3()))
+                        .child(
+                            text("Volume")
+                                .font(body(m.px(15.0), 600.0))
+                                .color(tokens::text_3()),
+                        )
                         .child(slider_bar(m, st.music_vol, 260.0, accent_color))
-                        .child(ks_button(m, "ks_vdown", "−", None, false, |s| { s.ks.music_vol = (s.ks.music_vol - 0.1).max(0.0); s.ks.clicks += 1; }))
-                        .child(ks_button(m, "ks_vup", "+", None, false, |s| { s.ks.music_vol = (s.ks.music_vol + 0.1).min(1.0); s.ks.clicks += 1; })),
+                        .child(ks_button(m, "ks_vdown", "−", None, false, |s| {
+                            s.ks.music_vol = (s.ks.music_vol - 0.1).max(0.0);
+                            s.ks.clicks += 1;
+                        }))
+                        .child(ks_button(m, "ks_vup", "+", None, false, |s| {
+                            s.ks.music_vol = (s.ks.music_vol + 0.1).min(1.0);
+                            s.ks.clicks += 1;
+                        })),
                 );
 
             let mut emoji_row = row().gap(m.px(8.0)).center_y();
@@ -478,14 +742,48 @@ pub fn render(
                 .gap(m.px(12.0))
                 .child(section_overline(m, "ICONS, EMOJI WEBP & COVER TILES"))
                 .child(icon_strip)
-                .child(row().w_full().justify_between().center_y().child(emoji_row).child(covers_row));
+                .child(
+                    row()
+                        .w_full()
+                        .justify_between()
+                        .center_y()
+                        .child(emoji_row)
+                        .child(covers_row),
+                );
 
             // Interactive Glyph switcher (Keyboard / Xbox / PlayStation / Nintendo)
             let devices: [(&str, InputState); 4] = [
-                ("Keyboard", InputState { device: InputDevice::Keyboard, ..Default::default() }),
-                ("Xbox", InputState { device: InputDevice::Pad, pad_family: PadFamily::Xbox, ..Default::default() }),
-                ("PlayStation", InputState { device: InputDevice::Pad, pad_family: PadFamily::Playstation, ..Default::default() }),
-                ("Nintendo", InputState { device: InputDevice::Pad, pad_family: PadFamily::Nintendo, ..Default::default() }),
+                (
+                    "Keyboard",
+                    InputState {
+                        device: InputDevice::Keyboard,
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "Xbox",
+                    InputState {
+                        device: InputDevice::Pad,
+                        pad_family: PadFamily::Xbox,
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "PlayStation",
+                    InputState {
+                        device: InputDevice::Pad,
+                        pad_family: PadFamily::Playstation,
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "Nintendo",
+                    InputState {
+                        device: InputDevice::Pad,
+                        pad_family: PadFamily::Nintendo,
+                        ..Default::default()
+                    },
+                ),
             ];
             let mut dev_pills = row().gap(m.px(8.0)).center_y();
             for (i, (label, _)) in devices.iter().enumerate() {
@@ -495,19 +793,41 @@ pub fn render(
                         .px(m.px(16.0))
                         .py(m.px(6.0))
                         .radius(R_PILL)
-                        .fill(if active { tokens::ivory() } else { tokens::panel() })
-                        .hover_fill(if active { tokens::ivory() } else { tokens::raised_2() })
+                        .fill(if active {
+                            tokens::ivory()
+                        } else {
+                            tokens::panel()
+                        })
+                        .hover_fill(if active {
+                            tokens::ivory()
+                        } else {
+                            tokens::raised_2()
+                        })
                         .cursor(Cursor::Pointer)
                         .press_scale(0.95)
                         .motion(motion::SNAPPY)
-                        .on_press(move |s: &mut EncoreApp| { s.ks.preview_device = i; s.ks.clicks += 1; })
-                        .child(text(*label).font(body(m.px(14.0), 700.0)).color(if active { tokens::ink() } else { tokens::text_3() })),
+                        .on_press(move |s: &mut EncoreApp| {
+                            s.ks.preview_device = i;
+                            s.ks.clicks += 1;
+                        })
+                        .child(text(*label).font(body(m.px(14.0), 700.0)).color(if active {
+                            tokens::ink()
+                        } else {
+                            tokens::text_3()
+                        })),
                 );
             }
             let preview_in = &devices[st.preview_device.min(3)].1;
             let glyphs_card = surface_panel(m, 20.0, 20.0, false)
                 .gap(m.px(12.0))
-                .child(row().w_full().justify_between().center_y().child(section_overline(m, "ADAPTIVE INPUT GLYPHS — CLICK DEVICE")).child(dev_pills))
+                .child(
+                    row()
+                        .w_full()
+                        .justify_between()
+                        .center_y()
+                        .child(section_overline(m, "ADAPTIVE INPUT GLYPHS — CLICK DEVICE"))
+                        .child(dev_pills),
+                )
                 .child(
                     row()
                         .gap(m.px(28.0))
@@ -528,7 +848,13 @@ pub fn render(
                 .px(m.px(96.0))
                 .gap(m.px(14.0))
                 .child(tokens_card)
-                .child(row().w_full().gap(m.px(16.0)).child(type_card).child(ctrl_card))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(m.px(16.0))
+                        .child(type_card)
+                        .child(ctrl_card),
+                )
                 .child(assets_card)
                 .child(glyphs_card)
         }
@@ -536,13 +862,44 @@ pub fn render(
 
     // Quick clickable screen launcher bar at the bottom
     let nav_items: [(&str, fn(&mut EncoreApp)); 7] = [
-        ("Main Menu", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::MainMenu; }),
-        ("Library", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::Library { shelf: None }; }),
-        ("Get Ready", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::GetReady { song_id: "midnight-lights".into(), from: crate::shell::GetReadyFrom::Library }; }),
-        ("Sing", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::Sing { song_id: "midnight-lights".into(), key_shift: 0, duet: false }; }),
-        ("Results", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::Results { result_id: "r1".into(), song_id: "midnight-lights".into() }; }),
-        ("Events", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::Events { event_id: None }; }),
-        ("Settings", |s| { s.kitchen_sink = false; s.shell.route = ScreenRoute::Settings { section: None }; }),
+        ("Main Menu", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::MainMenu;
+        }),
+        ("Library", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::Library { shelf: None };
+        }),
+        ("Get Ready", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::GetReady {
+                song_id: "midnight-lights".into(),
+                from: crate::shell::GetReadyFrom::Library,
+            };
+        }),
+        ("Sing", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::Sing {
+                song_id: "midnight-lights".into(),
+                key_shift: 0,
+                duet: false,
+            };
+        }),
+        ("Results", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::Results {
+                result_id: "r1".into(),
+                song_id: "midnight-lights".into(),
+            };
+        }),
+        ("Events", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::Events { event_id: None };
+        }),
+        ("Settings", |s| {
+            s.kitchen_sink = false;
+            s.shell.route = ScreenRoute::Settings { section: None };
+        }),
     ];
     let mut nav_row = row().gap(m.px(8.0)).center_y();
     for (lbl, go) in nav_items {
@@ -555,7 +912,11 @@ pub fn render(
                 .cursor(Cursor::Pointer)
                 .press_scale(0.95)
                 .on_press(go)
-                .child(text(lbl).font(body(m.px(14.0), 600.0)).color(tokens::text_2())),
+                .child(
+                    text(lbl)
+                        .font(body(m.px(14.0), 600.0))
+                        .color(tokens::text_2()),
+                ),
         );
     }
 
@@ -573,11 +934,15 @@ pub fn render(
                 .color(tokens::text_4()),
         );
 
-    let mut root = el()
-        .key("screen_kitchen_sink")
-        .w_full()
-        .h_full()
-        .child(col().w_full().h_full().justify_between().child(header).child(main_body).child(footer));
+    let mut root = el().key("screen_kitchen_sink").w_full().h_full().child(
+        col()
+            .w_full()
+            .h_full()
+            .justify_between()
+            .child(header)
+            .child(main_body)
+            .child(footer),
+    );
 
     if st.modal_open {
         let content = col()

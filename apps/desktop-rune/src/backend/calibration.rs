@@ -1,3 +1,5 @@
+use crate::backend::events::AppHandle;
+use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use crate::mics::{MicListenMode, MicListenRequest, MicListenTarget, MicStatus};
 use crate::state::AppState;
@@ -6,8 +8,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
 
 /// Sent the moment a click goes out to the speakers, so the beat indicator moves with the sound.
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,8 +1,8 @@
 //! The CSS's animations and transitions: entrances and loops the renderer runs by itself, without drawing the view
 //! anew for each frame. Everything stands still under Reduce Motion and in frozen test runs.
 
-use crate::design::stage::StageMetrics;
 use crate::app::EncoreApp;
+use crate::design::stage::StageMetrics;
 use rune::{el, Beat, Curve, Easing, El, LoopSpec, Sequence, Spring};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -61,7 +61,10 @@ pub fn still() -> bool {
 }
 
 fn beats(id: Vec<i32>, make: impl FnOnce() -> Vec<Beat>) -> &'static [Beat] {
-    BEATS.with_borrow_mut(|b| *b.entry(id).or_insert_with(|| Box::leak(make().into_boxed_slice())))
+    BEATS.with_borrow_mut(|b| {
+        *b.entry(id)
+            .or_insert_with(|| Box::leak(make().into_boxed_slice()))
+    })
 }
 
 /// Plays once when `e` appears: from transparent and moved by (`dx`, `dy`) design px to its place. The element needs a
@@ -73,9 +76,15 @@ pub fn enter(m: StageMetrics, e: El, (dx, dy): (f32, f32), seconds: f64, easing:
     // Whole points: resizing the window must not make new poses without end
     let (x, y) = (m.px(dx).round(), m.px(dy).round());
     let ease = if easing == EASE_OUT { 0 } else { 1 };
-    let frames = beats(vec![0, x as i32, y as i32, (seconds * 1000.0) as i32, ease], || {
-        vec![Beat::new(0.0).opacity(0.0).translate(x, y), Beat::new(seconds).easing(easing)]
-    });
+    let frames = beats(
+        vec![0, x as i32, y as i32, (seconds * 1000.0) as i32, ease],
+        || {
+            vec![
+                Beat::new(0.0).opacity(0.0).translate(x, y),
+                Beat::new(seconds).easing(easing),
+            ]
+        },
+    );
     e.looping(LoopSpec::sequence(Sequence::new(frames)))
 }
 
@@ -89,16 +98,37 @@ pub fn pulse(e: El, seconds: f64, opacity: f32, scale: f32) -> El {
     if still() {
         return e;
     }
-    let frames = beats(vec![1, (seconds * 1000.0) as i32, (opacity * 1000.0) as i32, (scale * 1000.0) as i32], || {
-        vec![Beat::new(0.0), Beat::new(seconds / 2.0).opacity(opacity).scale(scale), Beat::new(seconds)]
-    });
+    let frames = beats(
+        vec![
+            1,
+            (seconds * 1000.0) as i32,
+            (opacity * 1000.0) as i32,
+            (scale * 1000.0) as i32,
+        ],
+        || {
+            vec![
+                Beat::new(0.0),
+                Beat::new(seconds / 2.0).opacity(opacity).scale(scale),
+                Beat::new(seconds),
+            ]
+        },
+    );
     e.looping(LoopSpec::sequence(Sequence::new(frames).repeating()))
 }
 
 /// `enck-ident`: a ring that grows 6 px out from under a mic's dot of `size` stage px and back.
 pub fn ident_ring(m: StageMetrics, color: rune::Color, size: f32) -> El {
-    let ring = el().key("ident").absolute(0.0, 0.0).size(m.px(size), m.px(size)).radius(size);
-    pulse(ring.fill(crate::design::tokens::with_alpha(color, 0.35)), 1.2, 1.0, (size + 12.0) / size)
+    let ring = el()
+        .key("ident")
+        .absolute(0.0, 0.0)
+        .size(m.px(size), m.px(size))
+        .radius(size);
+    pulse(
+        ring.fill(crate::design::tokens::with_alpha(color, 0.35)),
+        1.2,
+        1.0,
+        (size + 12.0) / size,
+    )
 }
 
 /// Turns clockwise for ever, once round in `seconds`.
@@ -107,7 +137,12 @@ pub fn turning(e: El, seconds: f64) -> El {
         return e;
     }
     let frames = beats(vec![2, (seconds * 1000.0) as i32], || {
-        vec![Beat::new(0.0), Beat::new(seconds).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)]
+        vec![
+            Beat::new(0.0),
+            Beat::new(seconds)
+                .rotate(std::f32::consts::TAU)
+                .easing(Easing::LINEAR),
+        ]
     });
     e.looping(LoopSpec::sequence(Sequence::new(frames).repeating()))
 }
@@ -130,17 +165,32 @@ pub fn run_along(m: StageMetrics, e: El, dist: f32) -> El {
 
 /// `transition: transform`, for an element whose `scale` changes.
 pub fn scaling(e: El, seconds: f32) -> El {
-    if still() { e } else { e.animated_changes().scale_motion(Curve::tween(seconds, EASE_OUT)) }
+    if still() {
+        e
+    } else {
+        e.animated_changes()
+            .scale_motion(Curve::tween(seconds, EASE_OUT))
+    }
 }
 
 /// `transition: width` (or left), for an element whose own place changes.
 pub fn sliding(e: El, seconds: f32) -> El {
-    if still() { e } else { e.animated_changes().frame_motion(Curve::tween(seconds, EASE_OUT)) }
+    if still() {
+        e
+    } else {
+        e.animated_changes()
+            .frame_motion(Curve::tween(seconds, EASE_OUT))
+    }
 }
 
 /// `transition: transform linear`, for a level that comes in steps.
 pub fn levelling(e: El, seconds: f32) -> El {
-    if still() { e } else { e.animated_changes().frame_motion(Curve::tween(seconds, Easing::LINEAR)) }
+    if still() {
+        e
+    } else {
+        e.animated_changes()
+            .frame_motion(Curve::tween(seconds, Easing::LINEAR))
+    }
 }
 
 /// The height of one bar of an equaliser (`encl-eq`, `encg-eq`), 0.35 to 1 and back in `seconds`, `ahead` into its beat.
@@ -156,18 +206,29 @@ pub fn marquee(m: StageMetrics, key: String, line: El) -> El {
     if still() {
         return el().w_full().clip_rounded(0.0).child(line);
     }
-    let (room, needed) = RUNS.with_borrow(|r| r.get(&key).copied()).unwrap_or((0.0, 0.0));
+    let (room, needed) = RUNS
+        .with_borrow(|r| r.get(&key).copied())
+        .unwrap_or((0.0, 0.0));
     let (a, b) = (key.clone(), key.clone());
-    let mut inner = el().key(format!("{key}:run")).child(line).on_layout(move |_: &mut EncoreApp, r| {
-        RUNS.with_borrow_mut(|m| m.entry(a.clone()).or_default().1 = r[2]);
-    });
+    let mut inner =
+        el().key(format!("{key}:run"))
+            .child(line)
+            .on_layout(move |_: &mut EncoreApp, r| {
+                RUNS.with_borrow_mut(|m| m.entry(a.clone()).or_default().1 = r[2]);
+            });
     let over = needed - room;
     if room > 0.0 && over > m.px(1.0) {
         inner = run_along(m, inner, over);
     }
-    rune::row().key(key).w_full().min_w(0.0).clip_rounded(0.0).child(inner).on_layout(move |_: &mut EncoreApp, r| {
-        RUNS.with_borrow_mut(|m| m.entry(b.clone()).or_default().0 = r[2]);
-    })
+    rune::row()
+        .key(key)
+        .w_full()
+        .min_w(0.0)
+        .clip_rounded(0.0)
+        .child(inner)
+        .on_layout(move |_: &mut EncoreApp, r| {
+            RUNS.with_borrow_mut(|m| m.entry(b.clone()).or_default().0 = r[2]);
+        })
 }
 
 /// When a movement began. What sets it off can take several frames to draw first (a new screen of content); the movement
@@ -214,9 +275,13 @@ const PILL_S: f64 = 0.32;
 impl Pill {
     fn place(&self, now: f64) -> Option<[f32; 4]> {
         let to = *self.tabs.get(self.active.as_ref()?)?;
-        let Some(start) = &self.since else { return Some(to) };
+        let Some(start) = &self.since else {
+            return Some(to);
+        };
         let k = EASE_OUT.eval((start.age(now) / PILL_S).clamp(0.0, 1.0) as f32);
-        Some(std::array::from_fn(|i| self.from[i] + (to[i] - self.from[i]) * k))
+        Some(std::array::from_fn(|i| {
+            self.from[i] + (to[i] - self.from[i]) * k
+        }))
     }
 }
 
@@ -228,10 +293,12 @@ pub fn sliding_pill(id: &'static str, active: Option<&str>) -> Option<[f32; 4]> 
         if p.active.as_deref() != active {
             let from = p.place(now);
             p.active = active.map(str::to_string);
-            p.since = from.filter(|_| active.is_some_and(|a| p.tabs.contains_key(a))).map(|f| {
-                p.from = f;
-                Start::default()
-            });
+            p.since = from
+                .filter(|_| active.is_some_and(|a| p.tabs.contains_key(a)))
+                .map(|f| {
+                    p.from = f;
+                    Start::default()
+                });
         }
         if still() || p.since.as_ref()?.over(now, PILL_S) {
             p.since = None;
@@ -269,9 +336,13 @@ pub fn tab_track(id: &'static str, active: Option<&str>, row: impl Fn(Tabs) -> E
     };
     let track = PILLS.with_borrow(|all| all.get(id).map_or([0.0; 4], |p| p.track));
     row(Tabs::Under).child(
-        el().key("pill").absolute(x, y).size(w, h).clip_rounded(h / 2.0).fill(crate::design::tokens::ivory()).inert().child(
-            row(Tabs::Over).absolute(-x, -y).size(track[2], track[3]),
-        ),
+        el().key("pill")
+            .absolute(x, y)
+            .size(w, h)
+            .clip_rounded(h / 2.0)
+            .fill(crate::design::tokens::ivory())
+            .inert()
+            .child(row(Tabs::Over).absolute(-x, -y).size(track[2], track[3])),
     )
 }
 

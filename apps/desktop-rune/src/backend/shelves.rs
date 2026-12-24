@@ -6,13 +6,27 @@ use encore_core::song_difficulty::song_difficulty;
 use encore_store::schema::{LibraryPositionArgs, LibraryQueryArgs, LibrarySectionArgs};
 
 /// The shelves in their order (`DEFAULT_SHELVES`).
-pub const DEFAULT_SHELVES: [&str; 6] = ["All songs", "Favorites", "Recently played", "New", "Duets", "Never sung"];
+pub const DEFAULT_SHELVES: [&str; 6] = [
+    "All songs",
+    "Favorites",
+    "Recently played",
+    "New",
+    "Duets",
+    "Never sung",
+];
 
 /// The shelf of songs on their way and failed ones; last while it has any.
 pub const DOWNLOADS_SHELF: &str = "Downloads";
 
 /// The sort stops in the order View cycles them (`libraryGrid.ts` SORT_STOPS).
-pub const SORT_STOPS: [&str; 6] = ["Relevance", "Title A–Z", "Artist A–Z", "Newest first", "Oldest first", "Recently added"];
+pub const SORT_STOPS: [&str; 6] = [
+    "Relevance",
+    "Title A–Z",
+    "Artist A–Z",
+    "Newest first",
+    "Oldest first",
+    "Recently added",
+];
 
 pub fn shelf_id(label: &str) -> &'static str {
     match label {
@@ -67,12 +81,23 @@ pub struct CardDetail {
 
 impl AppBackend {
     /// The song ids on a shelf in a sort, or `None` without a store.
-    pub fn shelf_song_ids(&self, shelf: &str, sort: &str, text: Option<&str>) -> Option<Vec<String>> {
+    pub fn shelf_song_ids(
+        &self,
+        shelf: &str,
+        sort: &str,
+        text: Option<&str>,
+    ) -> Option<Vec<String>> {
         self.shelf_page(shelf, sort, text, 100_000).map(|p| p.0)
     }
 
     /// The first `limit` song ids on a shelf, and how many songs it has.
-    pub fn shelf_page(&self, shelf: &str, sort: &str, text: Option<&str>, limit: u32) -> Option<(Vec<String>, usize)> {
+    pub fn shelf_page(
+        &self,
+        shelf: &str,
+        sort: &str,
+        text: Option<&str>,
+        limit: u32,
+    ) -> Option<(Vec<String>, usize)> {
         let store = self.store.as_ref()?;
         let res = store
             .library_query(&LibraryQueryArgs {
@@ -88,12 +113,22 @@ impl AppBackend {
     }
 
     pub fn shelf_sections(&self, shelf: &str, sort: &str) -> Vec<Section> {
-        let Some(store) = &self.store else { return Vec::new() };
+        let Some(store) = &self.store else {
+            return Vec::new();
+        };
         store
-            .library_sections(&LibrarySectionArgs { shelf: shelf_id(shelf).into(), sort: sort_id(sort).into(), text: None })
+            .library_sections(&LibrarySectionArgs {
+                shelf: shelf_id(shelf).into(),
+                sort: sort_id(sort).into(),
+                text: None,
+            })
             .map(|v| {
                 v.into_iter()
-                    .map(|s| Section { label: s.label, offset: s.offset as usize, count: s.count as usize })
+                    .map(|s| Section {
+                        label: s.label,
+                        offset: s.offset as usize,
+                        count: s.count as usize,
+                    })
                     .collect()
             })
             .unwrap_or_default()
@@ -101,13 +136,18 @@ impl AppBackend {
 
     /// Song counts per shelf label, or empty without a store.
     pub fn shelf_counts(&self) -> Vec<(String, u32)> {
-        let Some(store) = &self.store else { return Vec::new() };
+        let Some(store) = &self.store else {
+            return Vec::new();
+        };
         store
             .library_shelves()
             .map(|v| {
                 v.into_iter()
                     .filter_map(|s| {
-                        DEFAULT_SHELVES.iter().find(|l| shelf_id(l) == s.id).map(|l| (l.to_string(), s.count))
+                        DEFAULT_SHELVES
+                            .iter()
+                            .find(|l| shelf_id(l) == s.id)
+                            .map(|l| (l.to_string(), s.count))
                     })
                     .collect()
             })
@@ -115,7 +155,13 @@ impl AppBackend {
     }
 
     /// A random song's position on the shelf (`pickRandom`).
-    pub fn random_position(&self, shelf: &str, sort: &str, current: Option<&str>, total: usize) -> Option<usize> {
+    pub fn random_position(
+        &self,
+        shelf: &str,
+        sort: &str,
+        current: Option<&str>,
+        total: usize,
+    ) -> Option<usize> {
         if total == 0 {
             return None;
         }
@@ -156,6 +202,10 @@ impl AppBackend {
             .as_ref()
             .and_then(|s| s.library_song(&song.id).ok().flatten())
             .and_then(|d| d.best_score.map(|b| b.score));
-        CardDetail { notes, difficulty: song_difficulty(&chart), best }
+        CardDetail {
+            notes,
+            difficulty: song_difficulty(&chart),
+            best,
+        }
     }
 }

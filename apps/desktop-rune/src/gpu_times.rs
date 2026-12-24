@@ -6,8 +6,14 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
 use rune::{App, AppSpec};
 
 pub fn run(spec: AppSpec<EncoreApp>, scenes: &[String]) {
-    let scale = std::env::var("ENCORE_DEBUG_GPU_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
-    let config = HeadlessStepperConfig::default().size(1280.0, 720.0).scale(scale).fps(120.0);
+    let scale = std::env::var("ENCORE_DEBUG_GPU_SCALE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2.0);
+    let config = HeadlessStepperConfig::default()
+        .size(1280.0, 720.0)
+        .scale(scale)
+        .fps(120.0);
     let mut app = match HeadlessStepper::new(App::new(spec), config) {
         Ok(app) => app,
         Err(e) => return eprintln!("no offscreen drawing: {e}"),
@@ -17,7 +23,10 @@ pub fn run(spec: AppSpec<EncoreApp>, scenes: &[String]) {
         let _ = app.step_frame();
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    println!("{:22}{:>8}{:>8}{:>8}{:>8}{:>8}{:>9}", "scene", "cpu", "gpu", "gpu95", "passes", "layers", "drawn");
+    println!(
+        "{:22}{:>8}{:>8}{:>8}{:>8}{:>8}{:>9}",
+        "scene", "cpu", "gpu", "gpu95", "passes", "layers", "drawn"
+    );
     let all = crate::app::scenes();
     for name in scenes {
         if let Some(scene) = all.iter().find(|s| s.0 == name) {
@@ -25,7 +34,9 @@ pub fn run(spec: AppSpec<EncoreApp>, scenes: &[String]) {
             app.update(move |s, _| set(s));
         }
         let _ = app.step_frames(40);
-        let Ok(times) = app.step_frames(60) else { continue };
+        let Ok(times) = app.step_frames(60) else {
+            continue;
+        };
         let at = |mut v: Vec<f64>, p: f64| {
             v.sort_by(f64::total_cmp);
             v[((v.len() - 1) as f64 * p) as usize]

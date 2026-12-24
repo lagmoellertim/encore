@@ -5,7 +5,6 @@ use crate::error::AppError;
 use crate::state::AppState;
 use encore_store::{EventDetail, EventRecord};
 
-
 fn internal(e: encore_store::StoreError) -> AppError {
     AppError::internal(e.to_string())
 }

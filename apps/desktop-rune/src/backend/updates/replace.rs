@@ -42,7 +42,11 @@ pub fn own_package() -> Option<PathBuf> {
 #[cfg(target_os = "macos")]
 fn package_of(program: &Path) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
-    let app = program.parent().filter(|p| p.ends_with("Contents/MacOS"))?.ancestors().nth(2)?;
+    let app = program
+        .parent()
+        .filter(|p| p.ends_with("Contents/MacOS"))?
+        .ancestors()
+        .nth(2)?;
     if app.extension()? != "app" {
         return None;
     }
@@ -58,7 +62,10 @@ fn package_of(program: &Path) -> Option<PathBuf> {
 #[cfg(windows)]
 fn package_of(program: &Path) -> Option<PathBuf> {
     let folder = program.parent()?;
-    folder.join("unins000.exe").is_file().then(|| folder.to_path_buf())
+    folder
+        .join("unins000.exe")
+        .is_file()
+        .then(|| folder.to_path_buf())
 }
 
 /// The AppImage this program runs from. The variables alone don't tell: an Encore started by another AppImage has that
@@ -71,14 +78,24 @@ fn package_of(program: &Path) -> Option<PathBuf> {
 }
 
 /// Downloads the package and installs it. On Windows this copy ends here.
-pub(super) async fn install(package: &Package, version: &str, progress: impl Fn(Option<u8>)) -> Result<(), String> {
+pub(super) async fn install(
+    package: &Package,
+    version: &str,
+    progress: impl Fn(Option<u8>),
+) -> Result<(), String> {
     let own = own_package().ok_or("This copy of Encore can't be replaced.")?;
     let work = work_dir(&own)?;
-    let file = work.join(if cfg!(windows) { "encore-setup.exe" } else { "encore-update" });
+    let file = work.join(if cfg!(windows) {
+        "encore-setup.exe"
+    } else {
+        "encore-update"
+    });
     let done = async {
         download(package, version, &file, progress).await?;
         let (file, work) = (file.clone(), work.clone());
-        tokio::task::spawn_blocking(move || put_in_place(&file, &work, &own)).await.map_err(text)?
+        tokio::task::spawn_blocking(move || put_in_place(&file, &work, &own))
+            .await
+            .map_err(text)?
     }
     .await;
     let _ = std::fs::remove_dir_all(&work);
@@ -93,7 +110,10 @@ fn work_dir(own: &Path) -> Result<PathBuf, String> {
     let roots = {
         use std::os::unix::fs::MetadataExt;
         let disk = |p: &Path| std::fs::metadata(p).map(|m| m.dev()).ok();
-        [Some(temp).filter(|t| disk(t) == disk(own)), own.parent().map(Path::to_path_buf)]
+        [
+            Some(temp).filter(|t| disk(t) == disk(own)),
+            own.parent().map(Path::to_path_buf),
+        ]
     };
     #[cfg(not(unix))]
     let roots = {
@@ -115,20 +135,39 @@ fn work_dir(own: &Path) -> Result<PathBuf, String> {
 
 /// Removes what an update left behind: on Windows its installer, which runs on when Encore ends.
 pub fn clean_up() {
-    for entry in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with(WORK) && entry.file_type().is_ok_and(|t| t.is_dir()) {
+    for entry in std::fs::read_dir(std::env::temp_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if entry.file_name().to_string_lossy().starts_with(WORK)
+            && entry.file_type().is_ok_and(|t| t.is_dir())
+        {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
 }
 
 /// Downloads into `file`, checking the signature along the way: when this fails, `file` must not be used.
-async fn download(package: &Package, version: &str, file: &Path, progress: impl Fn(Option<u8>)) -> Result<(), String> {
+async fn download(
+    package: &Package,
+    version: &str,
+    file: &Path,
+    progress: impl Fn(Option<u8>),
+) -> Result<(), String> {
     let key = decoded(KEY).and_then(|k| PublicKey::decode(&k).map_err(text))?;
-    let signature = decoded(&package.signature).and_then(|s| Signature::decode(&s).map_err(text))?;
+    let signature =
+        decoded(&package.signature).and_then(|s| Signature::decode(&s).map_err(text))?;
     let mut check = key.verify_stream(&signature).map_err(text)?;
 
-    let mut answer = client().map_err(text)?.get(&package.url).send().await.map_err(text)?.error_for_status().map_err(text)?;
+    let mut answer = client()
+        .map_err(text)?
+        .get(&package.url)
+        .send()
+        .await
+        .map_err(text)?
+        .error_for_status()
+        .map_err(text)?;
     let total = answer.content_length().filter(|t| *t > 0);
     let mut received = 0u64;
     let mut out = std::fs::File::create(file).map_err(text)?;
@@ -139,30 +178,48 @@ async fn download(package: &Package, version: &str, file: &Path, progress: impl 
         progress(total.map(|t| (received * 100 / t).min(100) as u8));
     }
     out.sync_all().map_err(text)?;
-    check.finalize().map_err(|e| format!("the package isn't signed by Encore: {e}"))?;
+    check
+        .finalize()
+        .map_err(|e| format!("the package isn't signed by Encore: {e}"))?;
     if !signed_for(signature.trusted_comment(), version) {
-        return Err(format!("the package is signed for another version than {version}"));
+        return Err(format!(
+            "the package is signed for another version than {version}"
+        ));
     }
     Ok(())
 }
 
 fn decoded(base64: &str) -> Result<String, String> {
-    let bytes = base64::engine::general_purpose::STANDARD.decode(base64.trim()).map_err(text)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64.trim())
+        .map_err(text)?;
     String::from_utf8(bytes).map_err(text)
 }
 
 /// `latest.json` itself isn't signed, but the package's file name is (packaging/sign-updates.sh), with the version in it:
 /// nobody can pass an old package off as a new version.
 fn signed_for(comment: &str, version: &str) -> bool {
-    comment.split('\t').filter_map(|p| p.strip_prefix("file:")).any(|name| name.starts_with(&format!("encore-{version}-")))
+    comment
+        .split('\t')
+        .filter_map(|p| p.strip_prefix("file:"))
+        .any(|name| name.starts_with(&format!("encore-{version}-")))
 }
 
 #[cfg(target_os = "macos")]
 fn put_in_place(file: &Path, work: &Path, own: &Path) -> Result<(), String> {
     // macOS' own tar: it keeps modes and links, and the signature with them
-    let out = Command::new("/usr/bin/tar").arg("-xzf").arg(file).arg("-C").arg(work).output().map_err(text)?;
+    let out = Command::new("/usr/bin/tar")
+        .arg("-xzf")
+        .arg(file)
+        .arg("-C")
+        .arg(work)
+        .output()
+        .map_err(text)?;
     if !out.status.success() {
-        return Err(format!("unpacking failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!(
+            "unpacking failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     let new = work.join("Encore.app");
     if !new.join("Contents/MacOS/encore").is_file() {
@@ -170,7 +227,9 @@ fn put_in_place(file: &Path, work: &Path, own: &Path) -> Result<(), String> {
     }
     let old = work.join("before.app");
     match swap(&new, own, &old) {
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => swap_as_admin(&new, own, &old),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            swap_as_admin(&new, own, &old)
+        }
         other => other.map_err(text),
     }
 }
@@ -179,7 +238,10 @@ fn put_in_place(file: &Path, work: &Path, own: &Path) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn swap(new: &Path, own: &Path, old: &Path) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
-    let (a, b) = (std::ffi::CString::new(new.as_os_str().as_bytes())?, std::ffi::CString::new(own.as_os_str().as_bytes())?);
+    let (a, b) = (
+        std::ffi::CString::new(new.as_os_str().as_bytes())?,
+        std::ffi::CString::new(own.as_os_str().as_bytes())?,
+    );
     // SAFETY: two null-terminated paths that outlive the call.
     if unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } == 0 {
         return Ok(());
@@ -197,8 +259,15 @@ fn swap(new: &Path, own: &Path, old: &Path) -> std::io::Result<()> {
 /// The same for an account that may not change the folder: macOS asks for an administrator.
 #[cfg(target_os = "macos")]
 fn swap_as_admin(new: &Path, own: &Path, old: &Path) -> Result<(), String> {
-    let script = format!("do shell script {} with administrator privileges", in_quotes(&swap_command(new, own, old)));
-    let out = Command::new("/usr/bin/osascript").arg("-e").arg(script).output().map_err(text)?;
+    let script = format!(
+        "do shell script {} with administrator privileges",
+        in_quotes(&swap_command(new, own, old))
+    );
+    let out = Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(script)
+        .output()
+        .map_err(text)?;
     if out.status.success() {
         return Ok(());
     }
@@ -244,8 +313,16 @@ pub fn start_again() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if let Some(app) = own_package() {
         // Through the system, like a click in the Dock: the new version asks for the mic in its own name
-        let out = Command::new("/usr/bin/open").arg("-n").arg(app).output().map_err(text)?;
-        return if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) };
+        let out = Command::new("/usr/bin/open")
+            .arg("-n")
+            .arg(app)
+            .output()
+            .map_err(text)?;
+        return if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        };
     }
     let mut next = match own_package().filter(|_| cfg!(target_os = "linux")) {
         Some(appimage) => {
@@ -261,7 +338,10 @@ pub fn start_again() -> Result<(), String> {
         }
         None => Command::new(std::env::current_exe().map_err(text)?),
     };
-    next.args(std::env::args_os().skip(1)).env_remove("ENCORE_TRY_UPDATE").spawn().map_err(text)?;
+    next.args(std::env::args_os().skip(1))
+        .env_remove("ENCORE_TRY_UPDATE")
+        .spawn()
+        .map_err(text)?;
     Ok(())
 }
 
@@ -291,7 +371,11 @@ mod tests {
             use std::io::Read;
             let (mut s, _) = server.accept().unwrap();
             let _ = s.read(&mut [0; 4096]);
-            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
             let _ = s.write_all(body);
         });
         url
@@ -306,14 +390,20 @@ mod tests {
             signature: base64::engine::general_purpose::STANDARD.encode(theirs),
         };
         let dir = tempfile::tempdir().unwrap();
-        assert!(download(&package, "0.6.0", &dir.path().join("p"), |_| {}).await.is_err());
+        assert!(download(&package, "0.6.0", &dir.path().join("p"), |_| {})
+            .await
+            .is_err());
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn the_new_app_takes_the_old_ones_place() {
         let dir = tempfile::tempdir().unwrap();
-        let (new, own, old) = (dir.path().join("new.app"), dir.path().join("It's Encore.app"), dir.path().join("old.app"));
+        let (new, own, old) = (
+            dir.path().join("new.app"),
+            dir.path().join("It's Encore.app"),
+            dir.path().join("old.app"),
+        );
         let make = || {
             for (app, what) in [(&new, "new"), (&own, "old")] {
                 std::fs::create_dir_all(app).unwrap();
@@ -326,11 +416,21 @@ mod tests {
         assert_eq!(is(), "new");
         // The command for an administrator does the same
         make();
-        assert!(Command::new("/bin/sh").arg("-c").arg(swap_command(&new, &own, &old)).status().unwrap().success());
+        assert!(Command::new("/bin/sh")
+            .arg("-c")
+            .arg(swap_command(&new, &own, &old))
+            .status()
+            .unwrap()
+            .success());
         assert_eq!(is(), "new");
         // and gives the old one back when there is no new one
         std::fs::remove_dir_all(&old).unwrap();
-        assert!(!Command::new("/bin/sh").arg("-c").arg(swap_command(&new, &own, &old)).status().unwrap().success());
+        assert!(!Command::new("/bin/sh")
+            .arg("-c")
+            .arg(swap_command(&new, &own, &old))
+            .status()
+            .unwrap()
+            .success());
         assert_eq!(is(), "new");
     }
 

@@ -5,7 +5,9 @@ use crate::app::EncoreApp;
 use crate::backend::{AppBackend, LibrarySongItem};
 use crate::design::kit::{glyph_el, icon, GlyphKind};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{self, body, card_color, display_tracked, ls, tnum, R_L, R_PILL, R_S, R_XL};
+use crate::design::tokens::{
+    self, body, card_color, display_tracked, ls, tnum, R_L, R_PILL, R_S, R_XL,
+};
 use crate::screens::library::{self, body_h, body_w, ease_out, search_icon};
 use crate::screens::store_card::{cover_or_letter, fraction, percent, state_badge};
 use encore_plugins::{DownloadJob, DownloadState, StoreSong};
@@ -96,14 +98,21 @@ impl Search {
     pub fn row_id(&self, i: usize) -> Option<RowId> {
         match self.lib.get(i) {
             Some(id) => Some(RowId::Lib(id.clone())),
-            None => self.src.get(i - self.lib.len()).map(|s| RowId::Src(s.key.clone())),
+            None => self
+                .src
+                .get(i - self.lib.len())
+                .map(|s| RowId::Src(s.key.clone())),
         }
     }
 
     fn position(&self, id: &RowId) -> Option<usize> {
         match id {
             RowId::Lib(id) => self.lib.iter().position(|x| x == id),
-            RowId::Src(k) => self.src.iter().position(|s| s.key == *k).map(|i| i + self.lib.len()),
+            RowId::Src(k) => self
+                .src
+                .iter()
+                .position(|s| s.key == *k)
+                .map(|i| i + self.lib.len()),
         }
     }
 
@@ -131,7 +140,10 @@ impl Search {
     fn to_row(&self, i: usize) -> Focus {
         match self.rows() {
             0 => Focus::Keys(0),
-            n => self.row_id(i.min(n - 1)).map(Focus::Row).unwrap_or_default(),
+            n => self
+                .row_id(i.min(n - 1))
+                .map(Focus::Row)
+                .unwrap_or_default(),
         }
     }
 
@@ -209,11 +221,23 @@ impl Search {
     /// Moves the list only as far as needed to show the focused row with its whole ring.
     fn reveal(&mut self, now: f64) {
         let Some(i) = self.focus_row() else { return };
-        let Some(&(_, top, h)) = self.layout().iter().find(|(p, ..)| *p == Piece::Row(i)) else { return };
+        let Some(&(_, top, h)) = self.layout().iter().find(|(p, ..)| *p == Piece::Row(i)) else {
+            return;
+        };
         let bottom = top + h + RING;
         let top = if i == 0 { 0.0 } else { top - RING };
         let y = self.y;
-        self.scroll_to(if top < y { top } else if bottom > y + view_h() { bottom - view_h() } else { y }, now, true);
+        self.scroll_to(
+            if top < y {
+                top
+            } else if bottom > y + view_h() {
+                bottom - view_h()
+            } else {
+                y
+            },
+            now,
+            true,
+        );
     }
 
     /// Where the focused row is drawn, from the body's top left: x, y, width, height.
@@ -242,7 +266,13 @@ impl Search {
         }
     }
 
-    pub fn on_page(&mut self, seq: u64, first: bool, songs: Vec<StoreSong>, cursor: Option<String>) {
+    pub fn on_page(
+        &mut self,
+        seq: u64,
+        first: bool,
+        songs: Vec<StoreSong>,
+        cursor: Option<String>,
+    ) {
         if seq != self.seq.load(Ordering::Relaxed) {
             return;
         }
@@ -269,18 +299,31 @@ impl Search {
 
     /// Your songs for the query, without the ones on their way.
     pub fn find_own(&mut self, backend: &AppBackend, songs: &[LibrarySongItem]) {
-        self.size = backend.shelf_page("All songs", "Relevance", None, 1).map_or(songs.len(), |p| p.1);
+        self.size = backend
+            .shelf_page("All songs", "Relevance", None, 1)
+            .map_or(songs.len(), |p| p.1);
         self.lib = if self.query.is_empty() {
             Vec::new()
         } else {
-            let known: HashSet<&str> = songs.iter().filter(|s| s.job_id.is_none()).map(|s| s.id.as_str()).collect();
+            let known: HashSet<&str> = songs
+                .iter()
+                .filter(|s| s.job_id.is_none())
+                .map(|s| s.id.as_str())
+                .collect();
             match backend.shelf_song_ids("All songs", "Relevance", Some(&self.query)) {
-                Some(ids) => ids.into_iter().filter(|id| known.contains(id.as_str())).take(500).collect(),
+                Some(ids) => ids
+                    .into_iter()
+                    .filter(|id| known.contains(id.as_str()))
+                    .take(500)
+                    .collect(),
                 None => {
                     let q = self.query.to_lowercase();
                     songs
                         .iter()
-                        .filter(|s| s.title.to_lowercase().contains(&q) || s.artist.to_lowercase().contains(&q))
+                        .filter(|s| {
+                            s.title.to_lowercase().contains(&q)
+                                || s.artist.to_lowercase().contains(&q)
+                        })
                         .map(|s| s.id.clone())
                         .collect()
                 }
@@ -291,7 +334,12 @@ impl Search {
     fn close(&mut self) {
         self.seq.fetch_add(1, Ordering::Relaxed);
         let covers = std::mem::take(&mut self.covers);
-        *self = Self { covers, seq: self.seq.clone(), ready: std::mem::take(&mut self.ready), ..Self::default() };
+        *self = Self {
+            covers,
+            seq: self.seq.clone(),
+            ready: std::mem::take(&mut self.ready),
+            ..Self::default()
+        };
     }
 }
 
@@ -311,8 +359,16 @@ pub fn open(app: &mut EncoreApp) {
     app.library.search.close();
     app.search_edit = TextEdit::new("");
     let ready = app.backend.ready_source_ids();
-    let recent = app.backend.shelf_page("Recently played", "Last played", None, 20).map_or(Vec::new(), |p| p.0);
-    let recent = recent.iter().filter_map(|id| app.library.song(&app.songs, id)).take(3).map(|s| s.title.clone()).collect();
+    let recent = app
+        .backend
+        .shelf_page("Recently played", "Last played", None, 20)
+        .map_or(Vec::new(), |p| p.0);
+    let recent = recent
+        .iter()
+        .filter_map(|id| app.library.song(&app.songs, id))
+        .take(3)
+        .map(|s| s.title.clone())
+        .collect();
     let s = &mut app.library.search;
     s.active = true;
     s.set_ready(ready, app.last_t);
@@ -345,7 +401,12 @@ pub fn poll(app: &mut EncoreApp) -> bool {
     }
     if s.due.is_some_and(|t| now >= t) {
         s.due = None;
-        app.backend.store_page_live(s.seq.load(Ordering::Relaxed), s.seq.clone(), s.query.clone(), None);
+        app.backend.store_page_live(
+            s.seq.load(Ordering::Relaxed),
+            s.seq.clone(),
+            s.query.clone(),
+            None,
+        );
     }
     // A focused row that left the list: the row now at its place, or the field.
     if let Focus::Row(_) = s.focus {
@@ -374,7 +435,12 @@ fn load_more(app: &mut EncoreApp) {
     }
     if let Some(cursor) = s.cursor.clone() {
         s.loading = true;
-        app.backend.store_page_live(s.seq.load(Ordering::Relaxed), s.seq.clone(), s.query.clone(), Some(cursor));
+        app.backend.store_page_live(
+            s.seq.load(Ordering::Relaxed),
+            s.seq.clone(),
+            s.query.clone(),
+            Some(cursor),
+        );
     }
 }
 
@@ -398,14 +464,23 @@ pub fn move_pad(app: &mut EncoreApp, dir: crate::input::Direction) {
     s.focus = match s.focus.clone() {
         Focus::Keys(k) => {
             let (row, c) = (k / KEY_COLS, k % KEY_COLS);
-            let results = |s: &Search, r: usize| if s.rows() > 0 { s.to_row(r) } else { Focus::Keys(k) };
+            let results = |s: &Search, r: usize| {
+                if s.rows() > 0 {
+                    s.to_row(r)
+                } else {
+                    Focus::Keys(k)
+                }
+            };
             if k >= LETTERS {
                 let w = k - LETTERS;
                 match dir {
                     Left => Focus::Keys(LETTERS + w.saturating_sub(1)),
                     Right if w + 1 < WIDE.len() => Focus::Keys(k + 1),
                     Right => results(s, 0),
-                    Up => Focus::Keys(((LETTER_ROWS - 1) * KEY_COLS + (w * (KEY_COLS - 1)).div_ceil(2)).min(LETTERS - 1)),
+                    Up => Focus::Keys(
+                        ((LETTER_ROWS - 1) * KEY_COLS + (w * (KEY_COLS - 1)).div_ceil(2))
+                            .min(LETTERS - 1),
+                    ),
                     Down => Focus::Keys(k),
                 }
             } else {
@@ -416,7 +491,8 @@ pub fn move_pad(app: &mut EncoreApp, dir: crate::input::Direction) {
                     Up => Focus::Keys(if row > 0 { k - KEY_COLS } else { k }),
                     Down if k + KEY_COLS < LETTERS => Focus::Keys(k + KEY_COLS),
                     Down => {
-                        let w = (c as f32 / (KEY_COLS - 1) as f32 * (WIDE.len() - 1) as f32).round() as usize;
+                        let w = (c as f32 / (KEY_COLS - 1) as f32 * (WIDE.len() - 1) as f32).round()
+                            as usize;
                         Focus::Keys(LETTERS + w.min(WIDE.len() - 1))
                     }
                 }
@@ -425,7 +501,9 @@ pub fn move_pad(app: &mut EncoreApp, dir: crate::input::Direction) {
         Focus::Row(_) => {
             let i = s.focus_row().unwrap_or(0);
             match dir {
-                Left => Focus::Keys((i.min(LETTER_ROWS - 1) * KEY_COLS + KEY_COLS - 1).min(KEY_COUNT - 1)),
+                Left => Focus::Keys(
+                    (i.min(LETTER_ROWS - 1) * KEY_COLS + KEY_COLS - 1).min(KEY_COUNT - 1),
+                ),
                 Up => s.to_row(i.saturating_sub(1)),
                 Down => s.to_row(i + 1),
                 Right => return,
@@ -479,27 +557,48 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
             .placeholder("Song or artist", tokens::line())
             .placeholder_font(ghost)
             .on_edit(|a: &mut EncoreApp| &mut a.search_edit)
-            .on_key_preview(|a: &mut EncoreApp, ev, _tx| match a.input.translate_key_in_field(ev) {
-                Some(action) => {
-                    a.handle_action(action);
-                    true
-                }
-                None => false,
-            })
+            .on_key_preview(
+                |a: &mut EncoreApp, ev, _tx| match a.input.translate_key_in_field(ev) {
+                    Some(action) => {
+                        a.handle_action(action);
+                        true
+                    }
+                    None => false,
+                },
+            )
     } else {
         let empty = app.search_edit.text.is_empty();
         let mut q = row().grow(1.0).min_w(0.0).center_y();
         if !empty {
-            q = q.child(text(&app.search_edit.text).font(font).color(tokens::ivory()).nowrap());
+            q = q.child(
+                text(&app.search_edit.text)
+                    .font(font)
+                    .color(tokens::ivory())
+                    .nowrap(),
+            );
         }
-        q = q.child(el().ml(m.px(if empty { 0.0 } else { 3.0 })).size(m.px(3.0), m.px(40.0)).fill(tokens::ivory()));
+        q = q.child(
+            el().ml(m.px(if empty { 0.0 } else { 3.0 }))
+                .size(m.px(3.0), m.px(40.0))
+                .fill(tokens::ivory()),
+        );
         if empty {
-            q = q.child(text("Song or artist").ml(m.px(2.0)).font(ghost).color(tokens::line()).nowrap());
+            q = q.child(
+                text("Song or artist")
+                    .ml(m.px(2.0))
+                    .font(ghost)
+                    .color(tokens::line())
+                    .nowrap(),
+            );
         }
         q
     };
     let sources = !s.ready.is_empty();
-    let src_count = format!("{}{}", s.src.len(), if s.more() || s.loading { "+" } else { "" });
+    let src_count = format!(
+        "{}{}",
+        s.src.len(),
+        if s.more() || s.loading { "+" } else { "" }
+    );
     let count = match (s.query.is_empty(), sources) {
         (true, _) => String::new(),
         (_, true) => format!("{} yours · {src_count} to get", s.lib.len()),
@@ -516,8 +615,20 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(library::close_search)
-        .child(glyph_el(m, &app.input, &["back"], GlyphKind::Ring, false, tokens::ivory()))
-        .child(text("Close").font(body(m.px(16.0), 600.0)).color(tokens::ivory()).nowrap());
+        .child(glyph_el(
+            m,
+            &app.input,
+            &["back"],
+            GlyphKind::Ring,
+            false,
+            tokens::ivory(),
+        ))
+        .child(
+            text("Close")
+                .font(body(m.px(16.0), 600.0))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     let mut field = row()
         .key("lib_search_field")
         .w_full()
@@ -535,7 +646,12 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
         })
         .child(search_icon(m, 28.0, tokens::ivory()))
         .child(query)
-        .child(text(count).font(body(m.px(17.0), 400.0)).color(tokens::text_3()).nowrap())
+        .child(
+            text(count)
+                .font(body(m.px(17.0), 400.0))
+                .color(tokens::text_3())
+                .nowrap(),
+        )
         .child(close);
     if in_field {
         field = field.outline(m.px(3.0), 0.0, tokens::ivory());
@@ -543,7 +659,11 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
 
     // The list: only the pieces in view are drawn
     let y = s.list_y(app.last_t);
-    let w = if typing { body_w() } else { body_w() - KEYS_W - KEYS_GAP };
+    let w = if typing {
+        body_w()
+    } else {
+        body_w() - KEYS_W - KEYS_GAP
+    };
     let mut list = el()
         .key("lib_results")
         .w(m.px(w + 2.0 * RING))
@@ -579,8 +699,18 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
                 .pb(m.px(2.0))
                 .justify_between()
                 .items_baseline()
-                .child(text(label.to_uppercase()).font(ls(body(m.px(13.0), 700.0), 0.06)).color(tokens::text_3()).nowrap())
-                .child(text(count).font(tnum(body(m.px(18.0), 700.0))).color(tokens::text_3()).nowrap())
+                .child(
+                    text(label.to_uppercase())
+                        .font(ls(body(m.px(13.0), 700.0), 0.06))
+                        .color(tokens::text_3())
+                        .nowrap(),
+                )
+                .child(
+                    text(count)
+                        .font(tnum(body(m.px(18.0), 700.0)))
+                        .color(tokens::text_3())
+                        .nowrap(),
+                )
         };
         let e = match piece {
             Piece::Recent => {
@@ -602,13 +732,23 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
                                 a.search_edit = edit;
                                 a.library.search.focus = Focus::Keys(0);
                             })
-                            .child(text(r).font(body(m.px(17.0), 600.0)).color(tokens::ivory()).nowrap()),
+                            .child(
+                                text(r)
+                                    .font(body(m.px(17.0), 600.0))
+                                    .color(tokens::ivory())
+                                    .nowrap(),
+                            ),
                     );
                 }
                 col()
                     .padding(m.px(8.0))
                     .gap(m.px(14.0))
-                    .child(text("RECENT SEARCHES").font(ls(body(m.px(13.0), 700.0), 0.06)).color(tokens::text_3()).nowrap())
+                    .child(
+                        text("RECENT SEARCHES")
+                            .font(ls(body(m.px(13.0), 700.0), 0.06))
+                            .color(tokens::text_3())
+                            .nowrap(),
+                    )
                     .child(chips)
             }
             Piece::YourSongs => group("Your songs", s.lib.len().to_string()),
@@ -618,15 +758,32 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
                 let line = if !sources {
                     format!("Nothing matches “{q}”. Songs to get come from the plugins in Settings › Plugins.")
                 } else if !s.src.is_empty() {
-                    let coming = app.library.jobs.iter().filter(|j| j.state != DownloadState::Done).count();
-                    format!("None of your {} songs match “{q}”.", library::group_thousands(s.size.saturating_sub(coming) as u64))
+                    let coming = app
+                        .library
+                        .jobs
+                        .iter()
+                        .filter(|j| j.state != DownloadState::Done)
+                        .count();
+                    format!(
+                        "None of your {} songs match “{q}”.",
+                        library::group_thousands(s.size.saturating_sub(coming) as u64)
+                    )
                 } else {
                     format!("Nothing matches “{q}”. Try the artist's name, or fewer letters.")
                 };
-                el().py(m.px(6.0)).px(m.px(8.0)).child(text(line).font(body(m.px(20.0), 400.0)).color(tokens::text_3()).nowrap())
+                el().py(m.px(6.0)).px(m.px(8.0)).child(
+                    text(line)
+                        .font(body(m.px(20.0), 400.0))
+                        .color(tokens::text_3())
+                        .nowrap(),
+                )
             }
             Piece::Ghost => {
-                let bar = |w: f32| el().size(m.px(w), m.px(14.0)).radius(R_PILL).fill(tokens::raised_2());
+                let bar = |w: f32| {
+                    el().size(m.px(w), m.px(14.0))
+                        .radius(R_PILL)
+                        .fill(tokens::raised_2())
+                };
                 row()
                     .w_full()
                     .h(m.px(h))
@@ -636,7 +793,11 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
                     .fill(tokens::raised())
                     .opacity(0.6)
                     .center_y()
-                    .child(el().size(m.px(60.0), m.px(60.0)).radius(m.px(R_S)).fill(tokens::raised_2()))
+                    .child(
+                        el().size(m.px(60.0), m.px(60.0))
+                            .radius(m.px(R_S))
+                            .fill(tokens::raised_2()),
+                    )
                     .child(col().gap(m.px(10.0)).child(bar(260.0)).child(bar(170.0)))
             }
             Piece::Row(i) => match result_row(m, app, i) {
@@ -644,14 +805,22 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
                 None => continue,
             },
         };
-        list = list.child(el().w(m.px(w)).child(e).absolute(m.px(RING), m.px(RING + at)));
+        list = list.child(
+            el().w(m.px(w))
+                .child(e)
+                .absolute(m.px(RING), m.px(RING + at)),
+        );
     }
 
     let mut under = row().w_full().h(m.px(view_h())).gap(m.px(KEYS_GAP));
     if !typing {
         under = under.child(letters(m, app));
     }
-    col().w_full().gap(m.px(20.0)).child(field).child(under.child(list))
+    col()
+        .w_full()
+        .gap(m.px(20.0))
+        .child(field)
+        .child(under.child(list))
 }
 
 fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
@@ -662,21 +831,47 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
         RowId::Lib(song) => {
             let song = app.library.song(&app.songs, song)?;
             let cover = match song.cover_path.as_deref() {
-                Some(c) if app.assets.load_cover(c).is_some() => cover_or_letter(m, &app.assets, Some(c), "", 60.0, 10.0, false),
+                Some(c) if app.assets.load_cover(c).is_some() => {
+                    cover_or_letter(m, &app.assets, Some(c), "", 60.0, 10.0, false)
+                }
                 _ => el().size(m.px(60.0), m.px(60.0)),
             };
             let right = text(if song.is_duet { "Solo · Duet" } else { "Solo" })
                 .font(body(m.px(14.0), 600.0))
                 .color(tokens::text_3())
                 .nowrap();
-            (cover, &song.title, [song.artist.clone(), song.genre.clone()], &song.accent_hex, right)
+            (
+                cover,
+                &song.title,
+                [song.artist.clone(), song.genre.clone()],
+                &song.accent_hex,
+                right,
+            )
         }
         RowId::Src(_) => {
             let song = &s.src[i - s.lib.len()];
-            let cover = cover_or_letter(m, &app.assets, song.cover.as_deref(), &song.title, 60.0, 10.0, false);
-            let year = song.year.filter(|y| *y > 0).map(|y| y.to_string()).unwrap_or_default();
+            let cover = cover_or_letter(
+                m,
+                &app.assets,
+                song.cover.as_deref(),
+                &song.title,
+                60.0,
+                10.0,
+                false,
+            );
+            let year = song
+                .year
+                .filter(|y| *y > 0)
+                .map(|y| y.to_string())
+                .unwrap_or_default();
             let right = source_state(m, app.library.job_of_source(&song.key), on);
-            (cover, &song.title, [song.artist.clone(), year], &song.color, right)
+            (
+                cover,
+                &song.title,
+                [song.artist.clone(), year],
+                &song.color,
+                right,
+            )
         }
     };
     let sub: Vec<String> = sub.into_iter().filter(|x| !x.is_empty()).collect();
@@ -689,7 +884,11 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
         .pr(m.px(18.0))
         .gap(m.px(16.0))
         .radius(m.px(R_L))
-        .fill(if on { tokens::raised_2() } else { tokens::panel() })
+        .fill(if on {
+            tokens::raised_2()
+        } else {
+            tokens::panel()
+        })
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(move |a: &mut EncoreApp| press_row(a, press.clone()))
@@ -712,8 +911,20 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
                 .flex_basis(0.0)
                 .min_w(0.0)
                 .gap(m.px(2.0))
-                .child(text(title).font(display_tracked(m.px(22.0), 800.0, -0.01)).color(tokens::ivory()).truncate().w_full())
-                .child(text(sub.join(" · ")).font(body(m.px(15.0), 400.0)).color(tokens::text_3()).truncate().w_full()),
+                .child(
+                    text(title)
+                        .font(display_tracked(m.px(22.0), 800.0, -0.01))
+                        .color(tokens::ivory())
+                        .truncate()
+                        .w_full(),
+                )
+                .child(
+                    text(sub.join(" · "))
+                        .font(body(m.px(15.0), 400.0))
+                        .color(tokens::text_3())
+                        .truncate()
+                        .w_full(),
+                ),
         )
         .child(right);
     if on {
@@ -726,7 +937,11 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
 fn source_state(m: StageMetrics, job: Option<&DownloadJob>, on: bool) -> El {
     match job {
         None => {
-            let (bg, fg) = if on { (tokens::ivory(), tokens::ink()) } else { (tokens::raised_2(), tokens::text_2()) };
+            let (bg, fg) = if on {
+                (tokens::ivory(), tokens::ink())
+            } else {
+                (tokens::raised_2(), tokens::text_2())
+            };
             row()
                 .h(m.px(40.0))
                 .pl(m.px(12.0))
@@ -747,7 +962,11 @@ fn source_state(m: StageMetrics, job: Option<&DownloadJob>, on: bool) -> El {
                     el().size(m.px(72.0), m.px(6.0))
                         .radius(R_PILL)
                         .fill(tokens::raised_2())
-                        .child(el().size(m.px(72.0 * f.max(0.04)), m.px(6.0)).radius(R_PILL).fill(tokens::ivory())),
+                        .child(
+                            el().size(m.px(72.0 * f.max(0.04)), m.px(6.0))
+                                .radius(R_PILL)
+                                .fill(tokens::ivory()),
+                        ),
                 )
                 .child(
                     text(format!("{} {}", j.step, percent(f)))
@@ -774,22 +993,43 @@ fn letters(m: StageMetrics, app: &EncoreApp) -> El {
             .radius(m.px(14.0))
             .gap(m.px(10.0))
             .center()
-            .fill(if on { tokens::ivory() } else { tokens::raised() })
+            .fill(if on {
+                tokens::ivory()
+            } else {
+                tokens::raised()
+            })
             .cursor(Cursor::Pointer)
             .on_press(move |a: &mut EncoreApp| press_key(a, k));
         if !wide {
             let ch = ((b'A' + k as u8) as char).to_string();
-            return c.child(text(ch).font(display_tracked(m.px(26.0), 800.0, 0.0)).color(fg));
+            return c.child(
+                text(ch)
+                    .font(display_tracked(m.px(26.0), 800.0, 0.0))
+                    .color(fg),
+            );
         }
         let act = ["search", "secondary", ""][k - LETTERS];
-        let c = if act.is_empty() { c } else { c.child(glyph_el(m, &app.input, &[act], GlyphKind::Ring, on, fg).h(m.px(28.0))) };
-        c.child(text(WIDE[k - LETTERS]).font(body(m.px(17.0), 600.0)).color(fg).nowrap())
+        let c = if act.is_empty() {
+            c
+        } else {
+            c.child(glyph_el(m, &app.input, &[act], GlyphKind::Ring, on, fg).h(m.px(28.0)))
+        };
+        c.child(
+            text(WIDE[k - LETTERS])
+                .font(body(m.px(17.0), 600.0))
+                .color(fg)
+                .nowrap(),
+        )
     };
     let mut grid = col().w(m.px(KEYS_W)).gap(m.px(10.0));
     for r in 0..LETTER_ROWS {
         let mut line = row().w_full().gap(m.px(10.0));
         for k in r * KEY_COLS..(r + 1) * KEY_COLS {
-            line = line.child(if k < LETTERS { key(k) } else { el().flex_basis(0.0).grow(1.0) });
+            line = line.child(if k < LETTERS {
+                key(k)
+            } else {
+                el().flex_basis(0.0).grow(1.0)
+            });
         }
         grid = grid.child(line);
     }

@@ -1,3 +1,5 @@
+use crate::backend::events::AppHandle;
+use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use crate::mics::MicRegistry;
 use encore_audio::{AudioEngine, PitchHop};
@@ -9,8 +11,6 @@ use encore_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

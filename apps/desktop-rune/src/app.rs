@@ -9,13 +9,13 @@ use crate::design::assets::AssetBank;
 use crate::design::kit::toast_stack;
 use crate::design::stage::StageMetrics;
 use crate::input::{Direction, InputDevice, InputState, SemanticAction};
+use crate::screens;
 use crate::screens::file_picker::FilePickerState;
 use crate::screens::get_ready::GetReadyState;
 use crate::screens::kitchen_sink::KitchenSinkState;
 use crate::screens::library::LibraryState;
 use crate::screens::main_menu::MainMenuEntry;
 use crate::screens::sing::SingRuntimeState;
-use crate::screens;
 use crate::shell::{
     shell_reducer, GetReadyFrom, GetSongsTab, OverlayId, ScreenRoute, ShellAction, ShellState,
     ShellTransition, TabRoute, ToastItem, ToastKind,
@@ -189,7 +189,10 @@ impl EncoreApp {
                     screens::get_ready::ask_split(self);
                 }
             }
-        } else if !matches!(self.shell.route, ScreenRoute::Sing { .. } | ScreenRoute::Results { .. }) {
+        } else if !matches!(
+            self.shell.route,
+            ScreenRoute::Sing { .. } | ScreenRoute::Results { .. }
+        ) {
             self.get_ready.song_id.clear();
         }
         if !matches!(self.shell.route, ScreenRoute::GetReady { .. }) {
@@ -215,7 +218,10 @@ impl EncoreApp {
     }
 
     pub fn active_event_name(&self) -> Option<&str> {
-        self.events.iter().find(|e| e.active).map(|e| e.name.as_str())
+        self.events
+            .iter()
+            .find(|e| e.active)
+            .map(|e| e.name.as_str())
     }
 
     pub fn push_toast(&mut self, message: impl Into<String>, kind: ToastKind) {
@@ -223,7 +229,12 @@ impl EncoreApp {
     }
 
     /// A toast that stays `duration_ms`; returns its id.
-    pub fn push_toast_for(&mut self, message: impl Into<String>, kind: ToastKind, duration_ms: u64) -> String {
+    pub fn push_toast_for(
+        &mut self,
+        message: impl Into<String>,
+        kind: ToastKind,
+        duration_ms: u64,
+    ) -> String {
         self.toast_n += 1;
         let id = format!("t-{}", self.toast_n);
         self.dispatch(ShellAction::AddToast(ToastItem {
@@ -262,7 +273,11 @@ impl EncoreApp {
     pub fn switch_tab(&mut self, tab: TabRoute) {
         self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
             tab,
-            get_songs_tab: if tab == TabRoute::GetSongs { Some(GetSongsTab::Discover) } else { None },
+            get_songs_tab: if tab == TabRoute::GetSongs {
+                Some(GetSongsTab::Discover)
+            } else {
+                None
+            },
             section: None,
             shelf: None,
             event_id: None,
@@ -280,7 +295,11 @@ impl EncoreApp {
     /// The main menu's focused button. Until it was moved it follows the library: Sing, or Settings while there is
     /// nothing to sing yet.
     pub fn menu_at(&self) -> MainMenuEntry {
-        self.menu_focus.unwrap_or(if self.songs.is_empty() { MainMenuEntry::Settings } else { MainMenuEntry::Sing })
+        self.menu_focus.unwrap_or(if self.songs.is_empty() {
+            MainMenuEntry::Settings
+        } else {
+            MainMenuEntry::Sing
+        })
     }
 
     pub fn focus_menu(&mut self, entry: MainMenuEntry) {
@@ -323,10 +342,18 @@ impl EncoreApp {
                     }
                     self.mics = AppBackend::mic_slots(ev.mics);
                 }
-                AppEvent::InputDevicesChanged(ev) => screens::mic_setup::on_devices(self, ev.devices),
-                AppEvent::LatencyCalibrationClickPlayed(ev) => screens::mic_setup::on_click_played(self, ev.click_index),
-                AppEvent::LatencyCalibrationClick(ev) => screens::mic_setup::on_click_heard(self, &ev.devices),
-                AppEvent::LatencyCalibrationResult(ev) => screens::mic_setup::on_results(self, ev.results),
+                AppEvent::InputDevicesChanged(ev) => {
+                    screens::mic_setup::on_devices(self, ev.devices)
+                }
+                AppEvent::LatencyCalibrationClickPlayed(ev) => {
+                    screens::mic_setup::on_click_played(self, ev.click_index)
+                }
+                AppEvent::LatencyCalibrationClick(ev) => {
+                    screens::mic_setup::on_click_heard(self, &ev.devices)
+                }
+                AppEvent::LatencyCalibrationResult(ev) => {
+                    screens::mic_setup::on_results(self, ev.results)
+                }
                 AppEvent::MicLevels(lv) => {
                     screens::mic_setup::on_levels(self, &lv.0);
                     if matches!(self.shell.route, ScreenRoute::GetReady { .. }) {
@@ -334,11 +361,19 @@ impl EncoreApp {
                             if let Some(n) = sample.number {
                                 let rms = sample.rms as f32;
                                 // meterLevel: −50 dB to −6 dB
-                                let level = if rms > 0.0 { ((20.0 * rms.log10() + 50.0) / 44.0).clamp(0.0, 1.0) } else { 0.0 };
+                                let level = if rms > 0.0 {
+                                    ((20.0 * rms.log10() + 50.0) / 44.0).clamp(0.0, 1.0)
+                                } else {
+                                    0.0
+                                };
                                 self.get_ready.levels.insert(n, level);
                             }
                         }
-                        let voiced: Vec<u32> = lv.0.iter().filter(|s| s.voiced).filter_map(|s| s.number).collect();
+                        let voiced: Vec<u32> =
+                            lv.0.iter()
+                                .filter(|s| s.voiced)
+                                .filter_map(|s| s.number)
+                                .collect();
                         if voiced != self.voiced {
                             crate::design::pickers::on_voices(self, &voiced);
                             self.voiced = voiced;
@@ -358,8 +393,15 @@ impl EncoreApp {
                 AppEvent::PlaybackState(ps) => {
                     if matches!(self.shell.route, ScreenRoute::Sing { .. }) {
                         let t = self.last_t;
-                        self.sing.waiting_for_split = ps.waiting_for_split.then(|| self.sing.waiting_for_split.unwrap_or(t));
-                        self.sing.on_playback(ps.position_ms, ps.duration_ms, ps.is_playing && !ps.finished && !ps.waiting_for_split, t);
+                        self.sing.waiting_for_split = ps
+                            .waiting_for_split
+                            .then(|| self.sing.waiting_for_split.unwrap_or(t));
+                        self.sing.on_playback(
+                            ps.position_ms,
+                            ps.duration_ms,
+                            ps.is_playing && !ps.finished && !ps.waiting_for_split,
+                            t,
+                        );
                         if ps.finished {
                             if self.sing.singers.is_empty() {
                                 self.backend.stop_sing_live();
@@ -394,7 +436,8 @@ impl EncoreApp {
                     }
                 }
                 AppEvent::SongAdded(ev) => {
-                    self.library.song_added(ev.pending_id, ev.song_id, self.last_t);
+                    self.library
+                        .song_added(ev.pending_id, ev.song_id, self.last_t);
                     self.push_toast(format!("Song added: {}", ev.title), ToastKind::Success);
                     self.reload_songs();
                 }
@@ -403,7 +446,13 @@ impl EncoreApp {
                     self.library.search.set_ready(ids, self.last_t);
                 }
                 AppEvent::StoreCovers(ev) => self.library.search.on_covers(ev.covers),
-                AppEvent::StorePage { seq, first, songs, cursor, .. } => {
+                AppEvent::StorePage {
+                    seq,
+                    first,
+                    songs,
+                    cursor,
+                    ..
+                } => {
                     self.library.search.on_page(seq, first, songs, cursor);
                 }
                 AppEvent::StorePreview { key } => screens::library::on_source_preview(self, key),
@@ -413,12 +462,17 @@ impl EncoreApp {
                         screens::plugins_section::refresh(self);
                     }
                 }
-                AppEvent::StemsSongChanged(ev) => screens::get_ready::on_split_state(self, &ev.song_id, ev.state),
+                AppEvent::StemsSongChanged(ev) => {
+                    screens::get_ready::on_split_state(self, &ev.song_id, ev.state)
+                }
                 AppEvent::DownloadsChanged(ev) => {
                     self.downloads = self.backend.load_downloads();
                     let (failed, changed) = self.library.set_jobs(ev.jobs);
                     for job in failed {
-                        self.push_toast(format!("Couldn't get {}", job.song.title), ToastKind::Error);
+                        self.push_toast(
+                            format!("Couldn't get {}", job.song.title),
+                            ToastKind::Error,
+                        );
                         self.download_toasts.insert(format!("t-{}", self.toast_n));
                     }
                     if changed {
@@ -477,9 +531,8 @@ impl EncoreApp {
                     || self.dialog.is_none() && crate::design::pickers::field_wanted(self);
                 (!(keys && field)).then_some(UiSoundKind::Confirm)
             }
-            SemanticAction::Back => {
-                (over || !matches!(self.shell.route, ScreenRoute::MainMenu)).then_some(UiSoundKind::Cancel)
-            }
+            SemanticAction::Back => (over || !matches!(self.shell.route, ScreenRoute::MainMenu))
+                .then_some(UiSoundKind::Cancel),
             SemanticAction::Prev | SemanticAction::Next => {
                 let heard = if self.dialog.is_some() {
                     false
@@ -495,7 +548,9 @@ impl EncoreApp {
                     match &self.shell.route {
                         ScreenRoute::Library { .. } => {
                             let l = &self.library;
-                            l.search.versions.is_none() && l.sort_menu.is_none() && l.song_menu.is_none()
+                            l.search.versions.is_none()
+                                && l.sort_menu.is_none()
+                                && l.song_menu.is_none()
                         }
                         ScreenRoute::GetReady { .. } | ScreenRoute::GetSongs { .. } => true,
                         ScreenRoute::Events { event_id } => event_id.is_some(),
@@ -518,7 +573,8 @@ impl EncoreApp {
     }
 
     fn act(&mut self, action: SemanticAction) {
-        if crate::design::dialog::handle(self, &action) || crate::design::pickers::handle(self, &action)
+        if crate::design::dialog::handle(self, &action)
+            || crate::design::pickers::handle(self, &action)
             || screens::file_picker::handle(self, &action)
             || screens::mic_setup::handle(self, &action)
             || screens::about_cards::handle(self, &action)
@@ -544,7 +600,9 @@ impl EncoreApp {
                 screens::sing::handle(self, action);
                 return;
             }
-            if matches!(self.shell.route, ScreenRoute::Settings { .. }) && self.shell.overlays.is_empty() {
+            if matches!(self.shell.route, ScreenRoute::Settings { .. })
+                && self.shell.overlays.is_empty()
+            {
                 screens::settings::handle(self, action);
                 return;
             }
@@ -555,33 +613,41 @@ impl EncoreApp {
         match self.shell.route.clone() {
             ScreenRoute::MainMenu => match action {
                 SemanticAction::Move(Direction::Left | Direction::Up) => {
-                    self.focus_menu(MainMenuEntry::from_index(self.menu_at().index().saturating_sub(1)));
+                    self.focus_menu(MainMenuEntry::from_index(
+                        self.menu_at().index().saturating_sub(1),
+                    ));
                 }
                 SemanticAction::Move(Direction::Right | Direction::Down) => {
                     self.focus_menu(MainMenuEntry::from_index(self.menu_at().index() + 1));
                 }
                 SemanticAction::Confirm => match self.menu_at() {
-                    MainMenuEntry::Sing => self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
-                        tab: TabRoute::Library,
-                        get_songs_tab: None,
-                        section: None,
-                        shelf: None,
-                        event_id: None,
-                    })),
-                    MainMenuEntry::Events => self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
-                        tab: TabRoute::Events,
-                        get_songs_tab: None,
-                        section: None,
-                        shelf: None,
-                        event_id: None,
-                    })),
-                    MainMenuEntry::Settings => self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
-                        tab: TabRoute::Settings,
-                        get_songs_tab: None,
-                        section: None,
-                        shelf: None,
-                        event_id: None,
-                    })),
+                    MainMenuEntry::Sing => {
+                        self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
+                            tab: TabRoute::Library,
+                            get_songs_tab: None,
+                            section: None,
+                            shelf: None,
+                            event_id: None,
+                        }))
+                    }
+                    MainMenuEntry::Events => {
+                        self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
+                            tab: TabRoute::Events,
+                            get_songs_tab: None,
+                            section: None,
+                            shelf: None,
+                            event_id: None,
+                        }))
+                    }
+                    MainMenuEntry::Settings => {
+                        self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
+                            tab: TabRoute::Settings,
+                            get_songs_tab: None,
+                            section: None,
+                            shelf: None,
+                            event_id: None,
+                        }))
+                    }
                     MainMenuEntry::Quit => std::process::exit(0),
                 },
                 _ => {}
@@ -631,7 +697,8 @@ pub fn init() -> EncoreApp {
         .find(|w| w[0] == "--demo-covers")
         .map(|w| w[1].clone());
     // Avoid grabbing hardware audio/gamepad streams when invoked strictly for headless testing
-    let headless_flag = std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--video"));
+    let headless_flag =
+        std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--video"));
     let mut app = EncoreApp::new(!headless_flag);
     if let Some(dir) = demo_covers_dir {
         if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -640,7 +707,10 @@ pub fn init() -> EncoreApp {
                 .map(|e| e.path())
                 .filter(|p| {
                     matches!(
-                        p.extension().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(),
+                        p.extension()
+                            .and_then(|s| s.to_str())
+                            .map(|s| s.to_ascii_lowercase())
+                            .as_deref(),
                         Some("jpg") | Some("jpeg") | Some("png") | Some("webp")
                     )
                 })
@@ -676,7 +746,11 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     // After a rest the first step is one frame long, not the whole rest
     let dt = (t - app.last_t).clamp(0.0, 0.05);
     app.last_t = t;
-    let placing = app.placed.poll(crate::backend::window::Placing::of(&app.backend.settings), t, tx);
+    let placing = app.placed.poll(
+        crate::backend::window::Placing::of(&app.backend.settings),
+        t,
+        tx,
+    );
     let mut dirty = app.drain_backend_events();
     dirty |= app.assets.covers_came();
     // Something moves by itself: a window only draws when asked to
@@ -693,12 +767,16 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         }
         moving = true;
     }
-    if matches!(app.shell.route, ScreenRoute::MainMenu) && !app.backend.settings.reduce_motion && app.songs.iter().any(|s| s.cover_path.is_some()) {
+    if matches!(app.shell.route, ScreenRoute::MainMenu)
+        && !app.backend.settings.reduce_motion
+        && app.songs.iter().any(|s| s.cover_path.is_some())
+    {
         // The cover wall drifts (main-menu.css enm-up / enm-down).
         moving = true;
     }
     if matches!(app.shell.route, ScreenRoute::Library { .. }) {
-        let still = crate::screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
+        let still =
+            crate::screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
         let gliding = app.library.tick(dt, still);
         if screens::library::poll(app, still, tx) || gliding {
             moving = true;
@@ -791,12 +869,21 @@ pub fn on_key(app: &mut EncoreApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     // A text field types; only its own keys act
-    let in_field = matches!(app.dialog, Some(crate::design::dialog::Dialog::Prompt { .. })) || crate::design::pickers::field_wanted(app)
+    let in_field = matches!(
+        app.dialog,
+        Some(crate::design::dialog::Dialog::Prompt { .. })
+    ) || crate::design::pickers::field_wanted(app)
         || screens::library::field_wanted(app);
-    let action = if in_field { app.input.translate_key_in_field(ev) } else { app.input.translate_key(ev) };
+    let action = if in_field {
+        app.input.translate_key_in_field(ev)
+    } else {
+        app.input.translate_key(ev)
+    };
     if let Some(mut action) = action {
         // Space pauses on Sing (SingView), where Confirm is Skip
-        if matches!(app.shell.route, ScreenRoute::Sing { .. }) && matches!(&ev.key, rune::Key::Text(s) if s == " ") {
+        if matches!(app.shell.route, ScreenRoute::Sing { .. })
+            && matches!(&ev.key, rune::Key::Text(s) if s == " ")
+        {
             action = SemanticAction::Pause;
         }
         app.handle_action(action);
@@ -810,7 +897,11 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
     let m = StageMetrics::fit(vp.0.max(1.0), vp.1.max(1.0));
     crate::design::stage::set_window(m);
     crate::design::tokens::set_stage_scale(m.scale);
-    crate::design::motion::begin(app.last_t, screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion, cx.env().scale);
+    crate::design::motion::begin(
+        app.last_t,
+        screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion,
+        cx.env().scale,
+    );
     if let (false, Some(wake)) = (app.polled.replace(false), &app.waker) {
         wake();
     }
@@ -818,7 +909,10 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
     if app.kitchen_sink {
         let ks_el = screens::kitchen_sink::render(m, &app.assets, &app.input, &app.ks);
         return if !app.shell.toasts.is_empty() {
-            el().w_full().h_full().child(ks_el).child(toast_stack(m, &app.shell.toasts, false))
+            el().w_full()
+                .h_full()
+                .child(ks_el)
+                .child(toast_stack(m, &app.shell.toasts, false))
         } else {
             ks_el
         };
@@ -827,7 +921,17 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
     let mut screen = moving_screen(m, app);
 
     if let Some(st) = &app.file_picker {
-        screen = el().w_full().h_full().child(screen).child(screens::file_picker::render(m, &app.assets, &app.input, st, app.last_t));
+        screen = el()
+            .w_full()
+            .h_full()
+            .child(screen)
+            .child(screens::file_picker::render(
+                m,
+                &app.assets,
+                &app.input,
+                st,
+                app.last_t,
+            ));
     }
     if let Some(e) = screens::about_cards::render(m, &app.assets, app) {
         screen = el().w_full().h_full().child(screen).child(e);
@@ -836,16 +940,49 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
         screen = el().w_full().h_full().child(screen).child(e);
     }
     if let Some(p) = &app.picker {
-        screen = el().w_full().h_full().child(screen).child(crate::design::pickers::render(m, &app.assets, &app.input, p));
+        screen = el()
+            .w_full()
+            .h_full()
+            .child(screen)
+            .child(crate::design::pickers::render(
+                m,
+                &app.assets,
+                &app.input,
+                p,
+            ));
     }
     if let Some(d) = &app.dialog {
         // On a kit screen the overlay covers the body under the top line, elsewhere the whole stage
-        let in_body = matches!(app.shell.route, ScreenRoute::Events { .. } | ScreenRoute::GetSongs { .. });
-        screen = el().w_full().h_full().child(screen).child(crate::design::dialog::render(m, &app.assets, &app.input, d, &app.secret, in_body));
+        let in_body = matches!(
+            app.shell.route,
+            ScreenRoute::Events { .. } | ScreenRoute::GetSongs { .. }
+        );
+        screen = el()
+            .w_full()
+            .h_full()
+            .child(screen)
+            .child(crate::design::dialog::render(
+                m,
+                &app.assets,
+                &app.input,
+                d,
+                &app.secret,
+                in_body,
+            ));
     }
-    if !app.shell.toasts.is_empty() && !matches!(app.shell.route, ScreenRoute::Sing { .. }) && app.dialog.is_none() {
-        let left = matches!(app.shell.route, ScreenRoute::GetReady { .. } | ScreenRoute::Library { .. });
-        screen = el().w_full().h_full().child(screen).child(toast_stack(m, &app.shell.toasts, left));
+    if !app.shell.toasts.is_empty()
+        && !matches!(app.shell.route, ScreenRoute::Sing { .. })
+        && app.dialog.is_none()
+    {
+        let left = matches!(
+            app.shell.route,
+            ScreenRoute::GetReady { .. } | ScreenRoute::Library { .. }
+        );
+        screen =
+            el().w_full()
+                .h_full()
+                .child(screen)
+                .child(toast_stack(m, &app.shell.toasts, left));
     }
 
     // Every screen hears the mouse here first: a real move or a click brings the mouse mode back (InputRouter.tsx)
@@ -872,7 +1009,14 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
 }
 
 /// One screen, whole.
-fn screen_el(m: StageMetrics, app: &EncoreApp, route: &ScreenRoute, menu: screens::moves::MenuParts, parts: screens::moves::Parts, fly: Option<(f32, &[u32])>) -> El {
+fn screen_el(
+    m: StageMetrics,
+    app: &EncoreApp,
+    route: &ScreenRoute,
+    menu: screens::moves::MenuParts,
+    parts: screens::moves::Parts,
+    fly: Option<(f32, &[u32])>,
+) -> El {
     let still = screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
     match route {
         ScreenRoute::MainMenu => screens::main_menu::render(
@@ -887,14 +1031,35 @@ fn screen_el(m: StageMetrics, app: &EncoreApp, route: &ScreenRoute, menu: screen
             menu,
         ),
         ScreenRoute::Library { .. } => screens::library::render(m, app, still, parts),
-        ScreenRoute::GetReady { .. } => {
-            screens::get_ready::render(m, &app.assets, &app.input, app.active_song(), &app.get_ready, app.active_event_name(), parts)
+        ScreenRoute::GetReady { .. } => screens::get_ready::render(
+            m,
+            &app.assets,
+            &app.input,
+            app.active_song(),
+            &app.get_ready,
+            app.active_event_name(),
+            parts,
+        ),
+        ScreenRoute::Sing { .. } => screens::sing::render(
+            m,
+            &app.assets,
+            &app.input,
+            app.active_song(),
+            &app.chart,
+            &app.sing,
+            fly,
+        ),
+        ScreenRoute::Results { .. } => {
+            screens::results::render(m, &app.assets, &app.input, app.active_song(), &app.results)
         }
-        ScreenRoute::Sing { .. } => screens::sing::render(m, &app.assets, &app.input, app.active_song(), &app.chart, &app.sing, fly),
-        ScreenRoute::Results { .. } => screens::results::render(m, &app.assets, &app.input, app.active_song(), &app.results),
-        ScreenRoute::Events { event_id } => {
-            screens::events::render(m, &app.assets, &app.input, &app.events_ui, event_id.as_deref(), app.dialog.is_some())
-        }
+        ScreenRoute::Events { event_id } => screens::events::render(
+            m,
+            &app.assets,
+            &app.input,
+            &app.events_ui,
+            event_id.as_deref(),
+            app.dialog.is_some(),
+        ),
         ScreenRoute::GetSongs { tab } => screens::get_songs::render(
             m,
             &app.assets,
@@ -914,10 +1079,23 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
     use screens::moves::{self, MenuParts, MoveKind, Parts};
     let layer = |key: &'static str| el().key(key).w_full().h_full().absolute(0.0, 0.0);
     let route = &app.shell.route;
-    let root = el().w_full().h_full().fill(crate::design::tokens::stage()).clip_rounded(0.0);
+    let root = el()
+        .w_full()
+        .h_full()
+        .fill(crate::design::tokens::stage())
+        .clip_rounded(0.0);
     let Some(mv) = app.route_move.as_ref() else {
-        let menu = app.quitting.map_or(MenuParts::REST, |t0| MenuParts::quitting((app.last_t - t0) as f32));
-        return root.child(layer("screen").child(screen_el(m, app, route, menu, Parts::REST, None)));
+        let menu = app.quitting.map_or(MenuParts::REST, |t0| {
+            MenuParts::quitting((app.last_t - t0) as f32)
+        });
+        return root.child(layer("screen").child(screen_el(
+            m,
+            app,
+            route,
+            menu,
+            Parts::REST,
+            None,
+        )));
     };
     let t = moves::time(app, mv);
     match mv.kind {
@@ -926,26 +1104,73 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
             let draw = |r: &ScreenRoute, p: Parts| screen_el(m, app, r, MenuParts::REST, p, None);
             root.child(layer("leaving").inert().child(draw(&mv.from, g.leaving)))
                 .child(layer("screen").child(draw(route, g.arriving)))
-                .child(layer("leaving_card").inert().child(draw(&mv.from, g.leaving_card)))
-                .child(layer("arriving_card").inert().child(draw(route, g.arriving_card)))
+                .child(
+                    layer("leaving_card")
+                        .inert()
+                        .child(draw(&mv.from, g.leaving_card)),
+                )
+                .child(
+                    layer("arriving_card")
+                        .inert()
+                        .child(draw(route, g.arriving_card)),
+                )
         }
         MoveKind::Flight => {
-            let order: Vec<u32> = app.get_ready.data.slots.iter().map(|s| s.mic_number).collect();
-            let sing = screen_el(m, app, route, MenuParts::REST, Parts::REST, Some((t, &order)));
-            root.child(layer("leaving").inert().child(screen_el(m, app, &mv.from, MenuParts::REST, moves::under_flight(t), None)))
-                .child(layer("screen").child(sing).opacity(moves::rise(t).stage))
-                .child(layer("flight").inert().child(flight(m, app, t)))
+            let order: Vec<u32> = app
+                .get_ready
+                .data
+                .slots
+                .iter()
+                .map(|s| s.mic_number)
+                .collect();
+            let sing = screen_el(
+                m,
+                app,
+                route,
+                MenuParts::REST,
+                Parts::REST,
+                Some((t, &order)),
+            );
+            root.child(layer("leaving").inert().child(screen_el(
+                m,
+                app,
+                &mv.from,
+                MenuParts::REST,
+                moves::under_flight(t),
+                None,
+            )))
+            .child(layer("screen").child(sing).opacity(moves::rise(t).stage))
+            .child(layer("flight").inert().child(flight(m, app, t)))
         }
         kind => {
             let (o, s) = moves::arriving(kind, t);
-            let menu = if kind == MoveKind::ToMenu { MenuParts::arriving(t) } else { MenuParts::REST };
-            let r = root.child(layer("screen").child(screen_el(m, app, route, menu, Parts::REST, None)).opacity(o).scale(s));
+            let menu = if kind == MoveKind::ToMenu {
+                MenuParts::arriving(t)
+            } else {
+                MenuParts::REST
+            };
+            let r = root.child(
+                layer("screen")
+                    .child(screen_el(m, app, route, menu, Parts::REST, None))
+                    .opacity(o)
+                    .scale(s),
+            );
             if kind == MoveKind::Arrive {
                 return r;
             }
             let (o, s) = moves::leaving(kind, t);
-            let menu = if kind == MoveKind::FromMenu { MenuParts::leaving(t) } else { MenuParts::REST };
-            r.child(layer("leaving").inert().child(screen_el(m, app, &mv.from, menu, Parts::REST, None)).opacity(o).scale(s))
+            let menu = if kind == MoveKind::FromMenu {
+                MenuParts::leaving(t)
+            } else {
+                MenuParts::REST
+            };
+            r.child(
+                layer("leaving")
+                    .inert()
+                    .child(screen_el(m, app, &mv.from, menu, Parts::REST, None))
+                    .opacity(o)
+                    .scale(s),
+            )
         }
     }
 }
@@ -957,34 +1182,60 @@ fn flight(m: StageMetrics, app: &EncoreApp, t: f32) -> El {
     let mut l = el().w_full().h_full();
     let song = app.active_song();
     let place = |r: moves::Rect| el().absolute(r[0], r[1]).size(r[2], r[3]);
-    let cover = song.cover_path.as_deref().and_then(|p| app.assets.load_cover(p));
+    let cover = song
+        .cover_path
+        .as_deref()
+        .and_then(|p| app.assets.load_cover(p));
     if let Some(px) = &cover {
         let (card, from, to) = moves::card_rects(m);
         let (k, o) = moves::card_flight(t);
         if k < 1.0 {
             l = l
-                .child(place(moves::between(card, to, k)).radius(m.px(28.0 - 12.0 * k)).fill(tokens::card_color(Some(&song.accent_hex))).opacity(o))
-                .child(place(moves::between(from, to, k)).clip_rounded(m.px(16.0)).pixels_fit(px, rune::SurfaceFit::Fill));
+                .child(
+                    place(moves::between(card, to, k))
+                        .radius(m.px(28.0 - 12.0 * k))
+                        .fill(tokens::card_color(Some(&song.accent_hex)))
+                        .opacity(o),
+                )
+                .child(
+                    place(moves::between(from, to, k))
+                        .clip_rounded(m.px(16.0))
+                        .pixels_fit(px, rune::SurfaceFit::Fill),
+                );
         }
     }
     for (i, slot) in app.get_ready.data.slots.iter().enumerate() {
         let (k, row_face, pill_face) = moves::row_flight(t, i);
-        let Some(&from) = app.get_ready.row_rects.get(&slot.mic_number) else { continue };
+        let Some(&from) = app.get_ready.row_rects.get(&slot.mic_number) else {
+            continue;
+        };
         let to = app.sing.card_rects.get(&slot.mic_number).copied();
         if k >= 1.0 || (to.is_none() && k > 0.0) {
             continue;
         }
         let to = to.unwrap_or(from);
-        let face = |r: moves::Rect, o: f32, e: El| el().absolute(0.0, 0.0).size(r[2], r[3]).opacity(o).child(e);
+        let face = |r: moves::Rect, o: f32, e: El| {
+            el().absolute(0.0, 0.0).size(r[2], r[3]).opacity(o).child(e)
+        };
         let mut ghost = place(moves::between(from, to, k))
             .clip_rounded(m.px(16.0 + 4.0 * k))
             .fill(tokens::hexa("#211d1a", 1.0 - 0.14 * k));
         if row_face > 0.0 {
-            ghost = ghost.child(face(from, row_face, screens::get_ready::singer_row(m, &app.assets, &app.get_ready, slot, false, false)));
+            ghost = ghost.child(face(
+                from,
+                row_face,
+                screens::get_ready::singer_row(m, &app.assets, &app.get_ready, slot, false, false),
+            ));
         }
         if pill_face > 0.0 {
-            if let Some(p) = screens::sing::pill(m, &app.assets, &app.chart, &app.sing, slot.mic_number) {
-                ghost = ghost.child(face(to, pill_face, el().w_full().h_full().child(p.w_full())));
+            if let Some(p) =
+                screens::sing::pill(m, &app.assets, &app.chart, &app.sing, slot.mic_number)
+            {
+                ghost = ghost.child(face(
+                    to,
+                    pill_face,
+                    el().w_full().h_full().child(p.w_full()),
+                ));
             }
         }
         l = l.child(ghost);
@@ -994,11 +1245,21 @@ fn flight(m: StageMetrics, app: &EncoreApp, t: f32) -> El {
 
 /// A song near its first lines with whoever is on Get Ready, `now` seconds on the clock.
 fn sing_moment(a: &mut EncoreApp, now: f64) {
-    a.shell.route = ScreenRoute::Sing { song_id: a.active_song_id.clone(), key_shift: 0, duet: false };
+    a.shell.route = ScreenRoute::Sing {
+        song_id: a.active_song_id.clone(),
+        key_shift: 0,
+        duet: false,
+    };
     let data = a.get_ready.data.clone();
     a.sing.setup(&data, &a.chart);
     a.sing.singers = [(1, "Mia", "cyan"), (2, "Jonas", "pink")]
-        .map(|(mic, name, c)| screens::sing::SingSinger { mic, part: 0, name: name.into(), color: crate::design::tokens::mic_color(c), emoji: None })
+        .map(|(mic, name, c)| screens::sing::SingSinger {
+            mic,
+            part: 0,
+            name: name.into(),
+            color: crate::design::tokens::mic_color(c),
+            emoji: None,
+        })
         .to_vec();
     a.sing.song_ms = 3_000.0;
     a.sing.playing = false;
@@ -1104,7 +1365,14 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
                 from: GetReadyFrom::Library,
             };
             a.get_ready.duet = true;
-            crate::design::pickers::open_emojis(a, "Clara".into(), "red".into(), None, Default::default(), |_, _| {});
+            crate::design::pickers::open_emojis(
+                a,
+                "Clara".into(),
+                "red".into(),
+                None,
+                Default::default(),
+                |_, _| {},
+            );
         }),
         ("sing", |a| {
             a.shell.route = ScreenRoute::Sing {
@@ -1162,7 +1430,15 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         ("sing-golden", |a| {
             sing_moment(a, 0.3);
             for (mic, golden) in [(1, true), (2, false)] {
-                a.sing.ratings.insert(mic, screens::sing::RatingShow { rating: Some(encore_core::scoring::LineRating::Perfect), at: 0.0, silent: false, golden });
+                a.sing.ratings.insert(
+                    mic,
+                    screens::sing::RatingShow {
+                        rating: Some(encore_core::scoring::LineRating::Perfect),
+                        at: 0.0,
+                        silent: false,
+                        golden,
+                    },
+                );
             }
         }),
         ("sing-split-wait", |a| {
@@ -1335,7 +1611,10 @@ mod tests {
 
     #[test]
     fn full_keyboard_walk_main_menu_to_results_and_back() {
-        let env = Env { system_dark: true, scale: 1.0 };
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
         let mut rt = Runtime::new(EncoreApp::new(false), view, (1280.0, 720.0), env);
         rt.frame(0.0);
         assert_eq!(rt.state.shell.route.screen_name(), "main-menu");
@@ -1347,13 +1626,29 @@ mod tests {
 
         // Move right & toggle favorite on whichever song sits at sorted index 1
         let second_id = rt.state.songs[rt.state.library.order[1]].id.clone();
-        let before_fav = rt.state.songs.iter().find(|s| s.id == second_id).unwrap().favorite;
-        rt.state.handle_action(SemanticAction::Move(Direction::Right));
+        let before_fav = rt
+            .state
+            .songs
+            .iter()
+            .find(|s| s.id == second_id)
+            .unwrap()
+            .favorite;
+        rt.state
+            .handle_action(SemanticAction::Move(Direction::Right));
         rt.state.handle_action(SemanticAction::Secondary);
         rt.frame(1.0 / 60.0);
-        let after_fav = rt.state.songs.iter().find(|s| s.id == second_id).unwrap().favorite;
+        let after_fav = rt
+            .state
+            .songs
+            .iter()
+            .find(|s| s.id == second_id)
+            .unwrap()
+            .favorite;
         assert_ne!(after_fav, before_fav);
-        assert!(rt.state.shell.toasts.is_empty(), "the heart is the only sign, as in the Tauri app");
+        assert!(
+            rt.state.shell.toasts.is_empty(),
+            "the heart is the only sign, as in the Tauri app"
+        );
 
         // Open Get Ready
         rt.state.handle_action(SemanticAction::Confirm);
@@ -1406,7 +1701,10 @@ mod tests {
 
     #[test]
     fn the_mouse_works_settings_rows_arrows_and_sliders() {
-        let env = Env { system_dark: true, scale: 1.0 };
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
         let mut app = EncoreApp::new(false);
         app.shell.route = ScreenRoute::Settings { section: None };
         app.settings_ui.section = screens::settings::AUDIO;
@@ -1429,13 +1727,19 @@ mod tests {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.1);
-        assert_eq!((rt.state.backend.settings.music_volume * 100.0).round(), 60.0);
+        assert_eq!(
+            (rt.state.backend.settings.music_volume * 100.0).round(),
+            60.0
+        );
         assert!(rt.state.settings_ui.adjusting.is_none());
         let (x, y) = at(&mut rt, "set_less_0");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         rt.frame(0.1);
-        assert_eq!((rt.state.backend.settings.music_volume * 100.0).round(), 50.0);
+        assert_eq!(
+            (rt.state.backend.settings.music_volume * 100.0).round(),
+            50.0
+        );
 
         // The track follows a drag (220 px wide, found at its middle)
         let (x, y) = at(&mut rt, "set_track_0");
@@ -1444,12 +1748,18 @@ mod tests {
         rt.frame(0.2);
         rt.pointer_up(x + 66.0, y);
         rt.frame(0.2);
-        assert_eq!((rt.state.backend.settings.music_volume * 100.0).round(), 80.0);
+        assert_eq!(
+            (rt.state.backend.settings.music_volume * 100.0).round(),
+            80.0
+        );
 
         // A key brings the ring back, and the row under the still pointer doesn't take the focus again
         let row = rt.state.settings_ui.row();
-        rt.state.input.translate_key(&rune::KeyEvent::from(rune::Key::Down));
-        rt.state.handle_action(SemanticAction::Move(Direction::Down));
+        rt.state
+            .input
+            .translate_key(&rune::KeyEvent::from(rune::Key::Down));
+        rt.state
+            .handle_action(SemanticAction::Move(Direction::Down));
         rt.frame(0.3);
         assert!(rt.state.input.show_focus_ring());
         assert_eq!(rt.state.settings_ui.row(), row + 1);
@@ -1457,15 +1767,24 @@ mod tests {
 
     #[test]
     fn the_mouse_takes_the_focus_on_get_ready() {
-        let env = Env { system_dark: true, scale: 1.0 };
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
         let mut app = EncoreApp::new(false);
         let song_id = app.active_song_id.clone();
-        app.shell.route = ScreenRoute::GetReady { song_id, from: crate::shell::GetReadyFrom::Library };
+        app.shell.route = ScreenRoute::GetReady {
+            song_id,
+            from: crate::shell::GetReadyFrom::Library,
+        };
         let mut rt = Runtime::new(app, view, (1920.0, 1080.0), env);
         let (x, y) = at(&mut rt, "gr_preview");
         glide(&mut rt, x - 20.0, y);
         glide(&mut rt, x, y);
-        assert_eq!(rt.state.get_ready.focus, screens::get_ready::GrFocus::Preview);
+        assert_eq!(
+            rt.state.get_ready.focus,
+            screens::get_ready::GrFocus::Preview
+        );
         let (x, y) = at(&mut rt, "gr_start");
         glide(&mut rt, x, y);
         assert_eq!(rt.state.get_ready.focus, screens::get_ready::GrFocus::Start);
@@ -1473,7 +1792,10 @@ mod tests {
 
     #[test]
     fn mouse_click_interactivity_works_across_kitchen_sink_and_main_menu() {
-        let env = Env { system_dark: true, scale: 1.0 };
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
         let mut app = EncoreApp::new(false);
         app.kitchen_sink = true;
         let mut rt = Runtime::new(app, view, (1920.0, 1080.0), env);
@@ -1519,13 +1841,19 @@ mod tests {
     fn about_credits_json_loads_real_metadata() {
         let credits = backend::load_about_credits();
         assert!(!credits.made_by.is_empty());
-        assert!(credits.typefaces.iter().any(|(n, _)| n == "Bricolage Grotesque"));
+        assert!(credits
+            .typefaces
+            .iter()
+            .any(|(n, _)| n == "Bricolage Grotesque"));
         assert!(credits.typefaces.iter().any(|(n, _)| n == "Inter"));
     }
 
     #[test]
     fn all_named_scenes_render_without_panicking() {
-        let env = Env { system_dark: true, scale: 1.0 };
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
         for (name, setup_fn) in scenes() {
             let mut app = EncoreApp::new(false);
             setup_fn(&mut app);

@@ -41,7 +41,10 @@ pub fn load_about_credits() -> AboutCredits {
     let mut out = AboutCredits::default();
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(CREDITS_JSON) {
         if let Some(arr) = v.get("made_by").and_then(|x| x.as_array()) {
-            out.made_by = arr.iter().filter_map(|i| i.as_str().map(str::to_string)).collect();
+            out.made_by = arr
+                .iter()
+                .filter_map(|i| i.as_str().map(str::to_string))
+                .collect();
         }
         if let Some(arr) = v.get("typefaces").and_then(|x| x.as_array()) {
             out.typefaces = arr
@@ -195,7 +198,9 @@ pub struct AppBackend {
 impl AppBackend {
     /// The version Encore was updated from at this launch, if it was.
     pub fn updated_from(&self) -> Option<String> {
-        self.about_state.as_ref().and_then(|a| a.updated_from.clone())
+        self.about_state
+            .as_ref()
+            .and_then(|a| a.updated_from.clone())
     }
 
     pub fn init(start_hardware: bool, events: AppEvents) -> Self {
@@ -262,7 +267,8 @@ impl AppBackend {
         let stems_cache_dir = cache_dir.join("stems");
         let stems_catalog =
             encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
-        let model_store = std::sync::Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
+        let model_store =
+            std::sync::Arc::new(encore_stems::ModelStore::new(models_dir, stems_catalog));
         let stems_service = std::sync::Arc::new(stems::StemsService::new(
             store.clone(),
             std::sync::Arc::clone(&model_store),
@@ -280,13 +286,17 @@ impl AppBackend {
 
         let audio_engine =
             encore_audio::AudioEngine::new(Some(data_dir)).expect("error initializing AudioEngine");
-        audio_engine.set_ui_sound_config(Some(encore_audio::volume_to_gain(settings.ui_sfx_volume)));
+        audio_engine
+            .set_ui_sound_config(Some(encore_audio::volume_to_gain(settings.ui_sfx_volume)));
         audio_engine.set_music_gain(encore_audio::volume_to_gain(settings.music_volume));
-        audio_engine.set_preview_gain(encore_audio::preview_volume_to_gain(settings.preview_volume));
+        audio_engine.set_preview_gain(encore_audio::preview_volume_to_gain(
+            settings.preview_volume,
+        ));
         audio_engine.set_voice_paused(true);
         audio_engine.set_voice_gain(encore_audio::voice_volume_to_gain(settings.voice_volume));
 
-        let mic_registry = mics::MicRegistry::new(store.clone(), Some(std::sync::Arc::clone(&audio_engine)));
+        let mic_registry =
+            mics::MicRegistry::new(store.clone(), Some(std::sync::Arc::clone(&audio_engine)));
         let reg_watcher = std::sync::Arc::clone(&mic_registry);
         audio_engine.on_input_devices_changed(move |devs| {
             reg_watcher.update_devices(devs);
@@ -306,14 +316,18 @@ impl AppBackend {
             audio_engine,
             store: store.clone(),
             sing_session: std::sync::Arc::new(parking_lot::Mutex::new(None)),
-            session_results: std::sync::Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
+            session_results: std::sync::Arc::new(parking_lot::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
             plugin_host: std::sync::Arc::clone(&plugin_host),
             source_manager: std::sync::Arc::clone(&source_manager),
             download_manager: std::sync::Arc::clone(&download_manager),
             stems_service: std::sync::Arc::clone(&stems_service),
             stems_controller: std::sync::Arc::clone(&stems_controller),
             loudness,
-            store_songs_cache: std::sync::Arc::new(parking_lot::Mutex::new(std::collections::HashMap::new())),
+            store_songs_cache: std::sync::Arc::new(parking_lot::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
         };
         events.attach_state(app_state.clone());
         mic_registry.set_app_handle(events.clone());
@@ -464,7 +478,8 @@ impl AppBackend {
             #[cfg(debug_assertions)]
             if let Ok(ids) = std::env::var("ENCORE_DEBUG_GET") {
                 for id in ids.split(',').filter(|i| !i.is_empty()) {
-                    let _ = commands::store::downloads_start(&st, "fake-source".into(), id.into()).await;
+                    let _ = commands::store::downloads_start(&st, "fake-source".into(), id.into())
+                        .await;
                 }
             }
         });
@@ -535,7 +550,12 @@ impl AppBackend {
             .unwrap_or_default();
         records
             .into_iter()
-            .filter(|r| matches!(r.status, SongStatus::Ok | SongStatus::Pending | SongStatus::Failed))
+            .filter(|r| {
+                matches!(
+                    r.status,
+                    SongStatus::Ok | SongStatus::Pending | SongStatus::Failed
+                )
+            })
             .map(|r| {
                 // `minutes()`: m:ss, floored
                 let secs = (r.duration_ms / 1000.0).max(0.0).floor() as u32;
@@ -570,10 +590,18 @@ impl AppBackend {
                     is_duet: r.is_duet,
                     has_video: r.has_video,
                     has_stems: r.has_vocals_stem,
-                    difficulty: if r.has_golden { "Medium".into() } else { "Easy".into() },
+                    difficulty: if r.has_golden {
+                        "Medium".into()
+                    } else {
+                        "Easy".into()
+                    },
                     cover_path: r.cover_path,
                     video_path: r.video_path,
-                    audio_path: if r.audio_path.is_empty() { None } else { Some(r.audio_path) },
+                    audio_path: if r.audio_path.is_empty() {
+                        None
+                    } else {
+                        Some(r.audio_path)
+                    },
                     accent_hex: accent,
                     parts,
                 }
@@ -605,7 +633,11 @@ impl AppBackend {
             .map(|e| PartyEventItem {
                 id: e.id,
                 name: e.name,
-                date_label: if e.ended_at.is_none() { "Tonight · Live".into() } else { "Past event".into() },
+                date_label: if e.ended_at.is_none() {
+                    "Tonight · Live".into()
+                } else {
+                    "Past event".into()
+                },
                 active: e.ended_at.is_none(),
                 songs_sung: e.rounds,
                 top_singer: "—".into(),
@@ -647,7 +679,11 @@ impl AppBackend {
                 })
             })
             .collect();
-        items.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        items.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
         items
     }
 
@@ -657,7 +693,10 @@ impl AppBackend {
         let Some(st) = &self.app_state else {
             return seed_mics();
         };
-        st.mic_registry.list_mics().map(Self::mic_slots).unwrap_or_default()
+        st.mic_registry
+            .list_mics()
+            .map(Self::mic_slots)
+            .unwrap_or_default()
     }
 
     pub fn mic_slots(list: Vec<mics::Mic>) -> Vec<MicSlotInfo> {
@@ -760,7 +799,13 @@ impl AppBackend {
     }
 
     /// Get Ready's Preview, in the key and with the guide vocal of the setup.
-    pub fn preview_song(&self, song: &LibrarySongItem, chart: &Song, key_shift: i32, vocal_vol: f32) {
+    pub fn preview_song(
+        &self,
+        song: &LibrarySongItem,
+        chart: &Song,
+        key_shift: i32,
+        vocal_vol: f32,
+    ) {
         self.preview_start(song, Some(chart), 30_000.0, key_shift, vocal_vol);
     }
 
@@ -770,8 +815,16 @@ impl AppBackend {
     }
 
     /// Starting a preview can decode a whole song: it happens in the background, and a newer one or a stop wins.
-    fn preview_start(&self, song: &LibrarySongItem, chart: Option<&Song>, start_ms: f64, key_shift: i32, vocal_vol: f32) {
-        let (Some(st), Some(rt), Some(audio)) = (&self.app_state, &self.runtime, &song.audio_path) else {
+    fn preview_start(
+        &self,
+        song: &LibrarySongItem,
+        chart: Option<&Song>,
+        start_ms: f64,
+        key_shift: i32,
+        vocal_vol: f32,
+    ) {
+        let (Some(st), Some(rt), Some(audio)) = (&self.app_state, &self.runtime, &song.audio_path)
+        else {
             return;
         };
         let generation = st.audio_engine.reserve_preview();
@@ -780,7 +833,14 @@ impl AppBackend {
         let instrumental = chart.and_then(|c| c.header.instrumental.clone());
         rt.spawn_blocking(move || {
             if let Err(e) = commands::playback::preview_play_reserved(
-                &st, generation, audio, vocals, instrumental, Some(start_ms), Some(key_shift), Some(vocal_vol),
+                &st,
+                generation,
+                audio,
+                vocals,
+                instrumental,
+                Some(start_ms),
+                Some(key_shift),
+                Some(vocal_vol),
             ) {
                 tracing::warn!("preview: {e:?}");
             }
@@ -812,7 +872,9 @@ impl AppBackend {
             st.audio_engine
                 .set_music_gain(encore_audio::volume_to_gain(settings.music_volume));
             st.audio_engine
-                .set_preview_gain(encore_audio::preview_volume_to_gain(settings.preview_volume));
+                .set_preview_gain(encore_audio::preview_volume_to_gain(
+                    settings.preview_volume,
+                ));
             st.audio_engine
                 .set_voice_gain(encore_audio::voice_volume_to_gain(settings.voice_volume));
             st.audio_engine
@@ -834,7 +896,10 @@ impl AppBackend {
         let st_c = st.clone();
         let song_id = song.id.clone();
         let backing = song.audio_path.clone().unwrap_or_default();
-        let (vocals, instrumental) = (chart.header.vocals.clone(), chart.header.instrumental.clone());
+        let (vocals, instrumental) = (
+            chart.header.vocals.clone(),
+            chart.header.instrumental.clone(),
+        );
         let vocal_volume = self.settings.guide_vocal_volume;
         let chart_c = chart.clone();
         let setup = setup.to_vec();
@@ -849,7 +914,11 @@ impl AppBackend {
                     part_index: g.part_index.min(chart_c.parts.len().saturating_sub(1)),
                     difficulty: g.difficulty,
                     singer: match &g.singer {
-                        Some(n) => singing::Singer::Named { name: n.clone(), profile_id: None, is_guest: false },
+                        Some(n) => singing::Singer::Named {
+                            name: n.clone(),
+                            profile_id: None,
+                            is_guest: false,
+                        },
                         None => singing::Singer::Anonymous,
                     },
                 })
@@ -857,7 +926,9 @@ impl AppBackend {
 
             if !slots.is_empty() {
                 let req = mics::MicListenRequest {
-                    mics: mics::MicListenTarget::Numbers(slots.iter().map(|s| s.mic_number).collect()),
+                    mics: mics::MicListenTarget::Numbers(
+                        slots.iter().map(|s| s.mic_number).collect(),
+                    ),
                     mode: mics::MicListenMode::Pitch,
                     voice: true,
                 };
@@ -990,8 +1061,14 @@ impl AppBackend {
         let lease = LevelLease::default();
         let (st_c, mine) = (st.clone(), lease.clone());
         rt.spawn(async move {
-            let req = mics::MicListenRequest { mics: mics::MicListenTarget::All("all".into()), mode: mics::MicListenMode::Level, voice: true };
-            let Ok(id) = commands::mics::mics_listen(&st_c, req).await else { return };
+            let req = mics::MicListenRequest {
+                mics: mics::MicListenTarget::All("all".into()),
+                mode: mics::MicListenMode::Level,
+                voice: true,
+            };
+            let Ok(id) = commands::mics::mics_listen(&st_c, req).await else {
+                return;
+            };
             let gone = {
                 let mut l = mine.0.lock().unwrap_or_else(|e| e.into_inner());
                 l.id = Some(id.clone());
@@ -1076,17 +1153,27 @@ impl AppBackend {
     // ---- Settings (SettingsScreen's IPC): the same commands the Tauri screen calls.
 
     pub fn settings_mics(&self) -> Vec<mics::Mic> {
-        self.app_state.as_ref().and_then(|st| commands::mics::mics_list(st).ok()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .and_then(|st| commands::mics::mics_list(st).ok())
+            .unwrap_or_default()
     }
 
     pub fn settings_folders(&self) -> Vec<commands::library::LibraryFolderInfo> {
-        self.app_state.as_ref().and_then(|st| commands::library::get_library_folders(st).ok()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .and_then(|st| commands::library::get_library_folders(st).ok())
+            .unwrap_or_default()
     }
 
     /// `settings_update`: saves the patch and applies the volumes to the audio engine.
     pub fn settings_patch(&mut self, patch: encore_store::SettingsPatch) {
         if let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) {
-            if let Ok(s) = rt.block_on(commands::settings::settings_update(self.events.clone(), st, patch.clone())) {
+            if let Ok(s) = rt.block_on(commands::settings::settings_update(
+                self.events.clone(),
+                st,
+                patch.clone(),
+            )) {
                 self.settings = s;
                 return;
             }
@@ -1109,7 +1196,8 @@ impl AppBackend {
 
     pub fn settings_mic_latency(&self, device_id: &str, ms: i64, calibrated: bool) {
         if let Some(st) = &self.app_state {
-            let _ = commands::mics::device_set_latency(st, device_id.to_string(), ms, Some(calibrated));
+            let _ =
+                commands::mics::device_set_latency(st, device_id.to_string(), ms, Some(calibrated));
         }
     }
 
@@ -1125,7 +1213,9 @@ impl AppBackend {
         job: impl FnOnce(AppEvents, &crate::state::AppState) -> T + Send + 'static,
         done: impl FnOnce(&mut crate::app::EncoreApp, T) + Send + 'static,
     ) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else { return };
+        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
+            return;
+        };
         let (st, events) = (st.clone(), self.events.clone());
         rt.spawn_blocking(move || {
             let out = job(events.clone(), &st);
@@ -1139,7 +1229,9 @@ impl AppBackend {
         job: impl FnOnce(crate::state::AppState) -> F + Send + 'static,
         done: impl FnOnce(&mut crate::app::EncoreApp, T) + Send + 'static,
     ) {
-        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else { return };
+        let (Some(st), Some(rt)) = (&self.app_state, &self.runtime) else {
+            return;
+        };
         let (st, events) = (st.clone(), self.events.clone());
         rt.spawn(async move {
             let out = job(st).await;
@@ -1149,12 +1241,18 @@ impl AppBackend {
 
     /// Every installed plugin, as the plugin host has it.
     pub fn plugin_infos(&self) -> Vec<encore_plugins::PluginInfo> {
-        self.app_state.as_ref().map(|st| st.plugin_host.list()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .map(|st| st.plugin_host.list())
+            .unwrap_or_default()
     }
 
     /// The interfaces the app knows now.
     pub fn input_devices(&self) -> Vec<encore_audio::AudioDeviceInfo> {
-        self.app_state.as_ref().map(commands::mics::input_devices_current).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .map(commands::mics::input_devices_current)
+            .unwrap_or_default()
     }
 
     pub fn rescan_library_live(&self) {
@@ -1192,14 +1290,23 @@ impl AppBackend {
     }
 
     pub fn download_jobs(&self) -> Vec<encore_plugins::DownloadJob> {
-        self.app_state.as_ref().map(|st| st.download_manager.list()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .map(|st| st.download_manager.list())
+            .unwrap_or_default()
     }
 
     /// The ids of the song sources that can answer now.
     pub fn ready_source_ids(&self) -> Vec<String> {
         self.app_state
             .as_ref()
-            .map(|st| st.source_manager.ready_sources().into_iter().map(|s| s.id).collect())
+            .map(|st| {
+                st.source_manager
+                    .ready_sources()
+                    .into_iter()
+                    .map(|s| s.id)
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -1221,7 +1328,14 @@ impl AppBackend {
         rt.spawn(async move {
             let first = cursor.is_none();
             let mut at = cursor;
-            let mut page = commands::store::store_search(app.clone(), &st, query.clone(), at.take(), Some(true)).await;
+            let mut page = commands::store::store_search(
+                app.clone(),
+                &st,
+                query.clone(),
+                at.take(),
+                Some(true),
+            )
+            .await;
             for _ in 0..MAX_EMPTY_PAGES {
                 if current.load(std::sync::atomic::Ordering::Relaxed) != seq {
                     return;
@@ -1229,7 +1343,14 @@ impl AppBackend {
                 match &page {
                     Ok(p) if p.songs.is_empty() && p.more && p.next_cursor.is_some() => {
                         let next = p.next_cursor.clone();
-                        page = commands::store::store_search(app.clone(), &st, query.clone(), next, Some(true)).await;
+                        page = commands::store::store_search(
+                            app.clone(),
+                            &st,
+                            query.clone(),
+                            next,
+                            Some(true),
+                        )
+                        .await;
                     }
                     _ => break,
                 }
@@ -1239,7 +1360,10 @@ impl AppBackend {
                 seq,
                 first,
                 failed: page.is_none(),
-                cursor: page.as_ref().filter(|p| p.more).and_then(|p| p.next_cursor.clone()),
+                cursor: page
+                    .as_ref()
+                    .filter(|p| p.more)
+                    .and_then(|p| p.next_cursor.clone()),
                 songs: page.map(|p| p.songs).unwrap_or_default(),
             });
         });
@@ -1253,7 +1377,10 @@ impl AppBackend {
         let st = st.clone();
         let app = self.events.clone();
         rt.spawn(async move {
-            if commands::store::store_preview_play(&st, source_id, result_id).await.is_ok() {
+            if commands::store::store_preview_play(&st, source_id, result_id)
+                .await
+                .is_ok()
+            {
                 app.emit(events::AppEvent::StorePreview { key });
             }
         });
@@ -1712,9 +1839,24 @@ pub fn seed_events() -> Vec<PartyEventItem> {
             top_score: 9_810,
             entries: vec![
                 ("Golden Hour Run".into(), "Tim".into(), 9_810, "red".into()),
-                ("Midnight Lights".into(), "Alex".into(), 9_420, "blue".into()),
-                ("Paper Lanterns".into(), "Mina".into(), 9_120, "green".into()),
-                ("Firework Alley".into(), "Sam".into(), 8_950, "yellow".into()),
+                (
+                    "Midnight Lights".into(),
+                    "Alex".into(),
+                    9_420,
+                    "blue".into(),
+                ),
+                (
+                    "Paper Lanterns".into(),
+                    "Mina".into(),
+                    9_120,
+                    "green".into(),
+                ),
+                (
+                    "Firework Alley".into(),
+                    "Sam".into(),
+                    8_950,
+                    "yellow".into(),
+                ),
             ],
         },
         PartyEventItem {
@@ -1738,9 +1880,12 @@ pub fn seed_events() -> Vec<PartyEventItem> {
             songs_sung: 16,
             top_singer: "Mina".into(),
             top_score: 9_505,
-            entries: vec![
-                ("Velvet Static".into(), "Mina".into(), 9_505, "purple".into()),
-            ],
+            entries: vec![(
+                "Velvet Static".into(),
+                "Mina".into(),
+                9_505,
+                "purple".into(),
+            )],
         },
     ]
 }

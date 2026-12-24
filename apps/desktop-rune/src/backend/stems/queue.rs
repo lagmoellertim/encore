@@ -1689,7 +1689,11 @@ impl StemsServiceInner {
 
     /// Keeps an open session for the next job of the same key.
     fn store_session(&self, key: SessionKey, opened: encore_stems::separate::OpenedModel) {
-        *self.session_cache.lock() = Some(CachedSession { key, opened, since: Instant::now() });
+        *self.session_cache.lock() = Some(CachedSession {
+            key,
+            opened,
+            since: Instant::now(),
+        });
     }
 
     /// Closes the kept session when no job needed it for [`SESSION_KEEP`]. How long it still has, if there is one.

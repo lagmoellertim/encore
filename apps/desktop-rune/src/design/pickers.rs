@@ -1,15 +1,18 @@
 //! Picking who sings (`names.tsx`, `emojiPicker.tsx`): the name picker Get Ready and Results share, Which mic? and a
 //! player's emoji. While one is open it has the input.
 
-use crate::design::kit::MouseEnter;
-use crate::design::motion::{self, Tabs};
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::dialog::{self, letter_grid, move_letters, type_letter};
 use crate::design::emojis;
+use crate::design::kit::MouseEnter;
 use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, GlyphKind};
+use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{self, body, display_tracked, hexa, mic_color, mic_color_name, with_alpha, R_CARD, R_L, R_M, R_PILL};
+use crate::design::tokens::{
+    self, body, display_tracked, hexa, mic_color, mic_color_name, with_alpha, R_CARD, R_L, R_M,
+    R_PILL,
+};
 use crate::input::{Direction, InputDevice, InputState, SemanticAction};
 use rune::{canvas, col, el, row, text, Color, Cursor, El, GesturePhase, LineCap, Shape, TextEdit};
 use std::collections::HashMap;
@@ -104,12 +107,20 @@ pub enum Picker {
 /* ---------------- Moving ---------------- */
 
 /// A step through a row of actions above a grid (`namesGrid.ts` moveNames).
-pub fn move_names(at: usize, dir: Direction, count: usize, actions: usize, columns: usize) -> usize {
+pub fn move_names(
+    at: usize,
+    dir: Direction,
+    count: usize,
+    actions: usize,
+    columns: usize,
+) -> usize {
     if at < actions {
         return match dir {
             Direction::Left => at.saturating_sub(1),
             Direction::Right => (at + 1).min(actions - 1),
-            Direction::Down if count > 0 => actions + (at * columns).div_ceil(actions).min(count - 1),
+            Direction::Down if count > 0 => {
+                actions + (at * columns).div_ceil(actions).min(count - 1)
+            }
             _ => at,
         };
     }
@@ -129,7 +140,13 @@ pub fn move_names(at: usize, dir: Direction, count: usize, actions: usize, colum
 /// The scroll that keeps `top..top+h` in view with `margin` round it (`scrollIntoView` nearest).
 fn nearest(y: f32, top: f32, h: f32, margin: f32, view: f32, content: f32) -> f32 {
     let (a, b) = (top - margin, top + h + margin);
-    let y = if a < y { a } else if b > y + view { b - view } else { y };
+    let y = if a < y {
+        a
+    } else if b > y + view {
+        b - view
+    } else {
+        y
+    };
     y.clamp(0.0, (content - view).max(0.0))
 }
 
@@ -162,7 +179,14 @@ impl Names {
             0.0
         } else {
             let row = ((self.at - a) / NAME_COLS) as f32;
-            nearest(self.y, row * (NAME_H + GAP), NAME_H, 0.0, NAMES_VIEW.min(content), content)
+            nearest(
+                self.y,
+                row * (NAME_H + GAP),
+                NAME_H,
+                0.0,
+                NAMES_VIEW.min(content),
+                content,
+            )
         };
     }
 
@@ -183,7 +207,12 @@ impl Emojis {
             return emojis::search(&self.edit.text);
         }
         let mut v = vec![String::new()];
-        v.extend(emojis::CATEGORIES[self.category].1.iter().map(|(e, _)| e.to_string()));
+        v.extend(
+            emojis::CATEGORIES[self.category]
+                .1
+                .iter()
+                .map(|(e, _)| e.to_string()),
+        );
         v
     }
 
@@ -196,7 +225,14 @@ impl Emojis {
         self.at_query = self.edit.text.clone();
         let content = emojis_content(self.shown().len());
         self.y = match at {
-            Some(k) => nearest(self.y, 6.0 + (k / EMOJI_COLS) as f32 * (EMOJI_H + GAP), EMOJI_H, 8.0, EMOJIS_VIEW, content),
+            Some(k) => nearest(
+                self.y,
+                6.0 + (k / EMOJI_COLS) as f32 * (EMOJI_H + GAP),
+                EMOJI_H,
+                8.0,
+                EMOJIS_VIEW,
+                content,
+            ),
             None => 0.0,
         };
     }
@@ -205,7 +241,11 @@ impl Emojis {
     fn start_in(&self, category: usize) -> usize {
         match &self.current {
             None => 0,
-            Some(c) => emojis::CATEGORIES[category].1.iter().position(|(e, _)| e == c).map_or(1, |i| i + 1),
+            Some(c) => emojis::CATEGORIES[category]
+                .1
+                .iter()
+                .position(|(e, _)| e == c)
+                .map_or(1, |i| i + 1),
         }
     }
 
@@ -258,7 +298,10 @@ pub fn open_names(
         y: 0.0,
     };
     let a = n.actions().len();
-    let i = n.current.as_ref().and_then(|c| n.names.iter().position(|x| x == c));
+    let i = n
+        .current
+        .as_ref()
+        .and_then(|c| n.names.iter().position(|x| x == c));
     n.focus(match i {
         Some(i) => a + i,
         None if n.names.is_empty() => 0,
@@ -267,9 +310,25 @@ pub fn open_names(
     app.picker = Some(Picker::Names(n));
 }
 
-pub fn open_mics(app: &mut EncoreApp, title: String, mics: Vec<MicChoice>, current: Option<u32>, on: impl Fn(&mut EncoreApp, u32) + 'static) {
-    let at = mics.iter().position(|m| Some(m.number) != current).unwrap_or(0);
-    app.picker = Some(Picker::Mics(Mics { title, mics, current, on: Rc::new(on), at, heard: app.voiced.clone() }));
+pub fn open_mics(
+    app: &mut EncoreApp,
+    title: String,
+    mics: Vec<MicChoice>,
+    current: Option<u32>,
+    on: impl Fn(&mut EncoreApp, u32) + 'static,
+) {
+    let at = mics
+        .iter()
+        .position(|m| Some(m.number) != current)
+        .unwrap_or(0);
+    app.picker = Some(Picker::Mics(Mics {
+        title,
+        mics,
+        current,
+        on: Rc::new(on),
+        at,
+        heard: app.voiced.clone(),
+    }));
 }
 
 pub fn open_emojis(
@@ -280,7 +339,10 @@ pub fn open_emojis(
     taken: HashMap<String, String>,
     on: impl Fn(&mut EncoreApp, Option<String>) + 'static,
 ) {
-    let category = current.as_deref().and_then(emojis::category_of).unwrap_or(0);
+    let category = current
+        .as_deref()
+        .and_then(emojis::category_of)
+        .unwrap_or(0);
     let mut e = Emojis {
         name,
         color,
@@ -312,7 +374,9 @@ pub fn field_wanted(app: &EncoreApp) -> bool {
 /// The mics hearing a voice changed: one that starts takes Which mic?'s cursor.
 pub fn on_voices(app: &mut EncoreApp, voiced: &[u32]) {
     if let Some(Picker::Mics(p)) = &mut app.picker {
-        let started = voiced.iter().find(|n| !p.heard.contains(n) && Some(**n) != p.current);
+        let started = voiced
+            .iter()
+            .find(|n| !p.heard.contains(n) && Some(**n) != p.current);
         if let Some(i) = started.and_then(|n| p.mics.iter().position(|m| m.number == *n)) {
             p.at = i;
         }
@@ -321,13 +385,19 @@ pub fn on_voices(app: &mut EncoreApp, voiced: &[u32]) {
 }
 
 fn name_event(app: &mut EncoreApp, ev: NameEvent) {
-    let Some(Picker::Names(n)) = &mut app.picker else { return };
+    let Some(Picker::Names(n)) = &mut app.picker else {
+        return;
+    };
     let on = n.on.clone();
     if let NameEvent::Delete(name) = &ev {
         // The list gets shorter by one; focus stays on the same place
         n.names.retain(|x| x != name);
         let a = n.actions().len();
-        let at = if n.names.is_empty() { 0 } else { n.at.min(a + n.names.len() - 1) };
+        let at = if n.names.is_empty() {
+            0
+        } else {
+            n.at.min(a + n.names.len() - 1)
+        };
         n.focus(at);
     } else {
         app.picker = None;
@@ -336,7 +406,9 @@ fn name_event(app: &mut EncoreApp, ev: NameEvent) {
 }
 
 fn choose_name(app: &mut EncoreApp, i: usize) {
-    let Some(Picker::Names(n)) = &mut app.picker else { return };
+    let Some(Picker::Names(n)) = &mut app.picker else {
+        return;
+    };
     let acts = n.actions();
     let ev = match acts.get(i) {
         Some(Act::Type) => {
@@ -356,16 +428,34 @@ fn choose_name(app: &mut EncoreApp, i: usize) {
 }
 
 fn choose_mic(app: &mut EncoreApp, i: usize) {
-    let Some(Picker::Mics(p)) = &app.picker else { return };
-    let Some(n) = p.mics.get(i).map(|m| m.number).filter(|n| Some(*n) != p.current) else { return };
+    let Some(Picker::Mics(p)) = &app.picker else {
+        return;
+    };
+    let Some(n) = p
+        .mics
+        .get(i)
+        .map(|m| m.number)
+        .filter(|n| Some(*n) != p.current)
+    else {
+        return;
+    };
     let on = p.on.clone();
     app.picker = None;
     on(app, n);
 }
 
 fn choose_emoji(app: &mut EncoreApp, i: usize) {
-    let Some(Picker::Emojis(p)) = &app.picker else { return };
-    let Some(e) = p.shown().get(i).cloned().filter(|e| !p.taken.contains_key(e)) else { return };
+    let Some(Picker::Emojis(p)) = &app.picker else {
+        return;
+    };
+    let Some(e) = p
+        .shown()
+        .get(i)
+        .cloned()
+        .filter(|e| !p.taken.contains_key(e))
+    else {
+        return;
+    };
     let on = p.on.clone();
     app.picker = None;
     on(app, (!e.is_empty()).then_some(e));
@@ -463,7 +553,10 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
                 choose_name(app, at);
             }
             SemanticAction::Search => {
-                let name = n.at.checked_sub(n.actions().len()).and_then(|k| n.names.get(k)).cloned();
+                let name =
+                    n.at.checked_sub(n.actions().len())
+                        .and_then(|k| n.names.get(k))
+                        .cloned();
                 if let Some(name) = name {
                     name_event(app, NameEvent::Delete(name));
                 }
@@ -478,7 +571,8 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
                     Direction::Up => -(MIC_COLS as i32),
                     Direction::Down => MIC_COLS as i32,
                 };
-                p.at = (p.at as i32 + step).clamp(0, p.mics.len().saturating_sub(1) as i32) as usize;
+                p.at =
+                    (p.at as i32 + step).clamp(0, p.mics.len().saturating_sub(1) as i32) as usize;
             }
             SemanticAction::Confirm => {
                 let at = p.at;
@@ -507,7 +601,11 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
             SemanticAction::Prev if p.category > 0 => p.open_category(p.category - 1),
             SemanticAction::Prev => search_emojis(app),
             SemanticAction::Next => {
-                let next = if p.searching() { 0 } else { (p.category + 1).min(emojis::CATEGORIES.len() - 1) };
+                let next = if p.searching() {
+                    0
+                } else {
+                    (p.category + 1).min(emojis::CATEGORIES.len() - 1)
+                };
                 p.open_category(next);
             }
             _ => {}
@@ -529,10 +627,14 @@ fn emoji_at(m: StageMetrics, assets: &AssetBank, e: &str, size: f32) -> El {
 
 /// `MicTag` variant dot.
 fn dot(m: StageMetrics, assets: &AssetBank, color: Color, e: Option<&str>, size: f32) -> El {
-    el().size(m.px(size), m.px(size)).radius(R_PILL).fill(color).center().child(match e {
-        Some(e) => emoji_at(m, assets, e, (size * 0.56).round()),
-        None => mic_glyph(m, size, tokens::ink()),
-    })
+    el().size(m.px(size), m.px(size))
+        .radius(R_PILL)
+        .fill(color)
+        .center()
+        .child(match e {
+            Some(e) => emoji_at(m, assets, e, (size * 0.56).round()),
+            None => mic_glyph(m, size, tokens::ink()),
+        })
 }
 
 /// `theMic`: "the light red mic".
@@ -541,10 +643,7 @@ fn the_mic(color: &str) -> String {
 }
 
 fn panel(m: StageMetrics, w: f32, gap: f32) -> El {
-    col()
-        .w(m.px(w))
-        .padding(m.px(40.0))
-        .gap(m.px(gap))
+    col().w(m.px(w)).padding(m.px(40.0)).gap(m.px(gap))
 }
 
 fn heading(m: StageMetrics, lead: Option<El>, title: &str) -> El {
@@ -552,7 +651,14 @@ fn heading(m: StageMetrics, lead: Option<El>, title: &str) -> El {
     if let Some(l) = lead {
         h = h.child(l);
     }
-    h.child(text(title).min_w(0.0).font(display_tracked(m.px(40.0), 800.0, -0.03)).color(tokens::ivory()).nowrap().truncate())
+    h.child(
+        text(title)
+            .min_w(0.0)
+            .font(display_tracked(m.px(40.0), 800.0, -0.03))
+            .color(tokens::ivory())
+            .nowrap()
+            .truncate(),
+    )
 }
 
 fn hints(m: StageMetrics, input: &InputState, list: &[(&[&str], &str)]) -> El {
@@ -567,14 +673,36 @@ fn typing_hints(m: StageMetrics, input: &InputState, back: &str) -> El {
     if input.glyph_is_key() {
         hints(m, input, &[(&[], "Enter Done"), (&["back"], back)])
     } else {
-        hints(m, input, &[(&["confirm"], "Type"), (&["menu"], "Done"), (&["back"], back)])
+        hints(
+            m,
+            input,
+            &[
+                (&["confirm"], "Type"),
+                (&["menu"], "Done"),
+                (&["back"], back),
+            ],
+        )
     }
 }
 
 /// `.enck-names-field`: the text as typed, with the field itself on a keyboard.
-fn field(m: StageMetrics, input: &InputState, edit: &TextEdit, placeholder: &str, max: usize, lead: Option<El>) -> El {
+fn field(
+    m: StageMetrics,
+    input: &InputState,
+    edit: &TextEdit,
+    placeholder: &str,
+    max: usize,
+    lead: Option<El>,
+) -> El {
     let font = display_tracked(m.px(40.0), 800.0, -0.02);
-    let mut f = row().w_full().h(m.px(84.0)).px(m.px(28.0)).gap(m.px(if lead.is_some() { 16.0 } else { 0.0 })).radius(m.px(R_L)).fill(tokens::raised()).center_y();
+    let mut f = row()
+        .w_full()
+        .h(m.px(84.0))
+        .px(m.px(28.0))
+        .gap(m.px(if lead.is_some() { 16.0 } else { 0.0 }))
+        .radius(m.px(R_L))
+        .fill(tokens::raised())
+        .center_y();
     if let Some(l) = lead {
         f = f.child(l);
     }
@@ -597,9 +725,21 @@ fn field(m: StageMetrics, input: &InputState, edit: &TextEdit, placeholder: &str
                 .on_submit(|s: &mut EncoreApp, _tx| typed(s)),
         );
     }
-    let mut t = row().center_y().child(text(&edit.text).font(font).color(tokens::ivory()).nowrap()).child(el().mx(m.px(3.0)).size(m.px(3.0), m.px(36.0)).fill(tokens::ivory()));
+    let mut t = row()
+        .center_y()
+        .child(text(&edit.text).font(font).color(tokens::ivory()).nowrap())
+        .child(
+            el().mx(m.px(3.0))
+                .size(m.px(3.0), m.px(36.0))
+                .fill(tokens::ivory()),
+        );
     if edit.text.is_empty() {
-        t = t.child(text(placeholder).font(font).color(tokens::text_off()).nowrap());
+        t = t.child(
+            text(placeholder)
+                .font(font)
+                .color(tokens::text_off())
+                .nowrap(),
+        );
     }
     f.child(t)
 }
@@ -608,17 +748,21 @@ fn field(m: StageMetrics, input: &InputState, edit: &TextEdit, placeholder: &str
 fn scroller(m: StageMetrics, key: &str, w: f32, view: f32, content: f32, y: f32) -> El {
     let up = if y > 1.0 { FADE } else { 0.0 };
     let down = if y + view < content - 1.0 { FADE } else { 0.0 };
-    el().key(key).w(m.px(w)).h(m.px(view)).clip_fade_linear(0.0, m.px(up), 0.0, m.px(down)).on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, _tx| {
-        if e.phase != GesturePhase::Ended {
-            let max = (content - view).max(0.0);
-            match &mut a.picker {
-                Some(Picker::Names(n)) => n.y = (n.y - e.dy / m.scale).clamp(0.0, max),
-                Some(Picker::Emojis(p)) => p.y = (p.y - e.dy / m.scale).clamp(0.0, max),
-                _ => {}
+    el().key(key)
+        .w(m.px(w))
+        .h(m.px(view))
+        .clip_fade_linear(0.0, m.px(up), 0.0, m.px(down))
+        .on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, _tx| {
+            if e.phase != GesturePhase::Ended {
+                let max = (content - view).max(0.0);
+                match &mut a.picker {
+                    Some(Picker::Names(n)) => n.y = (n.y - e.dy / m.scale).clamp(0.0, max),
+                    Some(Picker::Emojis(p)) => p.y = (p.y - e.dy / m.scale).clamp(0.0, max),
+                    _ => {}
+                }
             }
-        }
-        true
-    })
+            true
+        })
 }
 
 fn hover_name(a: &mut EncoreApp, i: usize) {
@@ -629,8 +773,16 @@ fn hover_name(a: &mut EncoreApp, i: usize) {
 
 fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> El {
     let mcol = mic_color(&n.color);
-    let title = if n.typing { "Type a name".to_string() } else { format!("Who sings on {}?", the_mic(&n.color)) };
-    let p = panel(m, 860.0, 24.0).child(heading(m, Some(dot(m, assets, mcol, n.emoji.as_deref(), 48.0)), &title));
+    let title = if n.typing {
+        "Type a name".to_string()
+    } else {
+        format!("Who sings on {}?", the_mic(&n.color))
+    };
+    let p = panel(m, 860.0, 24.0).child(heading(
+        m,
+        Some(dot(m, assets, mcol, n.emoji.as_deref(), 48.0)),
+        &title,
+    ));
     if n.typing {
         let mut p = p.child(field(m, input, &n.edit, "Name", NAME_MAX, None));
         if !input.glyph_is_key() {
@@ -639,7 +791,12 @@ fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> 
         return p.child(typing_hints(m, input, "Back to the list"));
     }
     let acts = n.actions();
-    let label = |s: &str, fg: Color| text(s).font(display_tracked(m.px(20.0), 700.0, 0.0)).color(fg).nowrap();
+    let label = |s: &str, fg: Color| {
+        text(s)
+            .font(display_tracked(m.px(20.0), 700.0, 0.0))
+            .color(fg)
+            .nowrap()
+    };
     let mut line = row().w_full().gap(m.px(GAP));
     for (i, a) in acts.iter().enumerate() {
         let on = i == n.at;
@@ -670,15 +827,34 @@ fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> 
             .on_mouse_enter(move |s: &mut EncoreApp| hover_name(s, i))
             .on_press(move |s: &mut EncoreApp| choose_name(s, i));
         if *a == Act::Type && !on {
-            b = b.border(m.px(2.0), tokens::text_3()).border_dash(m.px(6.0), m.px(4.0));
+            b = b
+                .border(m.px(2.0), tokens::text_3())
+                .border_dash(m.px(6.0), m.px(4.0));
         }
         b = match a {
             Act::Type => b
-                .child(canvas(Shape::new().view_box(18.0, 18.0).stroke_svg("M9 2v14M2 9h14", m.px(2.6), LineCap::Round, fg)).size(m.px(18.0), m.px(18.0)))
+                .child(
+                    canvas(Shape::new().view_box(18.0, 18.0).stroke_svg(
+                        "M9 2v14M2 9h14",
+                        m.px(2.6),
+                        LineCap::Round,
+                        fg,
+                    ))
+                    .size(m.px(18.0), m.px(18.0)),
+                )
                 .child(label("New name", fg)),
             Act::Guest => b.child(label("Guest", fg)),
-            Act::Emoji => b.child(emoji_at(m, assets, n.emoji.as_deref().unwrap_or("🙂"), 24.0)).child(label("Emoji", fg)),
-            Act::Mic => b.child(icon("mic", m.px(20.0), fg)).child(label("Change mic", fg)),
+            Act::Emoji => b
+                .child(emoji_at(
+                    m,
+                    assets,
+                    n.emoji.as_deref().unwrap_or("🙂"),
+                    24.0,
+                ))
+                .child(label("Emoji", fg)),
+            Act::Mic => b
+                .child(icon("mic", m.px(20.0), fg))
+                .child(label("Change mic", fg)),
         };
         line = line.child(b);
     }
@@ -704,12 +880,22 @@ fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> 
                 .pr(m.px(48.0))
                 .gap(m.px(GAP))
                 .radius(m.px(R_L))
-                .fill(if on { tokens::ivory() } else { tokens::raised() })
+                .fill(if on {
+                    tokens::ivory()
+                } else {
+                    tokens::raised()
+                })
                 .center_y()
                 .cursor(Cursor::Pointer)
                 .on_mouse_enter(move |s: &mut EncoreApp| hover_name(s, i))
                 .on_press(move |s: &mut EncoreApp| choose_name(s, i))
-                .child(label(name, fg).grow(1.0).flex_basis(0.0).min_w(0.0).truncate());
+                .child(
+                    label(name, fg)
+                        .grow(1.0)
+                        .flex_basis(0.0)
+                        .min_w(0.0)
+                        .truncate(),
+                );
             if n.current.as_ref() == Some(name) {
                 c = c.border(m.px(2.0), mcol);
             }
@@ -718,14 +904,21 @@ fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> 
             }
             if on {
                 let gone = name.clone();
-                let x = Shape::new().view_box(14.0, 14.0).stroke_svg("M2 2l10 10M12 2 2 12", m.px(2.4 * 12.0 / 14.0), LineCap::Round, tokens::ink());
+                let x = Shape::new().view_box(14.0, 14.0).stroke_svg(
+                    "M2 2l10 10M12 2 2 12",
+                    m.px(2.4 * 12.0 / 14.0),
+                    LineCap::Round,
+                    tokens::ink(),
+                );
                 c = c.child(
                     el().size(m.px(36.0), m.px(36.0))
                         .radius(R_PILL)
                         .hover_fill(hexa("#FF6B4A", 0.18))
                         .center()
                         .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut EncoreApp| name_event(s, NameEvent::Delete(gone.clone())))
+                        .on_press(move |s: &mut EncoreApp| {
+                            name_event(s, NameEvent::Delete(gone.clone()))
+                        })
                         .child(canvas(x).size(m.px(12.0), m.px(12.0)))
                         .absolute(m.px(w - 44.0), m.px(10.0)),
                 );
@@ -761,10 +954,28 @@ fn mics(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Mics) -> El
                 .flex_basis(0.0)
                 .min_w(0.0)
                 .gap(m.px(2.0))
-                .child(text(mic_color_name(&c.color)).w_full().font(display_tracked(m.px(24.0), 700.0, 0.0)).color(fg).nowrap().truncate());
+                .child(
+                    text(mic_color_name(&c.color))
+                        .w_full()
+                        .font(display_tracked(m.px(24.0), 700.0, 0.0))
+                        .color(fg)
+                        .nowrap()
+                        .truncate(),
+                );
             if let Some(t) = note {
-                let c = if on { with_alpha(tokens::ink(), 0.7) } else { tokens::text_3() };
-                words = words.child(text(t).w_full().font(body(m.px(15.0), 600.0)).color(c).nowrap().truncate());
+                let c = if on {
+                    with_alpha(tokens::ink(), 0.7)
+                } else {
+                    tokens::text_3()
+                };
+                words = words.child(
+                    text(t)
+                        .w_full()
+                        .font(body(m.px(15.0), 600.0))
+                        .color(c)
+                        .nowrap()
+                        .truncate(),
+                );
             }
             let mut b = row()
                 .key(format!("mic_pick_{}", c.number))
@@ -774,7 +985,11 @@ fn mics(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Mics) -> El
                 .pr(m.px(16.0))
                 .gap(m.px(GAP))
                 .radius(m.px(R_L))
-                .fill(if on { tokens::ivory() } else { tokens::raised() })
+                .fill(if on {
+                    tokens::ivory()
+                } else {
+                    tokens::raised()
+                })
                 .center_y()
                 .on_mouse_enter(move |s: &mut EncoreApp| {
                     if let Some(Picker::Mics(p)) = &mut s.picker {
@@ -787,22 +1002,44 @@ fn mics(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Mics) -> El
             if p.heard.contains(&c.number) {
                 b = b.border(m.px(3.0), mic_color(&c.color));
             }
-            b = if now { b.opacity(0.5) } else { b.cursor(Cursor::Pointer) };
+            b = if now {
+                b.opacity(0.5)
+            } else {
+                b.cursor(Cursor::Pointer)
+            };
             line = line.child(b);
         }
         grid = grid.child(line);
     }
     panel(m, 860.0, 24.0)
         .child(heading(m, None, &p.title))
-        .child(text("Say something into the mic you're holding").mt(m.px(-12.0)).font(body(m.px(18.0), 400.0)).color(tokens::text_2()).nowrap())
+        .child(
+            text("Say something into the mic you're holding")
+                .mt(m.px(-12.0))
+                .font(body(m.px(18.0), 400.0))
+                .color(tokens::text_2())
+                .nowrap(),
+        )
         .child(grid)
-        .child(hints(m, input, &[(&["move"], "Move"), (&["confirm"], "Choose"), (&["back"], "Cancel")]))
+        .child(hints(
+            m,
+            input,
+            &[
+                (&["move"], "Move"),
+                (&["confirm"], "Choose"),
+                (&["back"], "Cancel"),
+            ],
+        ))
 }
 
 /// The tabs: Search, then the categories, sharing the width.
 fn emoji_tabs(m: StageMetrics, input: &InputState, p: &Emojis) -> El {
     let on_search = p.searching();
-    let active = if on_search { "search" } else { emojis::CATEGORIES.get(p.category).map_or("", |c| c.0) };
+    let active = if on_search {
+        "search"
+    } else {
+        emojis::CATEGORIES.get(p.category).map_or("", |c| c.0)
+    };
     let track = motion::tab_track("emojis", Some(active), |tabs| {
         let over = tabs == Tabs::Over;
         let copy = if over { "over_" } else { "" };
@@ -817,10 +1054,24 @@ fn emoji_tabs(m: StageMetrics, input: &InputState, p: &Emojis) -> El {
             .center()
             .child(icon("search", m.px(20.0), fg));
         if !over {
-            lead = motion::tab_at(lead, "emojis", "search".into()).cursor(Cursor::Pointer).on_press(search_emojis);
+            lead = motion::tab_at(lead, "emojis", "search".into())
+                .cursor(Cursor::Pointer)
+                .on_press(search_emojis);
         }
-        let ground = if over { tokens::TRANSPARENT } else { tokens::raised() };
-        let mut track = row().grow(1.0).min_w(0.0).gap(m.px(4.0)).padding(m.px(6.0)).radius(R_PILL).fill(ground).center_y().child(lead);
+        let ground = if over {
+            tokens::TRANSPARENT
+        } else {
+            tokens::raised()
+        };
+        let mut track = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(m.px(4.0))
+            .padding(m.px(6.0))
+            .radius(R_PILL)
+            .fill(ground)
+            .center_y()
+            .child(lead);
         for (i, (name, _)) in emojis::CATEGORIES.iter().enumerate() {
             let (fill, fg) = tabs.colors(!on_search && i == p.category);
             let mut tab = el()
@@ -834,11 +1085,13 @@ fn emoji_tabs(m: StageMetrics, input: &InputState, p: &Emojis) -> El {
                 .center()
                 .child(text(*name).font(body(m.px(17.0), 600.0)).color(fg).nowrap());
             if !over {
-                tab = motion::tab_at(tab, "emojis", name.to_string()).cursor(Cursor::Pointer).on_press(move |s: &mut EncoreApp| {
-                    if let Some(Picker::Emojis(p)) = &mut s.picker {
-                        p.open_category(i);
-                    }
-                });
+                tab = motion::tab_at(tab, "emojis", name.to_string())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut EncoreApp| {
+                        if let Some(Picker::Emojis(p)) = &mut s.picker {
+                            p.open_category(i);
+                        }
+                    });
             }
             track = track.child(tab);
         }
@@ -848,9 +1101,23 @@ fn emoji_tabs(m: StageMetrics, input: &InputState, p: &Emojis) -> El {
         .w_full()
         .gap(m.px(12.0))
         .center_y()
-        .child(glyph_el(m, input, &["prev"], GlyphKind::SmallBox, false, tokens::text_3()))
+        .child(glyph_el(
+            m,
+            input,
+            &["prev"],
+            GlyphKind::SmallBox,
+            false,
+            tokens::text_3(),
+        ))
         .child(track)
-        .child(glyph_el(m, input, &["next"], GlyphKind::SmallBox, false, tokens::text_3()))
+        .child(glyph_el(
+            m,
+            input,
+            &["next"],
+            GlyphKind::SmallBox,
+            false,
+            tokens::text_3(),
+        ))
 }
 
 /// The tip over (or, on the top row, under) the focused tile.
@@ -859,8 +1126,15 @@ pub fn emoji_tip(m: StageMetrics, words: &str, x: f32, top: f32) -> El {
     const H: f32 = 80.0;
     let below = top < EMOJI_H;
     let tail = {
-        let (fill, edge) = if below { ("M0 9 L8.5 0.5 L17 9Z", "M0 9 L8.5 0.5 L17 9") } else { ("M0 0 L8.5 8.5 L17 0Z", "M0 0 L8.5 8.5 L17 0") };
-        let s = Shape::new().view_box(17.0, 9.0).fill_svg(fill, tokens::raised_2()).stroke_svg(edge, m.px(1.0), LineCap::Butt, tokens::line());
+        let (fill, edge) = if below {
+            ("M0 9 L8.5 0.5 L17 9Z", "M0 9 L8.5 0.5 L17 9")
+        } else {
+            ("M0 0 L8.5 8.5 L17 0Z", "M0 0 L8.5 8.5 L17 0")
+        };
+        let s = Shape::new()
+            .view_box(17.0, 9.0)
+            .fill_svg(fill, tokens::raised_2())
+            .stroke_svg(edge, m.px(1.0), LineCap::Butt, tokens::line());
         canvas(s).size(m.px(17.0), m.px(9.0))
     };
     let label = el()
@@ -870,20 +1144,46 @@ pub fn emoji_tip(m: StageMetrics, words: &str, x: f32, top: f32) -> El {
         .border(m.px(1.0), tokens::line())
         .fill(tokens::raised_2())
         .drop_shadow(0.0, m.px(12.0), m.px(28.0), hexa("#000000", 0.55))
-        .child(text(words).font(body(m.px(18.0), 600.0)).color(tokens::ivory()).nowrap());
+        .child(
+            text(words)
+                .font(body(m.px(18.0), 600.0))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     let c = col().w(m.px(W)).h(m.px(H)).items_center();
     if below {
-        c.child(label).child(tail.absolute(m.px(W / 2.0 - 8.5), m.px(-8.0))).absolute(m.px(x - W / 2.0), m.px(top + EMOJI_H + 12.0))
+        c.child(label)
+            .child(tail.absolute(m.px(W / 2.0 - 8.5), m.px(-8.0)))
+            .absolute(m.px(x - W / 2.0), m.px(top + EMOJI_H + 12.0))
     } else {
-        c.justify_end().child(label).child(tail.absolute(m.px(W / 2.0 - 8.5), m.px(H - 1.0))).absolute(m.px(x - W / 2.0), m.px(top - 12.0 - H))
+        c.justify_end()
+            .child(label)
+            .child(tail.absolute(m.px(W / 2.0 - 8.5), m.px(H - 1.0)))
+            .absolute(m.px(x - W / 2.0), m.px(top - 12.0 - H))
     }
 }
 
-fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emojis, shown: &[String], at: Option<usize>) -> El {
+fn emoji_grid(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    p: &Emojis,
+    shown: &[String],
+    at: Option<usize>,
+) -> El {
     let query = &p.edit.text;
     if shown.is_empty() || (p.typing && query.is_empty()) {
-        let words = if query.is_empty() { "Type to find an emoji".to_string() } else { format!("No emoji found for “{query}”") };
-        return el().w_full().h(m.px(EMOJIS_VIEW - 12.0)).center().child(text(words).font(body(m.px(18.0), 400.0)).color(tokens::text_2()).nowrap());
+        let words = if query.is_empty() {
+            "Type to find an emoji".to_string()
+        } else {
+            format!("No emoji found for “{query}”")
+        };
+        return el().w_full().h(m.px(EMOJIS_VIEW - 12.0)).center().child(
+            text(words)
+                .font(body(m.px(18.0), 400.0))
+                .color(tokens::text_2())
+                .nowrap(),
+        );
     }
     let mouse = !input.show_focus_ring();
     let content = emojis_content(shown.len());
@@ -894,7 +1194,10 @@ fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoji
     let mut grid = scroller(m, "emoji_list", 892.0, EMOJIS_VIEW, content, y);
     let mut tip = None;
     for (k, e) in shown.iter().enumerate() {
-        let (x, top) = (6.0 + (k % EMOJI_COLS) as f32 * (w + GAP), 6.0 + (k / EMOJI_COLS) as f32 * (EMOJI_H + GAP) - y);
+        let (x, top) = (
+            6.0 + (k % EMOJI_COLS) as f32 * (w + GAP),
+            6.0 + (k / EMOJI_COLS) as f32 * (EMOJI_H + GAP) - y,
+        );
         if top > EMOJIS_VIEW || top + EMOJI_H < -6.0 {
             continue;
         }
@@ -905,9 +1208,17 @@ fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoji
             .key(format!("emoji_{e}"))
             .size(m.px(w), m.px(EMOJI_H))
             .radius(m.px(R_L))
-            .fill(if on && mouse && holder.is_none() { tokens::raised_2() } else { tokens::raised() })
+            .fill(if on && mouse && holder.is_none() {
+                tokens::raised_2()
+            } else {
+                tokens::raised()
+            })
             .center()
-            .cursor(if holder.is_some() { Cursor::NotAllowed } else { Cursor::Pointer })
+            .cursor(if holder.is_some() {
+                Cursor::NotAllowed
+            } else {
+                Cursor::Pointer
+            })
             .on_mouse_enter(move |s: &mut EncoreApp| {
                 if let Some(Picker::Emojis(p)) = &mut s.picker {
                     p.at = Some(k);
@@ -918,7 +1229,11 @@ fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoji
         if on && !mouse {
             t = t.outline(m.px(3.0), m.px(3.0), tokens::ivory());
         }
-        if if none { p.current.is_none() } else { p.current.as_ref() == Some(e) } {
+        if if none {
+            p.current.is_none()
+        } else {
+            p.current.as_ref() == Some(e)
+        } {
             t = t.border(m.px(3.0), mcol);
         }
         t = if none {
@@ -930,11 +1245,24 @@ fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoji
                 LineCap::Butt,
                 tokens::text_3(),
             );
-            t.child(el().size(m.px(36.0), m.px(36.0)).radius(R_PILL).border(m.px(2.0), tokens::text_3()).border_dash(m.px(6.0), m.px(4.0)))
-                .child(canvas(slash).size(m.px(46.0), m.px(46.0)).absolute(m.px((w - 46.0) / 2.0), m.px((EMOJI_H - 46.0) / 2.0)))
+            t.child(
+                el().size(m.px(36.0), m.px(36.0))
+                    .radius(R_PILL)
+                    .border(m.px(2.0), tokens::text_3())
+                    .border_dash(m.px(6.0), m.px(4.0)),
+            )
+            .child(
+                canvas(slash)
+                    .size(m.px(46.0), m.px(46.0))
+                    .absolute(m.px((w - 46.0) / 2.0), m.px((EMOJI_H - 46.0) / 2.0)),
+            )
         } else {
             let art = emoji_at(m, assets, e, 34.0);
-            t.child(if holder.is_some() { art.opacity(0.3).grayscale(0.6) } else { art })
+            t.child(if holder.is_some() {
+                art.opacity(0.3).grayscale(0.6)
+            } else {
+                art
+            })
         };
         if on {
             let words = match holder {
@@ -946,7 +1274,10 @@ fn emoji_grid(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoji
         }
         grid = grid.child(t.absolute(m.px(x), m.px(top)));
     }
-    let mut wrap = el().w_full().h(m.px(EMOJIS_VIEW - 12.0)).child(grid.absolute(m.px(-6.0), m.px(-6.0)));
+    let mut wrap = el()
+        .w_full()
+        .h(m.px(EMOJIS_VIEW - 12.0))
+        .child(grid.absolute(m.px(-6.0), m.px(-6.0)));
     if let Some(t) = tip {
         wrap = wrap.child(t);
     }
@@ -965,18 +1296,51 @@ fn emoji_panel(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Emoj
         _ => p.current.clone(),
     };
     let mut c = panel(m, 960.0, 20.0)
-        .child(heading(m, Some(dot(m, assets, mic_color(&p.color), preview.as_deref(), 56.0)), &format!("Emoji for {}", p.name)))
+        .child(heading(
+            m,
+            Some(dot(
+                m,
+                assets,
+                mic_color(&p.color),
+                preview.as_deref(),
+                56.0,
+            )),
+            &format!("Emoji for {}", p.name),
+        ))
         .child(emoji_tabs(m, input, p));
     if p.typing {
-        c = c.child(field(m, input, &p.edit, "Search", QUERY_MAX, Some(crate::design::kit::icon_stroke("search", m.px(28.0), tokens::text_3(), 2.6))));
-        c = c.child(if key { emoji_grid(m, assets, input, p, &shown, at) } else { letter_grid(m, input, p.key, press_key) });
+        c = c.child(field(
+            m,
+            input,
+            &p.edit,
+            "Search",
+            QUERY_MAX,
+            Some(crate::design::kit::icon_stroke(
+                "search",
+                m.px(28.0),
+                tokens::text_3(),
+                2.6,
+            )),
+        ));
+        c = c.child(if key {
+            emoji_grid(m, assets, input, p, &shown, at)
+        } else {
+            letter_grid(m, input, p.key, press_key)
+        });
         return c.child(typing_hints(m, input, "Back to the emojis"));
     }
-    c.child(emoji_grid(m, assets, input, p, &shown, at)).child(hints(
-        m,
-        input,
-        &[(&["move"], "Move"), (&["confirm"], "Choose"), (&["prev", "next"], "Categories"), (&["search"], "Search"), (&["back"], "Cancel")],
-    ))
+    c.child(emoji_grid(m, assets, input, p, &shown, at))
+        .child(hints(
+            m,
+            input,
+            &[
+                (&["move"], "Move"),
+                (&["confirm"], "Choose"),
+                (&["prev", "next"], "Categories"),
+                (&["search"], "Search"),
+                (&["back"], "Cancel"),
+            ],
+        ))
 }
 
 pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Picker) -> El {
@@ -987,8 +1351,16 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Picke
     };
     let body = body.key(kind);
     // Following another picker, the veil and the panel stay and only the content comes in
-    let body = if motion::continues(kind) { motion::enter(m, body, (18.0, 0.0), 0.22, motion::EASE_OUT) } else { body };
-    let body = el().radius(m.px(R_CARD)).fill(tokens::panel()).shadow(m.px(30.0), m.px(70.0), hexa("#000000", 0.55)).child(body);
+    let body = if motion::continues(kind) {
+        motion::enter(m, body, (18.0, 0.0), 0.22, motion::EASE_OUT)
+    } else {
+        body
+    };
+    let body = el()
+        .radius(m.px(R_CARD))
+        .fill(tokens::panel())
+        .shadow(m.px(30.0), m.px(70.0), hexa("#000000", 0.55))
+        .child(body);
     dialog::overlay(m, assets, false, body, back)
 }
 

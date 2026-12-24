@@ -2,7 +2,7 @@
 //! particles of `HighwayCanvas.tsx`. Everything is a pure function of the time since it started and a seed, so nothing
 //! is kept per sparkle.
 
-use crate::design::stage::{StageMetrics, stage_h, stage_w};
+use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{hex, hexa, with_alpha};
 use crate::screens::moves::at;
 use rune::{canvas, el, Color, El, Shape};
@@ -81,13 +81,29 @@ pub fn glow(s: f64) -> f32 {
 fn spawn(lanes: &[Lane], colors: &[Color], seed: u32) -> Vec<Spark> {
     let mut r = Rand(seed);
     let (gold, ivory) = (hex("#FFC23D"), hex("#F4EFE6"));
-    let palette: Vec<Color> = [gold, gold, ivory, ivory].into_iter().chain(colors.iter().copied()).collect();
+    let palette: Vec<Color> = [gold, gold, ivory, ivory]
+        .into_iter()
+        .chain(colors.iter().copied())
+        .collect();
     let mut out = Vec::new();
     let shown = &lanes[..lanes.len().min(MAX_LANES)];
     for lane in shown {
         let y = lane.y + lane.h / 2.0;
-        out.push(Spark { kind: Kind::Flash, x: lane.now_x, y, dx: 0.0, dy: 0.0, delay: 0.0, duration: 0.6, size: (lane.h * 0.9).min(260.0), color: gold });
-        for (count, reach, size, start) in [(BURST_PER_LANE, (110.0, 330.0), (12.0, 28.0), 0.0), (WAVE_PER_LANE, (50.0, 160.0), (8.0, 16.0), 0.25)] {
+        out.push(Spark {
+            kind: Kind::Flash,
+            x: lane.now_x,
+            y,
+            dx: 0.0,
+            dy: 0.0,
+            delay: 0.0,
+            duration: 0.6,
+            size: (lane.h * 0.9).min(260.0),
+            color: gold,
+        });
+        for (count, reach, size, start) in [
+            (BURST_PER_LANE, (110.0, 330.0), (12.0, 28.0), 0.0),
+            (WAVE_PER_LANE, (50.0, 160.0), (8.0, 16.0), 0.25),
+        ] {
             for i in 0..count {
                 let angle = (i as f32 + r.next() * 0.7) / count as f32 * std::f32::consts::TAU;
                 let far = reach.0 + r.next() * (reach.1 - reach.0);
@@ -128,9 +144,29 @@ fn spawn(lanes: &[Lane], colors: &[Color], seed: u32) -> Vec<Spark> {
 fn star(cx: f32, cy: f32, size: f32, turn_deg: f32) -> String {
     let (s, c) = turn_deg.to_radians().sin_cos();
     let mut d = String::new();
-    for (i, (x, y)) in [(50, 0), (61, 39), (100, 50), (61, 61), (50, 100), (39, 61), (0, 50), (39, 39)].into_iter().enumerate() {
-        let (x, y) = ((x as f32 / 100.0 - 0.5) * size, (y as f32 / 100.0 - 0.5) * size);
-        d += &format!("{}{:.2} {:.2}", if i == 0 { 'M' } else { 'L' }, cx + x * c - y * s, cy + x * s + y * c);
+    for (i, (x, y)) in [
+        (50, 0),
+        (61, 39),
+        (100, 50),
+        (61, 61),
+        (50, 100),
+        (39, 61),
+        (0, 50),
+        (39, 39),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (x, y) = (
+            (x as f32 / 100.0 - 0.5) * size,
+            (y as f32 / 100.0 - 0.5) * size,
+        );
+        d += &format!(
+            "{}{:.2} {:.2}",
+            if i == 0 { 'M' } else { 'L' },
+            cx + x * c - y * s,
+            cy + x * s + y * c
+        );
     }
     d + "Z"
 }
@@ -153,7 +189,15 @@ pub fn sparkles(m: StageMetrics, lanes: &[Lane], colors: &[Color], s: f64, seed:
                 root = root.child(
                     el().absolute(m.px(k.x) - d / 2.0, m.px(k.y) - d / 2.0)
                         .size(d, d)
-                        .radial_gradient([0.5, 0.5], [d / 2.0, d / 2.0], [(0.0, with_alpha(k.color, 0.7)), (0.65, with_alpha(k.color, 0.0)), (1.0, with_alpha(k.color, 0.0))])
+                        .radial_gradient(
+                            [0.5, 0.5],
+                            [d / 2.0, d / 2.0],
+                            [
+                                (0.0, with_alpha(k.color, 0.7)),
+                                (0.65, with_alpha(k.color, 0.0)),
+                                (1.0, with_alpha(k.color, 0.0)),
+                            ],
+                        )
                         .opacity(0.9 * (1.0 - e)),
                 );
                 continue;
@@ -161,8 +205,18 @@ pub fn sparkles(m: StageMetrics, lanes: &[Lane], colors: &[Color], s: f64, seed:
             Kind::Fly => {
                 // One curve per keyframe step; the way out has no stop of its own, the opacity has one at 12%
                 let e = at(x, 0.0, 1.0, [0.2, 0.7, 0.3, 1.0]);
-                let o = if x < 0.12 { at(x, 0.0, 0.12, [0.2, 0.7, 0.3, 1.0]) } else { 1.0 - at(x, 0.12, 0.88, [0.2, 0.7, 0.3, 1.0]) };
-                (k.x + k.dx * e, k.y + k.dy * e, k.size * (0.3 + 0.4 * e), 120.0 * e, o)
+                let o = if x < 0.12 {
+                    at(x, 0.0, 0.12, [0.2, 0.7, 0.3, 1.0])
+                } else {
+                    1.0 - at(x, 0.12, 0.88, [0.2, 0.7, 0.3, 1.0])
+                };
+                (
+                    k.x + k.dx * e,
+                    k.y + k.dy * e,
+                    k.size * (0.3 + 0.4 * e),
+                    120.0 * e,
+                    o,
+                )
             }
             Kind::Twinkle => {
                 const IO: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
@@ -176,7 +230,10 @@ pub fn sparkles(m: StageMetrics, lanes: &[Lane], colors: &[Color], s: f64, seed:
             }
         };
         if o > 0.004 && size > 0.2 {
-            stars = stars.fill_svg(&star(m.px(px), m.px(py), m.px(size), turn), with_alpha(k.color, o));
+            stars = stars.fill_svg(
+                &star(m.px(px), m.px(py), m.px(size), turn),
+                with_alpha(k.color, o),
+            );
             any = true;
         }
     }
@@ -203,10 +260,17 @@ pub fn card_sparkles(m: StageMetrics, w: f32, h: f32, s: f64, seed: u32) -> El {
             continue;
         }
         let e = at(s as f32, delay, duration, [0.2, 0.7, 0.3, 1.0]);
-        let d = star(pad + x + angle.cos() * dist * e, pad + y + angle.sin() * dist * 0.8 * e, m.px(11.0) * (0.3 + 0.7 * e), 90.0 * e);
+        let d = star(
+            pad + x + angle.cos() * dist * e,
+            pad + y + angle.sin() * dist * 0.8 * e,
+            m.px(11.0) * (0.3 + 0.7 * e),
+            90.0 * e,
+        );
         shape = shape.fill_svg(&d, hexa("#ffe7a0", 1.0 - e));
     }
-    canvas(shape).size(w + 2.0 * pad, h + 2.0 * pad).absolute(-pad, -pad)
+    canvas(shape)
+        .size(w + 2.0 * pad, h + 2.0 * pad)
+        .absolute(-pad, -pad)
 }
 
 /// A dot thrown from a marker on a hit note.
@@ -237,11 +301,22 @@ mod tests {
 
     #[test]
     fn a_finale_is_small_and_over_in_two_seconds() {
-        let lane = Lane { x: 96.0, y: 200.0, w: 1728.0, h: 500.0, now_x: 450.0 };
+        let lane = Lane {
+            x: 96.0,
+            y: 200.0,
+            w: 1728.0,
+            h: 500.0,
+            now_x: 450.0,
+        };
         let all = spawn(&[lane; 5], &[hex("#ff0000")], 7);
         assert_eq!(all.len(), 3 * 31 + 24);
-        assert!(all.iter().all(|s| (s.delay + s.duration) as f64 <= FINALE_S + 1e-3));
-        assert!(all.iter().filter(|s| s.kind == Kind::Flash).all(|s| s.size == 260.0));
+        assert!(all
+            .iter()
+            .all(|s| (s.delay + s.duration) as f64 <= FINALE_S + 1e-3));
+        assert!(all
+            .iter()
+            .filter(|s| s.kind == Kind::Flash)
+            .all(|s| s.size == 260.0));
     }
 
     #[test]

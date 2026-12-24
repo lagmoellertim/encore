@@ -71,7 +71,8 @@ pub fn icon_shape(name: &str, color: Color, stroke_width: f32) -> Shape {
         match name {
             "gauge" => {
                 let hub = "M13.6 17.5a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z";
-                s.fill_svg(hub, color).stroke_svg(hub, stroke_width, LineCap::Round, color)
+                s.fill_svg(hub, color)
+                    .stroke_svg(hub, stroke_width, LineCap::Round, color)
             }
             "hourglass" => s.fill_svg("M9.2 7h5.6L12 10z M12 17.2l3.6 2.3H8.4z", color),
             _ => s,
@@ -98,7 +99,10 @@ fn split_grain(bytes: &[u8]) -> (Pixels, Pixels) {
             light[i + 3] = 0;
         }
     }
-    (Pixels::from_rgba(w, h, dark), Pixels::from_rgba(w, h, light))
+    (
+        Pixels::from_rgba(w, h, dark),
+        Pixels::from_rgba(w, h, light),
+    )
 }
 
 pub fn decode_pixels(bytes: &[u8]) -> Option<Pixels> {
@@ -132,11 +136,15 @@ struct Covers {
 impl Covers {
     /// Over `most` bytes, drops the covers not used for longest until three quarters of it are left.
     fn forget_old(&mut self, most: usize) {
-        let bytes = |px: &Option<Pixels>| px.as_ref().map_or(0, |p| p.size().0 as usize * p.size().1 as usize * 4);
+        let bytes = |px: &Option<Pixels>| {
+            px.as_ref()
+                .map_or(0, |p| p.size().0 as usize * p.size().1 as usize * 4)
+        };
         if self.kept.values().map(|k| bytes(&k.0)).sum::<usize>() <= most {
             return;
         }
-        let mut newest: Vec<(u64, usize)> = self.kept.values().map(|k| (k.1, bytes(&k.0))).collect();
+        let mut newest: Vec<(u64, usize)> =
+            self.kept.values().map(|k| (k.1, bytes(&k.0))).collect();
         newest.sort_unstable_by(|a, b| b.0.cmp(&a.0));
         let mut sum = 0;
         let kept = newest.iter().take_while(|n| {
@@ -205,14 +213,18 @@ fn menu_shade_rgba(w: u32, h: u32) -> Vec<u8> {
     const STAGE: [f32; 3] = [20.0 / 255.0, 17.0 / 255.0, 15.0 / 255.0];
     const IVORY: [f32; 3] = [244.0 / 255.0, 239.0 / 255.0, 230.0 / 255.0];
     let stops = |t: f32, stops: &[(f32, f32)]| -> f32 {
-        let Some(i) = stops.iter().position(|s| t < s.0) else { return stops[stops.len() - 1].1 };
+        let Some(i) = stops.iter().position(|s| t < s.0) else {
+            return stops[stops.len() - 1].1;
+        };
         if i == 0 {
             return stops[0].1;
         }
         let ((t0, a), (t1, b)) = (stops[i - 1], stops[i]);
         a + (b - a) * (t - t0) / (t1 - t0)
     };
-    let grain = image::load_from_memory(GRAIN_PNG).map(|i| i.to_rgba8()).ok();
+    let grain = image::load_from_memory(GRAIN_PNG)
+        .map(|i| i.to_rgba8())
+        .ok();
     // The grain is a tile of 256 px of the 1920 px wide stage; how much black and how much white it has at a pixel
     let specks = |x: u32, y: u32| -> (f32, f32) {
         let Some(g) = &grain else { return (0.0, 0.0) };
@@ -222,7 +234,12 @@ fn menu_shade_rgba(w: u32, h: u32) -> Vec<u8> {
         let (mut black, mut white) = (0.0, 0.0);
         for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
             let share = (1.0 - (u - u0 - dx).abs()) * (1.0 - (v - v0 - dy).abs());
-            let p = g.get_pixel((u0 + dx).rem_euclid(g.width() as f32) as u32, (v0 + dy).rem_euclid(g.height() as f32) as u32).0;
+            let p = g
+                .get_pixel(
+                    (u0 + dx).rem_euclid(g.width() as f32) as u32,
+                    (v0 + dy).rem_euclid(g.height() as f32) as u32,
+                )
+                .0;
             *(if p[0] > 127 { &mut white } else { &mut black }) += share * p[3] as f32 / 255.0;
         }
         (black, white)
@@ -231,8 +248,19 @@ fn menu_shade_rgba(w: u32, h: u32) -> Vec<u8> {
     for y in 0..h {
         for x in 0..w {
             let (px, py) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-            let far = |cy: f32, rx: f32, ry: f32| (((px - 0.5) / rx).powi(2) + ((py - cy) / ry).powi(2)).sqrt();
-            let veil = stops(far(0.48, 0.66, 0.72), &[(0.0, 0.88), (0.40, 0.68), (0.62, 0.72), (0.98, 1.0), (1.0, 1.0)]);
+            let far = |cy: f32, rx: f32, ry: f32| {
+                (((px - 0.5) / rx).powi(2) + ((py - cy) / ry).powi(2)).sqrt()
+            };
+            let veil = stops(
+                far(0.48, 0.66, 0.72),
+                &[
+                    (0.0, 0.88),
+                    (0.40, 0.68),
+                    (0.62, 0.72),
+                    (0.98, 1.0),
+                    (1.0, 1.0),
+                ],
+            );
             let beam = stops(far(0.22, 0.40, 0.62), &[(0.0, 0.16), (0.70, 0.0)]);
             let (black, white) = specks(x, y);
             let dark = 1.0 - 0.9 * black;
@@ -287,7 +315,12 @@ fn bake_radial_gradient(
             let nx = ((x as f32 + 0.5) / w as f32 - cx) / rx;
             let d = (nx * nx + ny * ny).sqrt();
             let (r, g, b, a) = if d <= stops[0].0 {
-                (stops[0].1[0] as f32, stops[0].1[1] as f32, stops[0].1[2] as f32, stops[0].2)
+                (
+                    stops[0].1[0] as f32,
+                    stops[0].1[1] as f32,
+                    stops[0].1[2] as f32,
+                    stops[0].2,
+                )
             } else if d >= stops[stops.len() - 1].0 {
                 let last = stops[stops.len() - 1];
                 (last.1[0] as f32, last.1[1] as f32, last.1[2] as f32, last.2)
@@ -352,10 +385,7 @@ impl AssetBank {
             0.22,
             0.40,
             0.62,
-            &[
-                (0.00, [244, 239, 230], 0.16),
-                (0.70, [244, 239, 230], 0.00),
-            ],
+            &[(0.00, [244, 239, 230], 0.16), (0.70, [244, 239, 230], 0.00)],
         );
         // .enm-logo::before: ellipse 50% 50% at 50% 42%, rgba(20,17,15,0.92 -> 0.70 -> 0)
         let menu_logo_halo = bake_radial_gradient(
@@ -437,9 +467,14 @@ impl AssetBank {
     /// The covers of the menu's wall, in order and without those that can't be read; `None` until all are read, so the
     /// wall doesn't rearrange itself with every one that comes in.
     pub fn load_wall(&self, paths: &[String]) -> Option<Vec<Pixels>> {
-        let covers: Vec<_> = paths.iter().map(|p| self.load_cover_at(p, WALL_PX)).collect();
+        let covers: Vec<_> = paths
+            .iter()
+            .map(|p| self.load_cover_at(p, WALL_PX))
+            .collect();
         let c = self.covers.lock();
-        let read = paths.iter().all(|p| c.kept.contains_key(&format!("{WALL_PX}|{p}")));
+        let read = paths
+            .iter()
+            .all(|p| c.kept.contains_key(&format!("{WALL_PX}|{p}")));
         read.then(|| covers.into_iter().flatten().collect())
     }
 
@@ -481,8 +516,13 @@ impl AssetBank {
 
     /// An emoji by its characters (the webp is named by its code points, joined by `-`, without FE0F).
     pub fn emoji_pixels(&self, e: &str) -> Option<Pixels> {
-        let code: Vec<String> = e.chars().filter(|c| *c != '\u{fe0f}').map(|c| format!("{:x}", c as u32)).collect();
-        self.load_emoji_hex(&code.join("-")).or_else(|| code.first().and_then(|c| self.load_emoji_hex(c)))
+        let code: Vec<String> = e
+            .chars()
+            .filter(|c| *c != '\u{fe0f}')
+            .map(|c| format!("{:x}", c as u32))
+            .collect();
+        self.load_emoji_hex(&code.join("-"))
+            .or_else(|| code.first().and_then(|c| self.load_emoji_hex(c)))
     }
 
     pub fn load_emoji_hex(&self, code_hex: &str) -> Option<Pixels> {
@@ -490,7 +530,10 @@ impl AssetBank {
         if let Some(hit) = cache.get(code_hex) {
             return hit.clone();
         }
-        let picture = EMOJIS.binary_search_by_key(&code_hex, |e| e.0).ok().map(|i| EMOJIS[i].1);
+        let picture = EMOJIS
+            .binary_search_by_key(&code_hex, |e| e.0)
+            .ok()
+            .map(|i| EMOJIS[i].1);
         let loaded = picture.and_then(decode_pixels);
         cache.insert(code_hex.to_string(), loaded.clone());
         loaded
@@ -505,10 +548,19 @@ mod cover_tests {
     fn every_emoji_is_in_the_program() {
         let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/emoji"))
             .unwrap()
-            .filter(|f| f.as_ref().unwrap().path().extension().is_some_and(|e| e == "webp")) // not the licence
+            .filter(|f| {
+                f.as_ref()
+                    .unwrap()
+                    .path()
+                    .extension()
+                    .is_some_and(|e| e == "webp")
+            }) // not the licence
             .count();
         assert_eq!(EMOJIS.len(), files);
-        assert!(EMOJIS.is_sorted_by_key(|e| e.0), "looked up by binary search");
+        assert!(
+            EMOJIS.is_sorted_by_key(|e| e.0),
+            "looked up by binary search"
+        );
         assert!(EMOJIS.iter().all(|e| decode_pixels(e.1).is_some()));
     }
 
@@ -516,7 +568,10 @@ mod cover_tests {
     fn the_covers_used_last_are_kept() {
         let mut c = Covers::default();
         for i in 0..10u64 {
-            c.kept.insert(format!("{i}"), (Some(Pixels::from_rgba(10, 10, vec![0; 400])), i));
+            c.kept.insert(
+                format!("{i}"),
+                (Some(Pixels::from_rgba(10, 10, vec![0; 400])), i),
+            );
         }
         c.forget_old(4000);
         assert_eq!(c.kept.len(), 10, "just full");

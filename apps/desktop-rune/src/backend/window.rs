@@ -34,7 +34,9 @@ impl Placing {
     pub fn of(s: &Settings) -> Self {
         match s.window_mode {
             WindowMode::Windowed => Placing::Windowed,
-            WindowMode::Fullscreen if s.window_borderless && cfg!(target_os = "macos") => Placing::Borderless,
+            WindowMode::Fullscreen if s.window_borderless && cfg!(target_os = "macos") => {
+                Placing::Borderless
+            }
             WindowMode::Fullscreen => Placing::Fullscreen,
         }
     }
@@ -53,7 +55,11 @@ impl Placing {
 
     pub fn patch(self) -> SettingsPatch {
         SettingsPatch {
-            window_mode: Some(if self == Placing::Windowed { WindowMode::Windowed } else { WindowMode::Fullscreen }),
+            window_mode: Some(if self == Placing::Windowed {
+                WindowMode::Windowed
+            } else {
+                WindowMode::Fullscreen
+            }),
             window_borderless: Some(self == Placing::Borderless),
             ..Default::default()
         }
@@ -69,7 +75,9 @@ pub const MIN_SIZE: (f32, f32) = (1280.0, 720.0);
 pub fn size_on(room: (f32, f32)) -> (f32, f32) {
     const TITLE_BAR: f32 = 40.0;
     const AIR: f32 = 0.95;
-    let k = (room.0 * AIR / SIZE.0).min((room.1 * AIR - TITLE_BAR) / SIZE.1).clamp(0.25, 1.0);
+    let k = (room.0 * AIR / SIZE.0)
+        .min((room.1 * AIR - TITLE_BAR) / SIZE.1)
+        .clamp(0.25, 1.0);
     ((SIZE.0 * k).floor(), (SIZE.1 * k).floor())
 }
 
@@ -136,9 +144,13 @@ impl Placed {
 /// the app below it. Windows 10 can't colour it: there it is only dark. False while there is no window.
 #[cfg(windows)]
 fn dress() -> bool {
-    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+    };
+    use windows_sys::Win32::System::{
+        LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
@@ -150,10 +162,23 @@ fn dress() -> bool {
             let titled = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
             if owner == GetCurrentProcessId() && IsWindowVisible(window) != 0 && titled {
                 let program = GetModuleHandleW(std::ptr::null());
-                for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
-                    let icon = LoadImageW(program, 1 as _, IMAGE_ICON, GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED);
+                for (kind, width, height) in [
+                    (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+                    (ICON_BIG, SM_CXICON, SM_CYICON),
+                ] {
+                    let icon = LoadImageW(
+                        program,
+                        1 as _,
+                        IMAGE_ICON,
+                        GetSystemMetrics(width),
+                        GetSystemMetrics(height),
+                        LR_SHARED,
+                    );
                     if icon == 0 {
-                        tracing::warn!("encore.exe's icon can't be read: {}", std::io::Error::last_os_error());
+                        tracing::warn!(
+                            "encore.exe's icon can't be read: {}",
+                            std::io::Error::last_os_error()
+                        );
                     }
                     SendMessageW(window, WM_SETICON, kind as usize, icon as isize);
                 }
@@ -187,20 +212,30 @@ fn borderless(_on: bool) -> bool {
 #[cfg(target_os = "macos")]
 fn borderless(on: bool) -> bool {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions as Show, NSWindowStyleMask};
+    use objc2_app_kit::{
+        NSApplication, NSApplicationPresentationOptions as Show, NSWindowStyleMask,
+    };
     use objc2_foundation::NSRect;
     thread_local! {
         static BEFORE: std::cell::Cell<Option<(NSRect, NSWindowStyleMask)>> = const { std::cell::Cell::new(None) };
     }
-    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return false;
+    };
     let app = NSApplication::sharedApplication(mtm);
-    let Some(window) = app.windows().iter().find(|w| w.isVisible() && w.canBecomeMainWindow()) else {
+    let Some(window) = app
+        .windows()
+        .iter()
+        .find(|w| w.isVisible() && w.canBecomeMainWindow())
+    else {
         return false;
     };
     // A new style takes the keyboard from the view
     let keys = window.firstResponder();
     if on {
-        let Some(screen) = window.screen() else { return false };
+        let Some(screen) = window.screen() else {
+            return false;
+        };
         BEFORE.set(Some((window.frame(), window.styleMask())));
         app.setPresentationOptions(Show::AutoHideDock | Show::AutoHideMenuBar);
         window.setStyleMask(NSWindowStyleMask::Borderless);
@@ -223,7 +258,9 @@ fn borderless(on: bool) -> bool {
 /// a cursor hidden by the window stayed hidden over it after a switch to another app. False when it couldn't yet.
 #[cfg(target_os = "macos")]
 pub fn hide_still_cursor() -> bool {
-    let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return false;
+    };
     let active = objc2_app_kit::NSApplication::sharedApplication(mtm).isActive();
     if active {
         objc2_app_kit::NSCursor::setHiddenUntilMouseMoves(true);
@@ -238,7 +275,12 @@ mod tests {
     #[test]
     fn the_window_opens_no_larger_than_its_display() {
         assert_eq!(size_on((2560.0, 1400.0)), SIZE);
-        for room in [(1920.0, 1040.0), (1512.0, 910.0), (1280.0, 680.0), (1024.0, 728.0)] {
+        for room in [
+            (1920.0, 1040.0),
+            (1512.0, 910.0),
+            (1280.0, 680.0),
+            (1024.0, 728.0),
+        ] {
             let (w, h) = size_on(room);
             assert!(w < room.0 && h + 40.0 < room.1, "{room:?}: {w} x {h}");
             assert!((w / h - 16.0 / 9.0).abs() < 0.01);

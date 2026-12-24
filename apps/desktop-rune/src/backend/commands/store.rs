@@ -1,6 +1,6 @@
-use serde::{Deserialize, Serialize};
 use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -23,9 +23,7 @@ pub struct DownloadsChangedEvent {
     pub jobs: Vec<DownloadJob>,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongAddedEvent {
     pub song_id: String,

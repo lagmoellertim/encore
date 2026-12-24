@@ -19,11 +19,7 @@ pub fn mic_remove(state: &AppState, number: u32) -> Result<(), AppError> {
 pub fn mic_set_gain(state: &AppState, number: u32, gain: f64) -> Result<(), AppError> {
     state.mic_registry.set_gain(number, gain)
 }
-pub fn mic_set_color(
-    state: &AppState,
-    number: u32,
-    color: MicColor,
-) -> Result<(), AppError> {
+pub fn mic_set_color(state: &AppState, number: u32, color: MicColor) -> Result<(), AppError> {
     state.mic_registry.set_color(number, color)
 }
 pub fn mic_set_input(
@@ -62,18 +58,13 @@ pub async fn input_devices_list() -> Result<Vec<AudioDeviceInfo>, AppError> {
         .map_err(|e| AppError::internal(e.to_string()))?
         .map_err(|e| AppError::device(e.to_string()))
 }
-pub async fn mics_listen(
-    state: &AppState,
-    request: MicListenRequest,
-) -> Result<String, AppError> {
+pub async fn mics_listen(state: &AppState, request: MicListenRequest) -> Result<String, AppError> {
     let registry = state.mic_registry.clone();
     // Capture the page's lease generation before queuing the blocking work.
     let generation = registry.lease_generation();
-    tokio::task::spawn_blocking(move || {
-        registry.listen_for_generation(request, generation)
-    })
-    .await
-    .map_err(|e| AppError::internal(e.to_string()))?
+    tokio::task::spawn_blocking(move || registry.listen_for_generation(request, generation))
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?
 }
 pub async fn mics_release(state: &AppState, lease_id: String) -> Result<(), AppError> {
     let registry = state.mic_registry.clone();
@@ -90,9 +81,7 @@ pub async fn mic_first_voice(
     // Waits up to `timeout_ms` for a voice. A sync command would run on the main thread and freeze
     // the whole app while it waits, so wait on a blocking worker instead.
     let registry = state.mic_registry.clone();
-    tokio::task::spawn_blocking(move || {
-        registry.first_voice(&lease_id, timeout_ms, &exclude)
-    })
-    .await
-    .map_err(|e| AppError::internal(format!("first voice task failed: {e}")))?
+    tokio::task::spawn_blocking(move || registry.first_voice(&lease_id, timeout_ms, &exclude))
+        .await
+        .map_err(|e| AppError::internal(format!("first voice task failed: {e}")))?
 }

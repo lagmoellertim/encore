@@ -1,28 +1,31 @@
 //! Get Ready: a Rune port of `components/get-ready/GetReadyView.tsx` (GetReadyCard, the parts and their singer
 //! rows, the bench with Start) and `get-ready.css`, px at 1920×1080, on the song stage frame.
 
-use crate::screens::{moves, singer_rows};
-use crate::design::kit::MouseEnter;
-use crate::design::motion;
-use crate::screens::library::stage_part;
-use crate::screens::moves::Parts;
 use crate::app::EncoreApp;
 use crate::backend::get_ready_data::{mic_color_name, mic_ready, GetReadyData};
 use crate::backend::mics::{Mic, MicStatus};
 use crate::backend::LibrarySongItem;
+use crate::commands::stems;
 use crate::design::assets::AssetBank;
 use crate::design::emojis;
-use crate::commands::stems;
-use encore_store::StemsMode;
-use crate::stems::queue::SongStemsState;
-use crate::design::kit::{emoji, icon, glyph_el, hint_el, mic_glyph, stage_shell, GlyphKind};
+use crate::design::kit::MouseEnter;
+use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, stage_shell, GlyphKind};
+use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{self, body, card_color, display_tracked, hex, hexa, lh, ls, mic_color, R_CARD, R_L, R_PILL, R_XL};
+use crate::design::tokens::{
+    self, body, card_color, display_tracked, hex, hexa, lh, ls, mic_color, R_CARD, R_L, R_PILL,
+    R_XL,
+};
 use crate::focus::geometry::{nearest_in_direction, FocusRect};
 use crate::input::{Direction, InputState, SemanticAction};
+use crate::screens::library::stage_part;
+use crate::screens::moves::Parts;
+use crate::screens::{moves, singer_rows};
 use crate::shell::{ShellAction, ShellTransition};
+use crate::stems::queue::SongStemsState;
 use encore_core::{Difficulty, GetReadyPart, GetReadySlot};
+use encore_store::StemsMode;
 use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape, SurfaceFit};
 
 const KEY_RANGE: i32 = 6;
@@ -148,7 +151,12 @@ impl GetReadyState {
     /// After every change of the slots or the held row: the rows glide to their new places.
     fn settle(&mut self) {
         let held = self.held.as_ref().map(|h| h.0);
-        self.rows.settle(&self.data.slots, self.data.parts.len(), held, motion::still());
+        self.rows.settle(
+            &self.data.slots,
+            self.data.parts.len(),
+            held,
+            motion::still(),
+        );
     }
 
     fn sync_names(&mut self) {
@@ -170,7 +178,13 @@ impl GetReadyState {
 
     /// Each mic's emoji in this round.
     fn round_emojis(&self) -> std::collections::HashMap<u32, String> {
-        emojis::round_emojis(self.data.slots.iter().map(|s| (s.mic_number, s.singer.as_deref())), &self.data.emojis)
+        emojis::round_emojis(
+            self.data
+                .slots
+                .iter()
+                .map(|s| (s.mic_number, s.singer.as_deref())),
+            &self.data.emojis,
+        )
     }
 
     fn free_mics(&self) -> Vec<&Mic> {
@@ -223,7 +237,10 @@ impl GetReadyState {
 /// Where each focus stop sits on the stage (1080p px), for the arrows' spatial move.
 fn layout_rects(st: &GetReadyState) -> Vec<(GrFocus, FocusRect, &'static str)> {
     let mut v = Vec::new();
-    let (sw, sh) = (crate::design::stage::stage_w(), crate::design::stage::stage_h());
+    let (sw, sh) = (
+        crate::design::stage::stage_w(),
+        crate::design::stage::stage_h(),
+    );
     // The card: x 96..536, its controls at the bottom (padding 24, bottom 946 on a 1080 stage)
     let rows: Vec<GrFocus> = if st.has_vocals_row() {
         vec![GrFocus::Key, GrFocus::Vocals, GrFocus::Singers]
@@ -235,9 +252,17 @@ fn layout_rects(st: &GetReadyState) -> Vec<(GrFocus, FocusRect, &'static str)> {
     let n = rows.len() as f32;
     let adjust_top = adjust_bottom - (52.0 * n + 8.0 * (n - 1.0));
     for (i, f) in rows.iter().enumerate() {
-        v.push((*f, FocusRect::from_xywh(120.0, adjust_top + i as f32 * 60.0, 392.0, 52.0), "card"));
+        v.push((
+            *f,
+            FocusRect::from_xywh(120.0, adjust_top + i as f32 * 60.0, 392.0, 52.0),
+            "card",
+        ));
     }
-    v.push((GrFocus::Preview, FocusRect::from_xywh(120.0, preview_top, 392.0, 56.0), "card"));
+    v.push((
+        GrFocus::Preview,
+        FocusRect::from_xywh(120.0, preview_top, 392.0, 56.0),
+        "card",
+    ));
     // The singers: x 584..1824; parts from y 208
     let parts = st.data.parts.len().max(1);
     let pw = singer_rows::part_w(parts);
@@ -245,19 +270,32 @@ fn layout_rects(st: &GetReadyState) -> Vec<(GrFocus, FocusRect, &'static str)> {
     for p in 0..parts {
         let x = 584.0 + p as f32 * (pw + 20.0) + 20.0;
         let mut y = 208.0 + 20.0 + 51.0 + 10.0;
-        let slots: Vec<&GetReadySlot> = st.data.slots.iter().filter(|s| s.part_index == p).collect();
+        let slots: Vec<&GetReadySlot> =
+            st.data.slots.iter().filter(|s| s.part_index == p).collect();
         for s in &slots {
-            v.push((GrFocus::Slot(s.mic_number), FocusRect::from_xywh(x, y, pw - 40.0, 68.0), "singers"));
+            v.push((
+                GrFocus::Slot(s.mic_number),
+                FocusRect::from_xywh(x, y, pw - 40.0, 68.0),
+                "singers",
+            ));
             y += 78.0;
         }
         if slots.is_empty() {
             y += 74.0;
         }
         if can_add {
-            v.push((GrFocus::Add(p), FocusRect::from_xywh(x, y, pw - 40.0, 52.0), "singers"));
+            v.push((
+                GrFocus::Add(p),
+                FocusRect::from_xywh(x, y, pw - 40.0, 52.0),
+                "singers",
+            ));
         }
     }
-    v.push((GrFocus::Start, FocusRect::from_xywh(sw - 420.0, sh - 172.0, 314.0, 52.0), "singers"));
+    v.push((
+        GrFocus::Start,
+        FocusRect::from_xywh(sw - 420.0, sh - 172.0, 314.0, 52.0),
+        "singers",
+    ));
     v
 }
 
@@ -270,7 +308,8 @@ fn move_spatially(st: &mut GetReadyState, dir: Direction) {
         }
         return;
     };
-    let others: Vec<(GrFocus, FocusRect, &'static str)> = rects.into_iter().filter(|(f, _, _)| *f != cur).collect();
+    let others: Vec<(GrFocus, FocusRect, &'static str)> =
+        rects.into_iter().filter(|(f, _, _)| *f != cur).collect();
     if let Some(next) = nearest_in_direction(here, &others, dir, group) {
         st.focus = next;
     }
@@ -312,7 +351,12 @@ fn toggle_preview(app: &mut EncoreApp) {
     } else {
         let song = app.active_song().clone();
         let chart = app.backend.load_chart(&song);
-        app.backend.preview_song(&song, &chart, app.get_ready.key_shift, app.get_ready.guide_vocal_pct as f32 / 100.0);
+        app.backend.preview_song(
+            &song,
+            &chart,
+            app.get_ready.key_shift,
+            app.get_ready.guide_vocal_pct as f32 / 100.0,
+        );
         app.get_ready.preview_playing = true;
     }
 }
@@ -323,7 +367,12 @@ pub fn start(app: &mut EncoreApp) {
     let song = app.active_song().clone();
     app.chart = app.backend.load_chart(&song);
     crate::screens::sing::begin(app);
-    app.backend.start_sing_live(&song, &app.chart, app.get_ready.key_shift, &app.get_ready.data.slots);
+    app.backend.start_sing_live(
+        &song,
+        &app.chart,
+        app.get_ready.key_shift,
+        &app.get_ready.data.slots,
+    );
     app.dispatch(ShellAction::Navigate(ShellTransition::StartSinging {
         song_id: song.id,
         key_shift: app.get_ready.key_shift,
@@ -345,11 +394,24 @@ fn step_level(app: &mut EncoreApp, mic: u32, d: i32) {
 
 fn remove(app: &mut EncoreApp, mic: u32) {
     let order = app.get_ready.order();
-    let at = order.iter().position(|f| *f == app.get_ready.focused()).unwrap_or(0);
-    let slots: Vec<GetReadySlot> = app.get_ready.data.slots.iter().filter(|s| s.mic_number != mic).cloned().collect();
+    let at = order
+        .iter()
+        .position(|f| *f == app.get_ready.focused())
+        .unwrap_or(0);
+    let slots: Vec<GetReadySlot> = app
+        .get_ready
+        .data
+        .slots
+        .iter()
+        .filter(|s| s.mic_number != mic)
+        .cloned()
+        .collect();
     let b = &app.backend;
     app.get_ready.commit(b, slots);
-    let rest: Vec<GrFocus> = order.into_iter().filter(|f| *f != GrFocus::Slot(mic)).collect();
+    let rest: Vec<GrFocus> = order
+        .into_iter()
+        .filter(|f| *f != GrFocus::Slot(mic))
+        .collect();
     if let Some(f) = rest.get(at.min(rest.len().saturating_sub(1))) {
         app.get_ready.focus = *f;
     }
@@ -361,19 +423,31 @@ fn add_singer(app: &mut EncoreApp, part: usize) {
         .get_ready
         .free_mics()
         .iter()
-        .map(|m| MicChoice { number: m.number, color: mic_color_name(m), holder: None })
+        .map(|m| MicChoice {
+            number: m.number,
+            color: mic_color_name(m),
+            holder: None,
+        })
         .collect();
     match free.len() {
         0 => {}
         1 => add_on_mic(app, part, free[0].number),
-        _ => pickers::open_mics(app, "Which mic?".into(), free, None, move |a, mic| add_on_mic(a, part, mic)),
+        _ => pickers::open_mics(app, "Which mic?".into(), free, None, move |a, mic| {
+            add_on_mic(a, part, mic)
+        }),
     }
 }
 
 fn add_on_mic(app: &mut EncoreApp, part: usize, mic: u32) {
-    app.backend.play_ui_sound(encore_audio::UiSoundKind::Confirm);
+    app.backend
+        .play_ui_sound(encore_audio::UiSoundKind::Confirm);
     let mut slots = app.get_ready.data.slots.clone();
-    slots.push(GetReadySlot { mic_number: mic, part_index: part, singer: None, difficulty: Difficulty::Normal });
+    slots.push(GetReadySlot {
+        mic_number: mic,
+        part_index: part,
+        singer: None,
+        difficulty: Difficulty::Normal,
+    });
     let b = &app.backend;
     app.get_ready.commit(b, slots);
     app.get_ready.focus = GrFocus::Slot(mic);
@@ -383,7 +457,9 @@ fn add_on_mic(app: &mut EncoreApp, part: usize, mic: u32) {
 /// Change mic: every connected mic, with who sings on it (picking one of those swaps), the singer's own marked.
 fn open_change_mic(app: &mut EncoreApp, mic: u32) {
     let st = &app.get_ready;
-    let Some(slot) = st.data.slots.iter().find(|s| s.mic_number == mic) else { return };
+    let Some(slot) = st.data.slots.iter().find(|s| s.mic_number == mic) else {
+        return;
+    };
     let title = match &slot.singer {
         Some(n) => format!("Which mic for {n}?"),
         None => "Which mic for the guest?".into(),
@@ -396,7 +472,12 @@ fn open_change_mic(app: &mut EncoreApp, mic: u32) {
         .map(|m| MicChoice {
             number: m.number,
             color: mic_color_name(m),
-            holder: st.data.slots.iter().find(|s| s.mic_number == m.number).map(|s| s.singer.clone()),
+            holder: st
+                .data
+                .slots
+                .iter()
+                .find(|s| s.mic_number == m.number)
+                .map(|s| s.singer.clone()),
         })
         .collect();
     pickers::open_mics(app, title, choices, Some(mic), move |a, to| {
@@ -423,8 +504,14 @@ fn with_changed_mic(slots: &[GetReadySlot], from: u32, to: u32) -> Vec<GetReadyS
 
 pub fn open_names(app: &mut EncoreApp, mic: u32) {
     let st = &app.get_ready;
-    let Some(slot) = st.data.slots.iter().find(|s| s.mic_number == mic) else { return };
-    let color_of = |n: u32| st.mic(n).map(mic_color_name).unwrap_or_else(|| "grey".into());
+    let Some(slot) = st.data.slots.iter().find(|s| s.mic_number == mic) else {
+        return;
+    };
+    let color_of = |n: u32| {
+        st.mic(n)
+            .map(mic_color_name)
+            .unwrap_or_else(|| "grey".into())
+    };
     let taken = st
         .data
         .slots
@@ -435,23 +522,48 @@ pub fn open_names(app: &mut EncoreApp, mic: u32) {
     let (color, names, current) = (color_of(mic), st.data.names.clone(), slot.singer.clone());
     let emoji = st.round_emojis().remove(&mic);
     let more = (current.is_some(), true);
-    pickers::open_names(app, mic, color, names, current, taken, emoji, more, move |a, ev| match ev {
-        NameEvent::Pick(name) => pick_name(a, mic, name),
-        NameEvent::Delete(name) => {
-            a.backend.name_removed(&name);
-            a.get_ready.data.names.retain(|n| *n != name);
-        }
-        NameEvent::ChangeMic => open_change_mic(a, mic),
-        NameEvent::Emoji => open_emoji(a, mic),
-    });
+    pickers::open_names(
+        app,
+        mic,
+        color,
+        names,
+        current,
+        taken,
+        emoji,
+        more,
+        move |a, ev| match ev {
+            NameEvent::Pick(name) => pick_name(a, mic, name),
+            NameEvent::Delete(name) => {
+                a.backend.name_removed(&name);
+                a.get_ready.data.names.retain(|n| *n != name);
+            }
+            NameEvent::ChangeMic => open_change_mic(a, mic),
+            NameEvent::Emoji => open_emoji(a, mic),
+        },
+    );
 }
 
 fn open_emoji(app: &mut EncoreApp, mic: u32) {
     let st = &app.get_ready;
-    let Some(name) = st.data.slots.iter().find(|s| s.mic_number == mic).and_then(|s| s.singer.clone()) else { return };
-    let color = st.mic(mic).map(mic_color_name).unwrap_or_else(|| "grey".into());
+    let Some(name) = st
+        .data
+        .slots
+        .iter()
+        .find(|s| s.mic_number == mic)
+        .and_then(|s| s.singer.clone())
+    else {
+        return;
+    };
+    let color = st
+        .mic(mic)
+        .map(mic_color_name)
+        .unwrap_or_else(|| "grey".into());
     let current = emojis::emoji_of(&st.data.emojis, Some(&name));
-    let taken = emojis::taken_emojis(st.data.slots.iter().map(|s| s.singer.as_deref()), &st.data.emojis, &name);
+    let taken = emojis::taken_emojis(
+        st.data.slots.iter().map(|s| s.singer.as_deref()),
+        &st.data.emojis,
+        &name,
+    );
     pickers::open_emojis(app, name.clone(), color, current, taken, move |a, e| {
         a.backend.name_set_emoji(&name, e.clone());
         let map = &mut a.get_ready.data.emojis;
@@ -465,13 +577,18 @@ fn open_emoji(app: &mut EncoreApp, mic: u32) {
 
 fn move_held(app: &mut EncoreApp, mic: u32, dir: Direction) {
     let slots = &app.get_ready.data.slots;
-    let Some(at) = slots.iter().position(|s| s.mic_number == mic) else { return };
+    let Some(at) = slots.iter().position(|s| s.mic_number == mic) else {
+        return;
+    };
     let s = slots[at].clone();
     let mut next = slots.clone();
     match dir {
         Direction::Up | Direction::Down => {
-            let same: Vec<usize> = (0..slots.len()).filter(|&k| slots[k].part_index == s.part_index).collect();
-            let i = same.iter().position(|&k| k == at).unwrap_or(0) as i32 + if dir == Direction::Up { -1 } else { 1 };
+            let same: Vec<usize> = (0..slots.len())
+                .filter(|&k| slots[k].part_index == s.part_index)
+                .collect();
+            let i = same.iter().position(|&k| k == at).unwrap_or(0) as i32
+                + if dir == Direction::Up { -1 } else { 1 };
             if i < 0 || i as usize >= same.len() {
                 return;
             }
@@ -540,7 +657,14 @@ fn drags_row(m: StageMetrics, e: El, mic: u32, x: f32) -> El {
 fn drag_row(app: &mut EncoreApp, mic: u32, d: &rune::Drag, k: f32, x: f32) {
     let parts = app.get_ready.data.parts.len();
     match d.phase {
-        rune::Phase::Down => app.get_ready.rows.press(mic, (x + d.start_x / k, (singer_rows::ROW_H - d.h / k) / 2.0 + d.start_y / k), parts),
+        rune::Phase::Down => app.get_ready.rows.press(
+            mic,
+            (
+                x + d.start_x / k,
+                (singer_rows::ROW_H - d.h / k) / 2.0 + d.start_y / k,
+            ),
+            parts,
+        ),
         rune::Phase::Move => {
             if app.get_ready.rows.drag_by((d.dx / k, d.dy / k)) {
                 app.get_ready.adjusting = None;
@@ -581,7 +705,11 @@ fn row_pressed(app: &mut EncoreApp, mic: u32) -> bool {
 /// Get Ready's input (the View's `useAction`s).
 pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
     let focused = app.get_ready.focused();
-    let focused_slot = if let GrFocus::Slot(m) = focused { Some(m) } else { None };
+    let focused_slot = if let GrFocus::Slot(m) = focused {
+        Some(m)
+    } else {
+        None
+    };
     let held = app.get_ready.held.as_ref().map(|h| h.0);
     let adjusting = app.get_ready.adjusting;
     match action {
@@ -597,7 +725,9 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 };
                 match a {
                     Adjust::Key => set_key(app, app.get_ready.key_shift + d),
-                    Adjust::Vocals => set_vocals(app, app.get_ready.guide_vocal_pct + d * VOCAL_STEP),
+                    Adjust::Vocals => {
+                        set_vocals(app, app.get_ready.guide_vocal_pct + d * VOCAL_STEP)
+                    }
                     Adjust::Singers => set_singers(app, app.get_ready.singers_pct + d * VOCAL_STEP),
                 }
                 return;
@@ -617,15 +747,20 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 return;
             }
             match focused {
-                GrFocus::Key => app.get_ready.adjusting = Some((Adjust::Key, app.get_ready.key_shift)),
+                GrFocus::Key => {
+                    app.get_ready.adjusting = Some((Adjust::Key, app.get_ready.key_shift))
+                }
                 GrFocus::Vocals => {
                     if app.get_ready.data.has_vocal_track {
-                        app.get_ready.adjusting = Some((Adjust::Vocals, app.get_ready.guide_vocal_pct));
+                        app.get_ready.adjusting =
+                            Some((Adjust::Vocals, app.get_ready.guide_vocal_pct));
                     } else if app.get_ready.split == Some(Split::NotQueued) {
                         split_now(app);
                     }
                 }
-                GrFocus::Singers => app.get_ready.adjusting = Some((Adjust::Singers, app.get_ready.singers_pct)),
+                GrFocus::Singers => {
+                    app.get_ready.adjusting = Some((Adjust::Singers, app.get_ready.singers_pct))
+                }
                 GrFocus::Preview => toggle_preview(app),
                 GrFocus::Add(p) => add_singer(app, p),
                 GrFocus::Start => start(app),
@@ -671,12 +806,24 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
         SemanticAction::Prev | SemanticAction::Next => {
             if held.is_none() && adjusting.is_none() {
                 if let Some(m) = focused_slot {
-                    step_level(app, m, if action == SemanticAction::Prev { -1 } else { 1 });
+                    step_level(
+                        app,
+                        m,
+                        if action == SemanticAction::Prev {
+                            -1
+                        } else {
+                            1
+                        },
+                    );
                 }
             }
         }
-        SemanticAction::JumpPrev if adjusting.is_none() => set_key(app, app.get_ready.key_shift - 1),
-        SemanticAction::JumpNext if adjusting.is_none() => set_key(app, app.get_ready.key_shift + 1),
+        SemanticAction::JumpPrev if adjusting.is_none() => {
+            set_key(app, app.get_ready.key_shift - 1)
+        }
+        SemanticAction::JumpNext if adjusting.is_none() => {
+            set_key(app, app.get_ready.key_shift + 1)
+        }
         SemanticAction::Options => toggle_preview(app),
         SemanticAction::Menu if held.is_none() && adjusting.is_none() => start(app),
         _ => {}
@@ -686,7 +833,11 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
 /* ---------------- Drawing ---------------- */
 
 fn first_genre(g: &str) -> String {
-    g.split([',', ';', '/', '|']).next().unwrap_or("").trim().to_string()
+    g.split([',', ';', '/', '|'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 fn key_label(v: i32) -> String {
@@ -700,7 +851,13 @@ fn key_label(v: i32) -> String {
 }
 
 /// `.enck-step` in ink on the card: a 40 px circle with − or +.
-fn step_btn(m: StageMetrics, label: &str, enabled: bool, filled: bool, on_press: impl Fn(&mut EncoreApp) + 'static) -> El {
+fn step_btn(
+    m: StageMetrics,
+    label: &str,
+    enabled: bool,
+    filled: bool,
+    on_press: impl Fn(&mut EncoreApp) + 'static,
+) -> El {
     let ink = tokens::ink();
     let fg = if filled { tokens::ivory() } else { ink };
     let mut b = el()
@@ -725,13 +882,19 @@ fn step_btn(m: StageMetrics, label: &str, enabled: bool, filled: bool, on_press:
 pub enum Split {
     NotQueued,
     /// Being split or waiting for it; when it should be ready (app seconds).
-    Waiting { ready_at: f64 },
+    Waiting {
+        ready_at: f64,
+    },
 }
 
 /// `formatVocalSplitTime`.
 fn split_time(s: f64) -> String {
     let s = s.max(0.0).ceil() as u64;
-    if s < 60 { format!("{s} s") } else { format!("{} min", s.div_ceil(60)) }
+    if s < 60 {
+        format!("{s} s")
+    } else {
+        format!("{} min", s.div_ceil(60))
+    }
 }
 
 /// When the song should be ready after a new estimate. The pill only counts down: a later estimate counts only when
@@ -800,7 +963,9 @@ pub fn on_split_state(app: &mut EncoreApp, song_id: &str, state: SongStemsState)
                 Some(Split::Waiting { ready_at }) => Some(ready_at),
                 _ => None,
             };
-            Some(Split::Waiting { ready_at: ready_at(current, now, ready_in_s as f64) })
+            Some(Split::Waiting {
+                ready_at: ready_at(current, now, ready_in_s as f64),
+            })
         }
         SongStemsState::NotQueued => Some(Split::NotQueued),
         SongStemsState::Ready => {
@@ -817,7 +982,10 @@ pub fn on_split_state(app: &mut EncoreApp, song_id: &str, state: SongStemsState)
 /// The clock of the split pill runs on. True while it needs drawing.
 pub fn poll(app: &mut EncoreApp) -> bool {
     app.get_ready.now = app.last_t;
-    app.get_ready.rows.tick(app.last_t) || (app.get_ready.preview_playing && !motion::still()) || (matches!(app.get_ready.split, Some(Split::Waiting { .. })) && !app.get_ready.data.has_vocal_track)
+    app.get_ready.rows.tick(app.last_t)
+        || (app.get_ready.preview_playing && !motion::still())
+        || (matches!(app.get_ready.split, Some(Split::Waiting { .. }))
+            && !app.get_ready.data.has_vocal_track)
 }
 
 /// What the Vocals row shows instead of the slider: the time left, a turning ring once it ran out, or "Split vocals".
@@ -837,11 +1005,25 @@ fn split_pill(m: StageMetrics, st: &GetReadyState, split: Split) -> El {
                     split_now(a);
                 })
                 .child(icon("split", m.px(20.0), ink))
-                .child(text("Split vocals").font(body(m.px(22.0), 700.0)).color(ink).nowrap());
+                .child(
+                    text("Split vocals")
+                        .font(body(m.px(22.0), 700.0))
+                        .color(ink)
+                        .nowrap(),
+                );
         }
     };
     if left <= 0.0 {
-        return pill().px(m.px(12.0)).py(m.px(6.0)).child(crate::screens::sing::spinner(m.px(20.0), m.px(3.0), ink, st.now, false));
+        return pill()
+            .px(m.px(12.0))
+            .py(m.px(6.0))
+            .child(crate::screens::sing::spinner(
+                m.px(20.0),
+                m.px(3.0),
+                ink,
+                st.now,
+                false,
+            ));
     }
     pill()
         .gap(m.px(6.0))
@@ -849,19 +1031,36 @@ fn split_pill(m: StageMetrics, st: &GetReadyState, split: Split) -> El {
         .pr(m.px(14.0))
         .py(m.px(3.0))
         .child(icon("hourglass", m.px(20.0), ink))
-        .child(text(split_time(left)).font(tokens::tnum(body(m.px(20.0), 700.0))).color(ink).nowrap())
+        .child(
+            text(split_time(left))
+                .font(tokens::tnum(body(m.px(20.0), 700.0)))
+                .color(ink)
+                .nowrap(),
+        )
 }
 
 /// `hoverFocus`: the pointer takes the focus, except while a singer is carried, a value adjusted or a layer is open.
 fn hover_focus(a: &mut EncoreApp, at: GrFocus) {
-    if a.get_ready.held.is_none() && a.get_ready.adjusting.is_none() && a.picker.is_none() && a.dialog.is_none() {
+    if a.get_ready.held.is_none()
+        && a.get_ready.adjusting.is_none()
+        && a.picker.is_none()
+        && a.dialog.is_none()
+    {
         a.get_ready.focus = at;
     }
 }
 
 /// `.encg-setting`: a pill row on the card with its label and control; ringed when focused, the control ringed
 /// while it is adjusted.
-fn setting_row(m: StageMetrics, label: &str, control: El, at: GrFocus, focus: bool, adjusting: bool, on_press: impl Fn(&mut EncoreApp) + 'static) -> El {
+fn setting_row(
+    m: StageMetrics,
+    label: &str,
+    control: El,
+    at: GrFocus,
+    focus: bool,
+    adjusting: bool,
+    on_press: impl Fn(&mut EncoreApp) + 'static,
+) -> El {
     let mut r = row()
         .w_full()
         .h(m.px(52.0))
@@ -894,7 +1093,9 @@ fn stepper(m: StageMetrics, v: i32, adjusting: bool) -> El {
     let mut s = row()
         .gap(m.px(10.0))
         .center_y()
-        .child(step_btn(m, "−", v > -KEY_RANGE, adjusting, |a| set_key(a, a.get_ready.key_shift - 1)))
+        .child(step_btn(m, "−", v > -KEY_RANGE, adjusting, |a| {
+            set_key(a, a.get_ready.key_shift - 1)
+        }))
         .child(
             el().min_w(m.px(90.0)).center().child(
                 text(key_label(v))
@@ -903,9 +1104,13 @@ fn stepper(m: StageMetrics, v: i32, adjusting: bool) -> El {
                     .nowrap(),
             ),
         )
-        .child(step_btn(m, "+", v < KEY_RANGE, adjusting, |a| set_key(a, a.get_ready.key_shift + 1)));
+        .child(step_btn(m, "+", v < KEY_RANGE, adjusting, |a| {
+            set_key(a, a.get_ready.key_shift + 1)
+        }));
     if adjusting {
-        s = s.radius(R_PILL).outline(m.px(3.0), m.px(1.0), tokens::ink());
+        s = s
+            .radius(R_PILL)
+            .outline(m.px(3.0), m.px(1.0), tokens::ink());
     }
     s
 }
@@ -921,21 +1126,46 @@ fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
     let track = el()
         .w(m.px(track_w))
         .h(m.px(28.0))
-        .child(el().w_full().h(m.px(6.0)).radius(m.px(3.0)).fill(tokens::on_song_faint()).absolute(0.0, m.px(11.0)))
-        .child(el().w(m.px(fill_w)).h(m.px(6.0)).radius(m.px(3.0)).fill(ink).absolute(0.0, m.px(11.0)))
-        .child(el().size(m.px(18.0), m.px(18.0)).radius(R_PILL).fill(ink).absolute(m.px(fill_w - 9.0), m.px(5.0)));
+        .child(
+            el().w_full()
+                .h(m.px(6.0))
+                .radius(m.px(3.0))
+                .fill(tokens::on_song_faint())
+                .absolute(0.0, m.px(11.0)),
+        )
+        .child(
+            el().w(m.px(fill_w))
+                .h(m.px(6.0))
+                .radius(m.px(3.0))
+                .fill(ink)
+                .absolute(0.0, m.px(11.0)),
+        )
+        .child(
+            el().size(m.px(18.0), m.px(18.0))
+                .radius(R_PILL)
+                .fill(ink)
+                .absolute(m.px(fill_w - 9.0), m.px(5.0)),
+        );
     let mut s = row()
         .gap(m.px(8.0))
         .center_y()
-        .child(step_btn(m, "−", v > 0, adjusting, move |a| set(a, -VOCAL_STEP)))
+        .child(step_btn(m, "−", v > 0, adjusting, move |a| {
+            set(a, -VOCAL_STEP)
+        }))
         .child(track)
-        .child(step_btn(m, "+", v < 100, adjusting, move |a| set(a, VOCAL_STEP)))
+        .child(step_btn(m, "+", v < 100, adjusting, move |a| {
+            set(a, VOCAL_STEP)
+        }))
         .child(
             el().min_w(m.px(90.0)).center().child(
-                text(if v == 0 { "Off".to_string() } else { format!("{v}%") })
-                    .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
-                    .color(ink)
-                    .nowrap(),
+                text(if v == 0 {
+                    "Off".to_string()
+                } else {
+                    format!("{v}%")
+                })
+                .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
+                .color(ink)
+                .nowrap(),
             ),
         );
     if adjusting {
@@ -944,16 +1174,29 @@ fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
     s
 }
 
-fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibrarySongItem, st: &GetReadyState, show_focus: bool) -> El {
+fn card(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    song: &LibrarySongItem,
+    st: &GetReadyState,
+    show_focus: bool,
+) -> El {
     let ink = tokens::ink();
     let bg = card_color(Some(&song.accent_hex));
     let focused = if show_focus { Some(st.focused()) } else { None };
     let adj = st.adjusting.map(|a| a.0);
-    let cover_px = song.cover_path.as_deref().and_then(|p| assets.load_cover(p));
+    let cover_px = song
+        .cover_path
+        .as_deref()
+        .and_then(|p| assets.load_cover(p));
     let cover = {
         // With the Vocals row the card is 6 px too full: the cover gives them up, as the flex item it is in the page
         let side = m.px(if st.has_vocals_row() { 386.0 } else { 392.0 });
-        let c = el().size(side, side).radius(m.px(R_L)).fill(tokens::on_song_veil());
+        let c = el()
+            .size(side, side)
+            .radius(m.px(R_L))
+            .fill(tokens::on_song_veil());
         match cover_px.as_ref() {
             Some(px) => c.clip_rounded(m.px(R_L)).pixels_fit(px, SurfaceFit::Fill),
             None => c,
@@ -965,16 +1208,31 @@ fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibraryS
         first_genre(&song.genre),
         song.year.clone(),
         song.duration_label.clone(),
-        if st.duet { "Duet".into() } else { "Solo".into() },
+        if st.duet {
+            "Duet".into()
+        } else {
+            "Solo".into()
+        },
     ];
     for (i, p) in parts.iter().filter(|p| !p.is_empty()).enumerate() {
         if i > 0 {
             meta = meta.child(text("·").font(meta_font.clone()).color(ink));
         }
-        meta = meta.child(text(p.to_uppercase()).font(meta_font.clone()).color(ink).nowrap());
+        meta = meta.child(
+            text(p.to_uppercase())
+                .font(meta_font.clone())
+                .color(ink)
+                .nowrap(),
+        );
     }
-    let title = text(&song.title).font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04)).color(ink).nowrap();
-    let artist = text(&song.artist).font(display_tracked(m.px(24.0), 500.0, 0.0)).color(ink).nowrap();
+    let title = text(&song.title)
+        .font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))
+        .color(ink)
+        .nowrap();
+    let artist = text(&song.artist)
+        .font(display_tracked(m.px(24.0), 500.0, 0.0))
+        .color(ink)
+        .nowrap();
 
     let mut adjust = col().w_full().gap(m.px(8.0));
     adjust = adjust.child(setting_row(
@@ -992,14 +1250,27 @@ fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibraryS
         },
     ));
     if let (false, Some(split)) = (st.data.has_vocal_track, st.split) {
-        adjust = adjust.child(setting_row(m, "Vocals", split_pill(m, st, split), GrFocus::Vocals, focused == Some(GrFocus::Vocals), false, |a| {
-            a.get_ready.focus = GrFocus::Vocals;
-        }));
+        adjust = adjust.child(setting_row(
+            m,
+            "Vocals",
+            split_pill(m, st, split),
+            GrFocus::Vocals,
+            focused == Some(GrFocus::Vocals),
+            false,
+            |a| {
+                a.get_ready.focus = GrFocus::Vocals;
+            },
+        ));
     } else if st.has_vocals_row() {
         adjust = adjust.child(setting_row(
             m,
             "Vocals",
-            slider(m, st.guide_vocal_pct, adj == Some(Adjust::Vocals), Adjust::Vocals),
+            slider(
+                m,
+                st.guide_vocal_pct,
+                adj == Some(Adjust::Vocals),
+                Adjust::Vocals,
+            ),
             GrFocus::Vocals,
             focused == Some(GrFocus::Vocals),
             adj == Some(Adjust::Vocals),
@@ -1012,7 +1283,12 @@ fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibraryS
     adjust = adjust.child(setting_row(
         m,
         "Singers",
-        slider(m, st.singers_pct, adj == Some(Adjust::Singers), Adjust::Singers),
+        slider(
+            m,
+            st.singers_pct,
+            adj == Some(Adjust::Singers),
+            Adjust::Singers,
+        ),
         GrFocus::Singers,
         focused == Some(GrFocus::Singers),
         adj == Some(Adjust::Singers),
@@ -1033,17 +1309,34 @@ fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibraryS
         .cursor(Cursor::Pointer)
         .on_mouse_enter(|a| hover_focus(a, GrFocus::Preview))
         .on_press(toggle_preview)
-        .child(glyph_el(m, input, &["options"], GlyphKind::Ring, !on, pfg).size(m.px(28.0), m.px(28.0)).px(0.0));
-    preview = if on { preview.fill(ink) } else { preview.border(m.px(2.0), ink) };
+        .child(
+            glyph_el(m, input, &["options"], GlyphKind::Ring, !on, pfg)
+                .size(m.px(28.0), m.px(28.0))
+                .px(0.0),
+        );
+    preview = if on {
+        preview.fill(ink)
+    } else {
+        preview.border(m.px(2.0), ink)
+    };
     if on {
         let mut eq = row().gap(m.px(3.0)).items_end().h(m.px(18.0));
         for (rest, ahead) in [(10.0, 0.0), (18.0, 0.3), (8.0, 0.6), (14.0, 0.15)] {
-            let h = if motion::still() { rest } else { 18.0 * motion::eq_bar(st.now, 0.9, ahead) };
+            let h = if motion::still() {
+                rest
+            } else {
+                18.0 * motion::eq_bar(st.now, 0.9, ahead)
+            };
             eq = eq.child(el().size(m.px(4.0), m.px(h)).radius(m.px(2.0)).fill(bg));
         }
         preview = preview.child(eq);
     }
-    preview = preview.child(text("Preview").font(body(m.px(17.0), 700.0)).color(pfg).nowrap());
+    preview = preview.child(
+        text("Preview")
+            .font(body(m.px(17.0), 700.0))
+            .color(pfg)
+            .nowrap(),
+    );
     if focused == Some(GrFocus::Preview) {
         preview = preview.outline(m.px(3.0), m.px(3.0), ink);
     }
@@ -1061,10 +1354,26 @@ fn card(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibraryS
                 .gap(m.px(4.0))
                 .min_w(0.0)
                 .child(meta)
-                .child(motion::marquee(m, format!("gr_title:{}", song.title), title))
-                .child(motion::marquee(m, format!("gr_artist:{}", song.artist), artist)),
+                .child(motion::marquee(
+                    m,
+                    format!("gr_title:{}", song.title),
+                    title,
+                ))
+                .child(motion::marquee(
+                    m,
+                    format!("gr_artist:{}", song.artist),
+                    artist,
+                )),
         )
-        .child(col().w_full().grow(1.0).justify_end().gap(m.px(10.0)).child(adjust).child(preview))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .justify_end()
+                .gap(m.px(10.0))
+                .child(adjust)
+                .child(preview),
+        )
 }
 
 fn arrow(m: StageMetrics, left: bool, color: Color) -> El {
@@ -1078,11 +1387,26 @@ fn arrow(m: StageMetrics, left: bool, color: Color) -> El {
 }
 
 /// `MicTag` variant dot: the mic's colour with a mic, or the singer's emoji.
-fn mic_tag(m: StageMetrics, assets: &AssetBank, color: Color, emoji_ch: Option<&str>, size: f32, missing: bool, identify: bool) -> El {
+fn mic_tag(
+    m: StageMetrics,
+    assets: &AssetBank,
+    color: Color,
+    emoji_ch: Option<&str>,
+    size: f32,
+    missing: bool,
+    identify: bool,
+) -> El {
     let mut d = el().size(m.px(size), m.px(size)).radius(R_PILL).center();
-    d = if missing { d.border(m.px(2.0), color).border_dash(m.px(5.0), m.px(4.0)) } else { d.fill(color) };
+    d = if missing {
+        d.border(m.px(2.0), color).border_dash(m.px(5.0), m.px(4.0))
+    } else {
+        d.fill(color)
+    };
     if identify {
-        d = el().size(m.px(size), m.px(size)).child(motion::ident_ring(m, color, size)).child(d);
+        d = el()
+            .size(m.px(size), m.px(size))
+            .child(motion::ident_ring(m, color, size))
+            .child(d);
     }
     let ink = if missing { color } else { tokens::ink() };
     if let Some(px) = emoji_ch.and_then(|e| assets.emoji_pixels(e)) {
@@ -1104,58 +1428,128 @@ fn gap_row(m: StageMetrics, mcol: Color) -> El {
 }
 
 /// `copy`: the one under the mouse.
-pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot: &GetReadySlot, focus: bool, copy: bool) -> El {
+pub fn singer_row(
+    m: StageMetrics,
+    assets: &AssetBank,
+    st: &GetReadyState,
+    slot: &GetReadySlot,
+    focus: bool,
+    copy: bool,
+) -> El {
     let mic = st.mic(slot.mic_number);
-    let mcol = mic.map(|x| mic_color(&mic_color_name(x))).unwrap_or_else(|| mic_color("grey"));
+    let mcol = mic
+        .map(|x| mic_color(&mic_color_name(x)))
+        .unwrap_or_else(|| mic_color("grey"));
     let missing = mic.is_none_or(|x| !x.connected || x.status == MicStatus::Missing);
     let identify = mic.is_some_and(|x| x.status == MicStatus::NeedsIdentifying);
     let is_held = st.held.as_ref().is_some_and(|h| h.0 == slot.mic_number);
-    let pose = if copy { singer_rows::Pose { lift: 1.0, ..Default::default() } } else { st.rows.pose(slot.mic_number, st.data.parts.len()) };
+    let pose = if copy {
+        singer_rows::Pose {
+            lift: 1.0,
+            ..Default::default()
+        }
+    } else {
+        st.rows.pose(slot.mic_number, st.data.parts.len())
+    };
     let level = level_of(slot.difficulty);
     let who = slot.singer.clone().unwrap_or_else(|| "Guest".into());
     let emojis = st.round_emojis();
     let emoji_ch = emojis.get(&slot.mic_number).map(String::as_str);
     let mut grip = Shape::new().view_box(14.0, 22.0);
-    for (x, y) in [(4.0, 4.0), (10.0, 4.0), (4.0, 11.0), (10.0, 11.0), (4.0, 18.0), (10.0, 18.0)] {
-        grip = grip.fill_svg(&format!("M{} {}a2 2 0 1 0 0.001 0z", x - 2.0, y), if is_held { mcol } else { tokens::line() });
+    for (x, y) in [
+        (4.0, 4.0),
+        (10.0, 4.0),
+        (4.0, 11.0),
+        (10.0, 11.0),
+        (4.0, 18.0),
+        (10.0, 18.0),
+    ] {
+        grip = grip.fill_svg(
+            &format!("M{} {}a2 2 0 1 0 0.001 0z", x - 2.0, y),
+            if is_held { mcol } else { tokens::line() },
+        );
     }
     let mic_n = slot.mic_number;
-    let mut name_col = drags_row(m, col(), mic_n, 96.0).key("name").cursor(Cursor::Pointer).on_press(move |a: &mut EncoreApp| {
-        if row_pressed(a, mic_n) {
-            open_names(a, mic_n);
-        }
-    }).grow(1.0).min_w(0.0).px(m.px(10.0)).py(m.px(2.0)).child(
-        text(&who)
-            .font(display_tracked(m.px(24.0), 800.0, -0.02))
-            .color(if slot.singer.is_some() { tokens::ivory() } else { tokens::text_2() })
-            .nowrap()
-            .truncate(),
-    );
+    let mut name_col = drags_row(m, col(), mic_n, 96.0)
+        .key("name")
+        .cursor(Cursor::Pointer)
+        .on_press(move |a: &mut EncoreApp| {
+            if row_pressed(a, mic_n) {
+                open_names(a, mic_n);
+            }
+        })
+        .grow(1.0)
+        .min_w(0.0)
+        .px(m.px(10.0))
+        .py(m.px(2.0))
+        .child(
+            text(&who)
+                .font(display_tracked(m.px(24.0), 800.0, -0.02))
+                .color(if slot.singer.is_some() {
+                    tokens::ivory()
+                } else {
+                    tokens::text_2()
+                })
+                .nowrap()
+                .truncate(),
+        );
     if missing {
-        name_col = name_col.child(text("Mic not connected").font(body(m.px(14.0), 600.0)).color(mcol).nowrap());
+        name_col = name_col.child(
+            text("Mic not connected")
+                .font(body(m.px(14.0), 600.0))
+                .color(mcol)
+                .nowrap(),
+        );
     } else if identify {
-        name_col = name_col.child(text("Say something into it to find it").font(body(m.px(14.0), 600.0)).color(mcol).nowrap());
+        name_col = name_col.child(
+            text("Say something into it to find it")
+                .font(body(m.px(14.0), 600.0))
+                .color(mcol)
+                .nowrap(),
+        );
     }
     let mut bars = row().gap(m.px(3.0));
     for k in 0..3 {
-        bars = bars.child(el().size(m.px(16.0), m.px(4.0)).radius(m.px(2.0)).fill(if k <= level { tokens::ivory() } else { hex("#3a342f") }));
+        bars = bars.child(
+            el().size(m.px(16.0), m.px(4.0))
+                .radius(m.px(2.0))
+                .fill(if k <= level {
+                    tokens::ivory()
+                } else {
+                    hex("#3a342f")
+                }),
+        );
     }
     let diff = row()
         .w(m.px(176.0))
         .gap(m.px(2.0))
         .center_y()
         .child(
-            el().size(m.px(28.0), m.px(36.0)).center().opacity(if level == 0 { 0.3 } else { 1.0 }).cursor(Cursor::Pointer)
+            el().size(m.px(28.0), m.px(36.0))
+                .center()
+                .opacity(if level == 0 { 0.3 } else { 1.0 })
+                .cursor(Cursor::Pointer)
                 .on_press(move |a: &mut EncoreApp| step_level(a, mic_n, -1))
                 .child(arrow(m, true, tokens::text_4())),
         )
         .child(
-            col().grow(1.0).items_center().gap(m.px(5.0))
-                .child(text(LEVELS[level]).font(body(m.px(16.0), 700.0)).color(tokens::ivory()).nowrap())
+            col()
+                .grow(1.0)
+                .items_center()
+                .gap(m.px(5.0))
+                .child(
+                    text(LEVELS[level])
+                        .font(body(m.px(16.0), 700.0))
+                        .color(tokens::ivory())
+                        .nowrap(),
+                )
                 .child(bars),
         )
         .child(
-            el().size(m.px(28.0), m.px(36.0)).center().opacity(if level == 2 { 0.3 } else { 1.0 }).cursor(Cursor::Pointer)
+            el().size(m.px(28.0), m.px(36.0))
+                .center()
+                .opacity(if level == 2 { 0.3 } else { 1.0 })
+                .cursor(Cursor::Pointer)
                 .on_press(move |a: &mut EncoreApp| step_level(a, mic_n, 1))
                 .child(arrow(m, false, tokens::text_4())),
         );
@@ -1166,7 +1560,15 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
         .center()
         .cursor(Cursor::Pointer)
         .on_press(move |a: &mut EncoreApp| remove(a, mic_n))
-        .child(canvas(Shape::new().view_box(14.0, 14.0).stroke_svg("M2 2l10 10M12 2 2 12", m.px(2.2), LineCap::Round, hex("#CFC7BC"))).size(m.px(14.0), m.px(14.0)));
+        .child(
+            canvas(Shape::new().view_box(14.0, 14.0).stroke_svg(
+                "M2 2l10 10M12 2 2 12",
+                m.px(2.2),
+                LineCap::Round,
+                hex("#CFC7BC"),
+            ))
+            .size(m.px(14.0), m.px(14.0)),
+        );
     let mut r = row()
         .key(format!("gr_slot_{mic_n}"))
         .w_full()
@@ -1177,7 +1579,11 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
         .radius(m.px(R_L))
         .fill(moves::mix(tokens::raised(), hex("#3a3330"), pose.lift))
         .center_y()
-        .cursor(if is_held { Cursor::Grabbing } else { Cursor::Grab })
+        .cursor(if is_held {
+            Cursor::Grabbing
+        } else {
+            Cursor::Grab
+        })
         .on_mouse_enter(move |a| hover_focus(a, GrFocus::Slot(mic_n)))
         .on_press(move |a: &mut EncoreApp| {
             row_pressed(a, mic_n);
@@ -1187,7 +1593,13 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
         r = r.child(
             motion::levelling(el().key("voice"), 0.12)
                 .absolute(0.0, 0.0)
-                .w_frac(st.levels.get(&mic_n).copied().unwrap_or(0.0).clamp(0.0, 1.0))
+                .w_frac(
+                    st.levels
+                        .get(&mic_n)
+                        .copied()
+                        .unwrap_or(0.0)
+                        .clamp(0.0, 1.0),
+                )
                 .h_full()
                 .radius(m.px(R_L))
                 .fill(tokens::with_alpha(mcol, 0.38)),
@@ -1208,7 +1620,11 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
     }
     r = r
         .child(
-            drags_row(m, el(), mic_n, 4.0).key("grip").size(m.px(32.0), m.px(44.0)).center().cursor(Cursor::Grab)
+            drags_row(m, el(), mic_n, 4.0)
+                .key("grip")
+                .size(m.px(32.0), m.px(44.0))
+                .center()
+                .cursor(Cursor::Grab)
                 .on_press(move |a: &mut EncoreApp| {
                     if a.get_ready.held.as_ref().is_some_and(|h| h.0 == mic_n) {
                         a.get_ready.held = None;
@@ -1226,8 +1642,25 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
         .child(remove_btn);
     if pose.lift > 0.0 {
         r = r
-            .outline(m.px(3.0), m.px(2.0), moves::mix(if focus { tokens::ivory() } else { tokens::with_alpha(mcol, 0.0) }, mcol, pose.lift))
-            .drop_shadow(0.0, m.px(18.0), m.px(36.0), hexa("#000000", 0.55 * pose.lift))
+            .outline(
+                m.px(3.0),
+                m.px(2.0),
+                moves::mix(
+                    if focus {
+                        tokens::ivory()
+                    } else {
+                        tokens::with_alpha(mcol, 0.0)
+                    },
+                    mcol,
+                    pose.lift,
+                ),
+            )
+            .drop_shadow(
+                0.0,
+                m.px(18.0),
+                m.px(36.0),
+                hexa("#000000", 0.55 * pose.lift),
+            )
             .scale(1.0 + 0.015 * pose.lift);
     } else if focus {
         r = r.outline(m.px(3.0), m.px(2.0), tokens::ivory());
@@ -1238,52 +1671,116 @@ pub fn singer_row(m: StageMetrics, assets: &AssetBank, st: &GetReadyState, slot:
     r
 }
 
-fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetReadyState, show_focus: bool, event_name: Option<&str>, rows_away: bool) -> El {
+fn singers(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    st: &GetReadyState,
+    show_focus: bool,
+    event_name: Option<&str>,
+    rows_away: bool,
+) -> El {
     let focused = if show_focus { Some(st.focused()) } else { None };
-    let held_slot = st.held.as_ref().and_then(|h| st.data.slots.iter().find(|s| s.mic_number == h.0));
+    let held_slot = st
+        .held
+        .as_ref()
+        .and_then(|h| st.data.slots.iter().find(|s| s.mic_number == h.0));
     let head_hint = match held_slot {
         Some(s) => row()
             .gap(m.px(8.0))
             .center_y()
             .child(
-                text(format!("Moving {} — place with", s.singer.clone().unwrap_or_else(|| "the guest".into())))
-                    .font(body(m.px(17.0), 400.0))
-                    .color(tokens::text_3())
-                    .nowrap(),
+                text(format!(
+                    "Moving {} — place with",
+                    s.singer.clone().unwrap_or_else(|| "the guest".into())
+                ))
+                .font(body(m.px(17.0), 400.0))
+                .color(tokens::text_3())
+                .nowrap(),
             )
-            .child(glyph_el(m, input, &["secondary"], GlyphKind::Ring, false, tokens::text_3())),
-        None => row().child(text("Each singer picks a mic").font(body(m.px(17.0), 400.0)).color(tokens::text_3()).nowrap()),
+            .child(glyph_el(
+                m,
+                input,
+                &["secondary"],
+                GlyphKind::Ring,
+                false,
+                tokens::text_3(),
+            )),
+        None => row().child(
+            text("Each singer picks a mic")
+                .font(body(m.px(17.0), 400.0))
+                .color(tokens::text_3())
+                .nowrap(),
+        ),
     };
     let head = row()
         .w_full()
         .h(m.px(40.0))
         .justify_between()
         .items_baseline()
-        .child(text("Who sings what?").font(display_tracked(m.px(34.0), 800.0, -0.02)).color(tokens::ivory()).nowrap())
+        .child(
+            text("Who sings what?")
+                .font(display_tracked(m.px(34.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
+        )
         .child(head_hint);
 
     let can_add = !st.free_mics().is_empty();
     let n = st.data.parts.len().max(1);
     let copy = st.rows.copy_at(n);
-    let mut parts_row = row().w_full().grow(1.0).min_h(0.0).gap(m.px(20.0)).items_start();
-    let fallback = [GetReadyPart { part_index: 0, name_from_file: None, voice_label: None }];
-    let parts: &[GetReadyPart] = if st.data.parts.is_empty() { &fallback } else { &st.data.parts };
+    let mut parts_row = row()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(m.px(20.0))
+        .items_start();
+    let fallback = [GetReadyPart {
+        part_index: 0,
+        name_from_file: None,
+        voice_label: None,
+    }];
+    let parts: &[GetReadyPart] = if st.data.parts.is_empty() {
+        &fallback
+    } else {
+        &st.data.parts
+    };
     for (p, part) in parts.iter().enumerate() {
         let (name, note) = if n == 1 {
-            ("Everyone".to_string(), "one melody, sung together".to_string())
+            (
+                "Everyone".to_string(),
+                "one melody, sung together".to_string(),
+            )
         } else {
             (
-                part.name_from_file.clone().unwrap_or_else(|| format!("Part {}", p + 1)),
-                part.voice_label.as_ref().map(|v| format!("{} voice", v.as_str())).unwrap_or_default(),
+                part.name_from_file
+                    .clone()
+                    .unwrap_or_else(|| format!("Part {}", p + 1)),
+                part.voice_label
+                    .as_ref()
+                    .map(|v| format!("{} voice", v.as_str()))
+                    .unwrap_or_default(),
             )
         };
         let rows: Vec<&GetReadySlot> = st.data.slots.iter().filter(|s| s.part_index == p).collect();
-        let count = format!("{} {}", rows.len(), if rows.len() == 1 { "singer" } else { "singers" });
+        let count = format!(
+            "{} {}",
+            rows.len(),
+            if rows.len() == 1 { "singer" } else { "singers" }
+        );
         let mut left = row().gap(m.px(12.0)).items_baseline().min_w(0.0).child(
-            text(&name).font(display_tracked(m.px(30.0), 800.0, -0.02)).color(tokens::ivory()).nowrap(),
+            text(&name)
+                .font(display_tracked(m.px(30.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
         );
         if !note.is_empty() {
-            left = left.child(text(&note).font(body(m.px(15.0), 400.0)).color(tokens::text_3()).nowrap());
+            left = left.child(
+                text(&note)
+                    .font(body(m.px(15.0), 400.0))
+                    .color(tokens::text_3())
+                    .nowrap(),
+            );
         }
         let part_head = row()
             .w_full()
@@ -1292,7 +1789,12 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
             .justify_between()
             .items_baseline()
             .child(left)
-            .child(text(count).font(body(m.px(15.0), 600.0)).color(tokens::text_3()).nowrap());
+            .child(
+                text(count)
+                    .font(body(m.px(15.0), 600.0))
+                    .color(tokens::text_3())
+                    .nowrap(),
+            );
         let target = held_slot.is_some_and(|h| st.duet && h.part_index == p);
         let mut box_ = col()
             .grow(1.0)
@@ -1301,34 +1803,50 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
             .radius(m.px(24.0))
             .padding(m.px(20.0))
             .gap(m.px(10.0))
-            .fill(if target { hex("#241f1b") } else { tokens::panel() })
+            .fill(if target {
+                hex("#241f1b")
+            } else {
+                tokens::panel()
+            })
             .child(part_head);
         for s in &rows {
             let mic = s.mic_number;
             let dragged = copy.is_some_and(|c| c.0 == mic);
             let r = if dragged {
                 let at = st.rows.pose(mic, n);
-                gap_row(m, st.mic(mic).map_or_else(|| mic_color("grey"), |x| mic_color(&mic_color_name(x)))).offset(m.px(at.x), m.px(at.y))
+                gap_row(
+                    m,
+                    st.mic(mic)
+                        .map_or_else(|| mic_color("grey"), |x| mic_color(&mic_color_name(x))),
+                )
+                .offset(m.px(at.x), m.px(at.y))
             } else {
                 singer_row(m, assets, st, s, focused == Some(GrFocus::Slot(mic)), false)
             };
-            let r = r
-                .on_layout(move |a: &mut EncoreApp, r| {
-                    a.get_ready.row_rects.insert(mic, r);
-                });
+            let r = r.on_layout(move |a: &mut EncoreApp, r| {
+                a.get_ready.row_rects.insert(mic, r);
+            });
             box_ = box_.child(if rows_away { r.opacity(0.0) } else { r });
         }
         // The copy stays in the box where the press began, so the drag keeps its element
         if let (Some((mic, home, x, y)), Some(s)) = (copy, held_slot) {
             if home == p && s.mic_number == mic {
                 let w = singer_rows::row_w(n);
-                box_ = box_.child(singer_row(m, assets, st, s, false, true).absolute(m.px(x), m.px(y)).w(m.px(w)).raise());
+                box_ = box_.child(
+                    singer_row(m, assets, st, s, false, true)
+                        .absolute(m.px(x), m.px(y))
+                        .w(m.px(w))
+                        .raise(),
+                );
             }
         }
         if rows.is_empty() {
             box_ = box_.child(
                 el().w_full().h(m.px(64.0)).center().child(
-                    text("Nobody on this part yet").font(body(m.px(16.0), 400.0)).color(tokens::text_4()).nowrap(),
+                    text("Nobody on this part yet")
+                        .font(body(m.px(16.0), 400.0))
+                        .color(tokens::text_4())
+                        .nowrap(),
                 ),
             );
         }
@@ -1338,17 +1856,35 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
             .w_full()
             .h(m.px(52.0))
             .radius(m.px(R_L))
-            .border(m.px(2.0), if can_add { tokens::line() } else { tokens::rule() })
+            .border(
+                m.px(2.0),
+                if can_add {
+                    tokens::line()
+                } else {
+                    tokens::rule()
+                },
+            )
             .border_dash(m.px(6.0), m.px(4.0))
             .center()
             .child(
-                text(if can_add { "+ Add singer" } else { "All mics are taken" })
-                    .font(body(m.px(16.0), 600.0))
-                    .color(if can_add { tokens::text_2() } else { tokens::line() })
-                    .nowrap(),
+                text(if can_add {
+                    "+ Add singer"
+                } else {
+                    "All mics are taken"
+                })
+                .font(body(m.px(16.0), 600.0))
+                .color(if can_add {
+                    tokens::text_2()
+                } else {
+                    tokens::line()
+                })
+                .nowrap(),
             );
         if can_add {
-            add = add.cursor(Cursor::Pointer).on_mouse_enter(move |a| hover_focus(a, GrFocus::Add(p))).on_press(move |a: &mut EncoreApp| add_singer(a, p));
+            add = add
+                .cursor(Cursor::Pointer)
+                .on_mouse_enter(move |a| hover_focus(a, GrFocus::Add(p)))
+                .on_press(move |a: &mut EncoreApp| add_singer(a, p));
         }
         if add_focus && can_add {
             add = add.outline(m.px(3.0), m.px(2.0), tokens::ivory());
@@ -1369,11 +1905,15 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
         .fill(tokens::panel())
         .center_y()
         .child(
-            text(if free > 0 { format!("{free} {} free", if free == 1 { "mic" } else { "mics" }) } else { "All mics in use".into() })
-                .font(body(m.px(15.0), 400.0))
-                .color(tokens::text_4())
-                .nowrap()
-                .grow(1.0),
+            text(if free > 0 {
+                format!("{free} {} free", if free == 1 { "mic" } else { "mics" })
+            } else {
+                "All mics in use".into()
+            })
+            .font(body(m.px(15.0), 400.0))
+            .color(tokens::text_4())
+            .nowrap()
+            .grow(1.0),
         );
     if let Some(ev) = event_name {
         let guests = st.data.slots.iter().any(|s| s.singer.is_none());
@@ -1381,12 +1921,20 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
             row()
                 .gap(m.px(8.0))
                 .center_y()
-                .child(el().size(m.px(8.0), m.px(8.0)).radius(R_PILL).fill(hex("#3ecf8e")))
                 .child(
-                    text(if guests { format!("Guests don't count for {ev}") } else { format!("Counts for {ev}") })
-                        .font(body(m.px(15.0), 400.0))
-                        .color(tokens::text_3())
-                        .nowrap(),
+                    el().size(m.px(8.0), m.px(8.0))
+                        .radius(R_PILL)
+                        .fill(hex("#3ecf8e")),
+                )
+                .child(
+                    text(if guests {
+                        format!("Guests don't count for {ev}")
+                    } else {
+                        format!("Counts for {ev}")
+                    })
+                    .font(body(m.px(15.0), 400.0))
+                    .color(tokens::text_3())
+                    .nowrap(),
                 ),
         );
     }
@@ -1399,7 +1947,12 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
         .radius(R_PILL)
         .fill(tokens::ink())
         .center()
-        .child(text(glyph_label).font(ls(lh(body(m.px(12.0), 700.0), 1.0), 0.06)).color(tokens::ivory()).nowrap());
+        .child(
+            text(glyph_label)
+                .font(ls(lh(body(m.px(12.0), 700.0), 1.0), 0.06))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     let mut start_btn = row()
         .key("gr_start")
         .h(m.px(52.0))
@@ -1414,34 +1967,65 @@ fn singers(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &GetRead
         .on_press(start)
         .child(start_glyph)
         .child(
-            text(if st.data.slots.is_empty() { "Start without singers" } else { "Start singing" })
-                .font(display_tracked(m.px(22.0), 800.0, -0.02))
-                .color(tokens::ink())
-                .nowrap(),
+            text(if st.data.slots.is_empty() {
+                "Start without singers"
+            } else {
+                "Start singing"
+            })
+            .font(display_tracked(m.px(22.0), 800.0, -0.02))
+            .color(tokens::ink())
+            .nowrap(),
         );
     if focused == Some(GrFocus::Start) {
         start_btn = start_btn.outline(m.px(4.0), m.px(4.0), tokens::ivory());
     }
     bench = bench.child(start_btn);
 
-    col().w_full().h_full().gap(m.px(20.0)).child(head).child(parts_row).child(bench)
+    col()
+        .w_full()
+        .h_full()
+        .gap(m.px(20.0))
+        .child(head)
+        .child(parts_row)
+        .child(bench)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &LibrarySongItem, st: &GetReadyState, event_name: Option<&str>, parts: Parts) -> El {
+pub fn render(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    song: &LibrarySongItem,
+    st: &GetReadyState,
+    event_name: Option<&str>,
+    parts: Parts,
+) -> El {
     // The mouse shows no rings here (get-ready.css)
     let show_focus = st.held.is_none() && input.show_focus_ring();
     let steps = {
         let rule = || el().size(m.px(28.0), m.px(2.0)).fill(tokens::rule());
-        let step = |l: &str| text(l).font(body(m.px(18.0), 600.0)).color(tokens::text_4()).nowrap();
+        let step = |l: &str| {
+            text(l)
+                .font(body(m.px(18.0), 600.0))
+                .color(tokens::text_4())
+                .nowrap()
+        };
         row()
             .gap(m.px(14.0))
             .center_y()
             .child(step("Pick a song"))
             .child(rule())
             .child(
-                el().px(m.px(18.0)).py(m.px(8.0)).radius(R_PILL).fill(tokens::raised_2())
-                    .child(text("Get ready").font(body(m.px(18.0), 600.0)).color(tokens::ivory()).nowrap()),
+                el().px(m.px(18.0))
+                    .py(m.px(8.0))
+                    .radius(R_PILL)
+                    .fill(tokens::raised_2())
+                    .child(
+                        text("Get ready")
+                            .font(body(m.px(18.0), 600.0))
+                            .color(tokens::ivory())
+                            .nowrap(),
+                    ),
             )
             .child(rule())
             .child(step("Sing"))
@@ -1452,8 +2036,28 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &Li
         .grow(1.0)
         .min_h(0.0)
         .gap(m.px(48.0))
-        .child(stage_part(m, el().w(m.px(440.0)).h_full(), card(m, assets, input, song, st, show_focus), parts.card, parts.card_x))
-        .child(stage_part(m, el().grow(1.0).min_w(0.0).h_full(), singers(m, assets, input, st, show_focus, event_name, parts.rows_away), parts.body, parts.body_x));
+        .child(stage_part(
+            m,
+            el().w(m.px(440.0)).h_full(),
+            card(m, assets, input, song, st, show_focus),
+            parts.card,
+            parts.card_x,
+        ))
+        .child(stage_part(
+            m,
+            el().grow(1.0).min_w(0.0).h_full(),
+            singers(
+                m,
+                assets,
+                input,
+                st,
+                show_focus,
+                event_name,
+                parts.rows_away,
+            ),
+            parts.body,
+            parts.body_x,
+        ));
 
     // Hints
     let focused = st.focused();
@@ -1465,15 +2069,31 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &Li
             .child(hint_el(m, input, &["back"], "Cancel", false));
     } else if st.held.is_some() {
         lh_ = lh_
-            .child(hint_el(m, input, &["move"], if st.duet { "Move up, down, between parts" } else { "Move up or down" }, false))
+            .child(hint_el(
+                m,
+                input,
+                &["move"],
+                if st.duet {
+                    "Move up, down, between parts"
+                } else {
+                    "Move up or down"
+                },
+                false,
+            ))
             .child(hint_el(m, input, &["secondary"], "Place", false))
             .child(hint_el(m, input, &["back"], "Put back", false));
     } else {
         lh_ = lh_.child(hint_el(m, input, &["move"], "Move", false));
         match focused {
-            GrFocus::Key | GrFocus::Singers => lh_ = lh_.child(hint_el(m, input, &["confirm"], "Adjust", false)),
-            GrFocus::Vocals if st.data.has_vocal_track => lh_ = lh_.child(hint_el(m, input, &["confirm"], "Adjust", false)),
-            GrFocus::Vocals if st.split == Some(Split::NotQueued) => lh_ = lh_.child(hint_el(m, input, &["confirm"], "Split vocals", false)),
+            GrFocus::Key | GrFocus::Singers => {
+                lh_ = lh_.child(hint_el(m, input, &["confirm"], "Adjust", false))
+            }
+            GrFocus::Vocals if st.data.has_vocal_track => {
+                lh_ = lh_.child(hint_el(m, input, &["confirm"], "Adjust", false))
+            }
+            GrFocus::Vocals if st.split == Some(Split::NotQueued) => {
+                lh_ = lh_.child(hint_el(m, input, &["confirm"], "Split vocals", false))
+            }
             GrFocus::Slot(_) => {
                 lh_ = lh_
                     .child(hint_el(m, input, &["confirm"], "Singer", false))
@@ -1481,13 +2101,20 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &Li
                     .child(hint_el(m, input, &["secondary"], "Pick up", false))
                     .child(hint_el(m, input, &["search"], "Remove", false));
             }
-            GrFocus::Add(_) => lh_ = lh_.child(hint_el(m, input, &["confirm"], "Add singer", false)),
+            GrFocus::Add(_) => {
+                lh_ = lh_.child(hint_el(m, input, &["confirm"], "Add singer", false))
+            }
             GrFocus::Start => lh_ = lh_.child(hint_el(m, input, &["confirm"], "Start", false)),
             _ => {}
         }
         lh_ = lh_.child(hint_el(m, input, &["back"], "Back", false));
     }
-    let mut hints = row().w_full().h(m.px(30.0)).justify_between().center_y().child(lh_);
+    let mut hints = row()
+        .w_full()
+        .h(m.px(30.0))
+        .justify_between()
+        .center_y()
+        .child(lh_);
     if st.adjusting.is_none() {
         hints = hints.child(
             row()
@@ -1506,9 +2133,21 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, song: &Li
         .px(m.px(96.0))
         .pb(m.px(44.0))
         .gap(m.px(36.0))
-        .child(stage_part(m, el().w_full().h(m.px(64.0)), top, parts.bands, 0.0))
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(64.0)),
+            top,
+            parts.bands,
+            0.0,
+        ))
         .child(main)
-        .child(stage_part(m, el().w_full().h(m.px(30.0)), hints, parts.bands, 0.0));
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(30.0)),
+            hints,
+            parts.bands,
+            0.0,
+        ));
     let root = el().w_full().h_full().child(frame);
     if !parts.ground {
         return root;
@@ -1522,7 +2161,10 @@ mod tests {
 
     #[test]
     fn the_time_left_only_counts_down() {
-        assert_eq!((split_time(0.2), split_time(59.4), split_time(61.0)), ("1 s".into(), "1 min".into(), "2 min".into()));
+        assert_eq!(
+            (split_time(0.2), split_time(59.4), split_time(61.0)),
+            ("1 s".into(), "1 min".into(), "2 min".into())
+        );
         // First estimate, a sooner one, a little later one, a much later one
         assert_eq!(ready_at(None, 100.0, 40.0), 140.0);
         assert_eq!(ready_at(Some(140.0), 105.0, 30.0), 135.0);

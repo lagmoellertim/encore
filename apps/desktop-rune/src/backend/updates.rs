@@ -68,7 +68,9 @@ impl InstallKind {
             return InstallKind::Development;
         }
         #[cfg(target_os = "linux")]
-        if std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty()) || std::path::Path::new("/.flatpak-info").exists() {
+        if std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty())
+            || std::path::Path::new("/.flatpak-info").exists()
+        {
             return InstallKind::Managed(PackageManager::Flatpak);
         }
         // The cask installs the same DMG as the download: only Homebrew's own folder tells them apart
@@ -118,13 +120,23 @@ pub enum UpdateState {
     Idle,
     Checking,
     UpToDate,
-    Available { version: String },
+    Available {
+        version: String,
+    },
     /// `percent` is missing while the size isn't known.
-    Downloading { version: String, percent: Option<u8> },
+    Downloading {
+        version: String,
+        percent: Option<u8>,
+    },
     /// Installed; it runs after a restart.
-    ReadyToRestart { version: String },
+    ReadyToRestart {
+        version: String,
+    },
     /// The last check or install failed. `version` is the update that was found, if any.
-    Failed { message: String, version: Option<String> },
+    Failed {
+        message: String,
+        version: Option<String>,
+    },
 }
 
 impl UpdateState {
@@ -168,12 +180,18 @@ struct Package {
 
 /// This system's name in `latest.json`.
 fn platform() -> String {
-    let os = if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS };
+    let os = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        std::env::consts::OS
+    };
     format!("{os}-{}", std::env::consts::ARCH)
 }
 
 fn try_update() -> Option<String> {
-    std::env::var("ENCORE_TRY_UPDATE").ok().filter(|v| !v.is_empty())
+    std::env::var("ENCORE_TRY_UPDATE")
+        .ok()
+        .filter(|v| !v.is_empty())
 }
 
 /// The app's updater.
@@ -195,7 +213,12 @@ impl UpdateService {
         tracing::info!(?install, "updates");
         Arc::new(Self {
             install,
-            current: if try_update().is_some() { "0.0.0" } else { env!("CARGO_PKG_VERSION") }.into(),
+            current: if try_update().is_some() {
+                "0.0.0"
+            } else {
+                env!("CARGO_PKG_VERSION")
+            }
+            .into(),
             events,
             state: Mutex::new(UpdateState::Idle),
             notes: Mutex::default(),
@@ -205,7 +228,11 @@ impl UpdateService {
     }
 
     pub fn status(&self) -> UpdateStatus {
-        UpdateStatus { install: self.install, state: self.state.lock().clone(), notes: self.notes.lock().clone() }
+        UpdateStatus {
+            install: self.install,
+            state: self.state.lock().clone(),
+            notes: self.notes.lock().clone(),
+        }
     }
 
     fn set(&self, state: UpdateState) {
@@ -214,11 +241,17 @@ impl UpdateService {
     }
 
     fn toast(&self, message: impl Into<String>, kind: ToastKind) {
-        self.events.emit(AppEvent::Toast { message: message.into(), kind });
+        self.events.emit(AppEvent::Toast {
+            message: message.into(),
+            kind,
+        });
     }
 
     fn is_installing(&self) -> bool {
-        matches!(&*self.state.lock(), UpdateState::Downloading { .. } | UpdateState::ReadyToRestart { .. })
+        matches!(
+            &*self.state.lock(),
+            UpdateState::Downloading { .. } | UpdateState::ReadyToRestart { .. }
+        )
     }
 
     /// Asks GitHub for the newest release. Sends nothing but the request.
@@ -243,7 +276,10 @@ impl UpdateService {
             Err(message) => {
                 // An offline party is normal
                 tracing::warn!("checking for updates failed: {message}");
-                self.set(UpdateState::Failed { message, version: known });
+                self.set(UpdateState::Failed {
+                    message,
+                    version: known,
+                });
             }
         }
     }
@@ -251,32 +287,51 @@ impl UpdateService {
     async fn look(&self) -> Result<Option<(String, Vec<Release>, Option<Package>)>, String> {
         let url = try_update().unwrap_or_else(|| LATEST.into());
         let answer = async {
-            let answer = replace::client()?.get(url).timeout(Duration::from_secs(30)).send().await?.error_for_status()?;
+            let answer = replace::client()?
+                .get(url)
+                .timeout(Duration::from_secs(30))
+                .send()
+                .await?
+                .error_for_status()?;
             answer.bytes().await
         };
         let body = answer.await.map_err(replace::text)?;
-        let manifest: Manifest = serde_json::from_slice(&body).map_err(|e| format!("latest.json can't be read: {e}"))?;
+        let manifest: Manifest =
+            serde_json::from_slice(&body).map_err(|e| format!("latest.json can't be read: {e}"))?;
         self.offer(manifest)
     }
 
     /// What a manifest offers this copy: nothing when it isn't newer.
-    fn offer(&self, mut m: Manifest) -> Result<Option<(String, Vec<Release>, Option<Package>)>, String> {
+    fn offer(
+        &self,
+        mut m: Manifest,
+    ) -> Result<Option<(String, Vec<Release>, Option<Package>)>, String> {
         let version = m.version.trim_start_matches('v').to_string();
         if !is_newer(&version, &self.current) {
             return Ok(None);
         }
         let package = m.platforms.remove(&platform());
         if self.install == InstallKind::SelfUpdate && package.is_none() {
-            return Err(format!("Encore {version} has no package for {}", platform()));
+            return Err(format!(
+                "Encore {version} has no package for {}",
+                platform()
+            ));
         }
-        Ok(Some((version.clone(), releases_between(&m.notes, &self.current, &version), package)))
+        Ok(Some((
+            version.clone(),
+            releases_between(&m.notes, &self.current, &version),
+            package,
+        )))
     }
 
     /// The person asked for a check: it answers even when nothing is new, as the row may already have said so.
     pub async fn check_now(&self) {
         self.check().await;
         if *self.state.lock() == UpdateState::UpToDate {
-            self.toast(format!("Encore {} is the newest version", self.current), ToastKind::Info);
+            self.toast(
+                format!("Encore {} is the newest version", self.current),
+                ToastKind::Info,
+            );
         }
     }
 
@@ -287,25 +342,34 @@ impl UpdateService {
         if !self.install.installs() || self.is_installing() {
             return;
         }
-        let Some(version) = self.state.lock().version().map(str::to_string) else { return };
+        let Some(version) = self.state.lock().version().map(str::to_string) else {
+            return;
+        };
         let manager = self.install.manager();
-        self.set(UpdateState::Downloading { version: version.clone(), percent: manager.is_none().then_some(0) });
+        self.set(UpdateState::Downloading {
+            version: version.clone(),
+            percent: manager.is_none().then_some(0),
+        });
 
         let progress = {
             let (this, version) = (Arc::clone(self), version.clone());
             let last = Mutex::new(None);
             move |percent: Option<u8>| {
                 if last.lock().replace(percent) != Some(percent) {
-                    this.set(UpdateState::Downloading { version: version.clone(), percent });
+                    this.set(UpdateState::Downloading {
+                        version: version.clone(),
+                        percent,
+                    });
                 }
             }
         };
         let result = match manager {
             Some(manager) => match run_manager(manager, &version, progress).await {
                 Ok(ManagerOutcome::Installed) => Ok(()),
-                Ok(ManagerOutcome::NotThereYet) => {
-                    Err(format!("{} doesn't have Encore {version} yet. Try again in a few minutes.", manager.name()))
-                }
+                Ok(ManagerOutcome::NotThereYet) => Err(format!(
+                    "{} doesn't have Encore {version} yet. Try again in a few minutes.",
+                    manager.name()
+                )),
                 Err(message) => Err(message),
             },
             None => {
@@ -327,7 +391,10 @@ impl UpdateService {
                 if manager.is_some() {
                     self.toast(message.clone(), ToastKind::Error);
                 }
-                self.set(UpdateState::Failed { message, version: Some(version) });
+                self.set(UpdateState::Failed {
+                    message,
+                    version: Some(version),
+                });
             }
         }
     }
@@ -344,7 +411,10 @@ impl UpdateService {
             Ok(()) => std::process::exit(0),
             Err(e) => {
                 tracing::warn!("restarting failed: {e}");
-                self.toast("Quit Encore and open it again to use the new version.", ToastKind::Error);
+                self.toast(
+                    "Quit Encore and open it again to use the new version.",
+                    ToastKind::Error,
+                );
             }
         }
     }
@@ -407,7 +477,10 @@ pub fn open_path(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let status = std::process::Command::new("xdg-open").arg(path).status();
     #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(path).status();
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "start", ""])
+        .arg(path)
+        .status();
     match status {
         Ok(s) if s.success() => Ok(()),
         Ok(s) => Err(s.to_string()),
@@ -446,7 +519,10 @@ mod tests {
         let s = service(InstallKind::SelfUpdate, "0.5.0");
         let (version, notes, package) = s.offer(manifest("0.6.0", &platform())).unwrap().unwrap();
         assert_eq!(version, "0.6.0");
-        assert_eq!(notes.iter().map(|r| r.version.as_str()).collect::<Vec<_>>(), ["0.6.0"]);
+        assert_eq!(
+            notes.iter().map(|r| r.version.as_str()).collect::<Vec<_>>(),
+            ["0.6.0"]
+        );
         assert!(package.is_some());
         assert!(s.offer(manifest("0.5.0", &platform())).unwrap().is_none());
         assert!(s.offer(manifest("0.4.9", &platform())).unwrap().is_none());
@@ -455,9 +531,19 @@ mod tests {
     #[test]
     fn a_release_without_this_systems_package_only_matters_to_copies_that_need_it() {
         let other = || manifest("0.6.0", "plan9-mips");
-        assert!(service(InstallKind::SelfUpdate, "0.5.0").offer(other()).is_err());
-        assert!(service(InstallKind::NotifyOnly, "0.5.0").offer(other()).unwrap().is_some());
-        assert!(service(InstallKind::Managed(PackageManager::Flatpak), "0.5.0").offer(other()).unwrap().is_some());
+        assert!(service(InstallKind::SelfUpdate, "0.5.0")
+            .offer(other())
+            .is_err());
+        assert!(service(InstallKind::NotifyOnly, "0.5.0")
+            .offer(other())
+            .unwrap()
+            .is_some());
+        assert!(
+            service(InstallKind::Managed(PackageManager::Flatpak), "0.5.0")
+                .offer(other())
+                .unwrap()
+                .is_some()
+        );
     }
 
     #[test]

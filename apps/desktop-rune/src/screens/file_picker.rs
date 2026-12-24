@@ -1,11 +1,13 @@
 //! The file picker (doc-39): a port of `components/file-picker/` (the View, the container and the model). A sheet over
 //! the screen that opened it: places and drives on the left, the open folder on the right, the hints at its bottom.
 
-use crate::design::kit::MouseEnter;
 use crate::app::EncoreApp;
-use crate::backend::commands::picker::{self, PickerEntry, PickerEntryKind, PickerListing, PickerPlace, PickerPlaceKind};
+use crate::backend::commands::picker::{
+    self, PickerEntry, PickerEntryKind, PickerListing, PickerPlace, PickerPlaceKind,
+};
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
+use crate::design::kit::MouseEnter;
 use crate::design::kit::{hint_el, icon};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display_tracked, hexa, lh, ls, tnum, R_M, R_XL};
@@ -72,17 +74,24 @@ pub struct FilePickerState {
 /* ---------------- Model ---------------- */
 
 fn place_of(path: &Path, places: &[PickerPlace]) -> Option<usize> {
-    (0..places.len()).filter(|&i| path.starts_with(&places[i].path)).max_by_key(|&i| places[i].path.len())
+    (0..places.len())
+        .filter(|&i| path.starts_with(&places[i].path))
+        .max_by_key(|&i| places[i].path.len())
 }
 
 /// The place's label, then the folders below it; without a place, the path's parts.
 fn crumbs(path: &Path, place: Option<&PickerPlace>) -> Vec<String> {
     let parts = |p: &Path| -> Vec<String> {
-        p.components().filter(|c| matches!(c, std::path::Component::Normal(_))).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()
+        p.components()
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect()
     };
     match place {
         None => parts(path),
-        Some(p) => std::iter::once(p.label.clone()).chain(parts(path.strip_prefix(&p.path).unwrap_or(path))).collect(),
+        Some(p) => std::iter::once(p.label.clone())
+            .chain(parts(path.strip_prefix(&p.path).unwrap_or(path)))
+            .collect(),
     }
 }
 
@@ -132,7 +141,10 @@ fn format_free(free: u64) -> String {
 impl FilePickerState {
     fn usable(&self, e: &PickerEntry) -> bool {
         e.kind == PickerEntryKind::Folder
-            || self.ask.extension.is_some_and(|x| e.name.to_lowercase().ends_with(&format!(".{x}")))
+            || self
+                .ask
+                .extension
+                .is_some_and(|x| e.name.to_lowercase().ends_with(&format!(".{x}")))
     }
 
     fn entries(&self) -> &[PickerEntry] {
@@ -146,7 +158,9 @@ impl FilePickerState {
     fn row(&self) -> Option<usize> {
         let l = self.entries();
         let kept = self.memory.get(&self.path);
-        l.iter().position(|e| self.usable(e) && Some(&e.name) == kept).or_else(|| l.iter().position(|e| self.usable(e)))
+        l.iter()
+            .position(|e| self.usable(e) && Some(&e.name) == kept)
+            .or_else(|| l.iter().position(|e| self.usable(e)))
     }
 
     fn view_h(&self) -> f32 {
@@ -173,14 +187,19 @@ impl FilePickerState {
     }
 
     fn is_drive(&self, i: usize) -> bool {
-        matches!(self.places[i].kind, PickerPlaceKind::System | PickerPlaceKind::Drive)
+        matches!(
+            self.places[i].kind,
+            PickerPlaceKind::System | PickerPlaceKind::Drive
+        )
     }
 
     /// Where a place's row starts and ends in the places column, and the column's height.
     fn place_span(&self, at: usize) -> (f32, f32, f32) {
         let (mut y, mut span) = (PAD, (0.0, 0.0));
         for drives in [false, true] {
-            let rows: Vec<usize> = (0..self.places.len()).filter(|&i| self.is_drive(i) == drives).collect();
+            let rows: Vec<usize> = (0..self.places.len())
+                .filter(|&i| self.is_drive(i) == drives)
+                .collect();
             if rows.is_empty() {
                 continue;
             }
@@ -189,7 +208,11 @@ impl FilePickerState {
             }
             y += 28.0;
             for i in rows {
-                let h = if self.places[i].space.is_some() { DRIVE_H } else { PLACE_H };
+                let h = if self.places[i].space.is_some() {
+                    DRIVE_H
+                } else {
+                    PLACE_H
+                };
                 y += 4.0;
                 if i == at {
                     span = (y, y + h);
@@ -203,7 +226,11 @@ impl FilePickerState {
     fn reveal_place(&mut self) {
         let (a, b, total) = self.place_span(self.place_idx);
         let view = BODY_H + PAD;
-        self.py = self.py.min(a - PAD).max(b + PAD - view).clamp(0.0, (total - view).max(0.0));
+        self.py = self
+            .py
+            .min(a - PAD)
+            .max(b + PAD - view)
+            .clamp(0.0, (total - view).max(0.0));
     }
 
     fn at_root(&self) -> bool {
@@ -215,8 +242,18 @@ impl FilePickerState {
 
 pub fn open(app: &mut EncoreApp, ask: Ask) {
     let places = picker::read_places();
-    let of = |k: PickerPlaceKind| places.iter().find(|p| p.kind == k).map(|p| PathBuf::from(&p.path));
-    let last = app.backend.settings.picker_last.get(ask.caller).map(PathBuf::from);
+    let of = |k: PickerPlaceKind| {
+        places
+            .iter()
+            .find(|p| p.kind == k)
+            .map(|p| PathBuf::from(&p.path))
+    };
+    let last = app
+        .backend
+        .settings
+        .picker_last
+        .get(ask.caller)
+        .map(PathBuf::from);
     let path = [last, of(ask.start_in)]
         .into_iter()
         .flatten()
@@ -242,7 +279,9 @@ pub fn open(app: &mut EncoreApp, ask: Ask) {
 fn go(app: &mut EncoreApp, to: PathBuf) {
     let now = app.last_t;
     let events = app.backend.events.clone();
-    let Some(st) = &mut app.file_picker else { return };
+    let Some(st) = &mut app.file_picker else {
+        return;
+    };
     st.path = to.clone();
     st.listing = None;
     st.asked_at = now;
@@ -268,14 +307,21 @@ fn on_listing(app: &mut EncoreApp, path: PathBuf, listing: PickerListing) {
 
 /// Whether "Opening the folder…" is due, so the screen draws again.
 pub fn waiting(app: &EncoreApp) -> bool {
-    app.file_picker.as_ref().is_some_and(|s| s.listing.is_none())
+    app.file_picker
+        .as_ref()
+        .is_some_and(|s| s.listing.is_none())
 }
 
 fn up(app: &mut EncoreApp) {
-    let Some(st) = &mut app.file_picker else { return };
-    let Some(parent) = st.path.parent().map(Path::to_path_buf) else { return };
+    let Some(st) = &mut app.file_picker else {
+        return;
+    };
+    let Some(parent) = st.path.parent().map(Path::to_path_buf) else {
+        return;
+    };
     if let Some(n) = st.path.file_name() {
-        st.memory.insert(parent.clone(), n.to_string_lossy().into_owned());
+        st.memory
+            .insert(parent.clone(), n.to_string_lossy().into_owned());
     }
     st.zone = Zone::List;
     go(app, parent);
@@ -290,22 +336,40 @@ fn back(app: &mut EncoreApp) {
 }
 
 fn pick(app: &mut EncoreApp, path: PathBuf) {
-    let Some(st) = app.file_picker.take() else { return };
+    let Some(st) = app.file_picker.take() else {
+        return;
+    };
     // Next time it starts in the folder this pick was in
-    let dir = path.parent().unwrap_or(&path).to_string_lossy().into_owned();
-    app.backend.settings_patch(SettingsPatch { picker_last: Some(BTreeMap::from([(st.ask.caller.to_string(), dir)])), ..Default::default() });
+    let dir = path
+        .parent()
+        .unwrap_or(&path)
+        .to_string_lossy()
+        .into_owned();
+    app.backend.settings_patch(SettingsPatch {
+        picker_last: Some(BTreeMap::from([(st.ask.caller.to_string(), dir)])),
+        ..Default::default()
+    });
     (st.ask.done)(app, path);
 }
 
 fn pick_folder(app: &mut EncoreApp) {
-    if let Some(p) = app.file_picker.as_ref().filter(|s| s.ask.extension.is_none()).map(|s| s.path.clone()) {
+    if let Some(p) = app
+        .file_picker
+        .as_ref()
+        .filter(|s| s.ask.extension.is_none())
+        .map(|s| s.path.clone())
+    {
         pick(app, p);
     }
 }
 
 fn activate(app: &mut EncoreApp, i: usize) {
-    let Some(st) = &mut app.file_picker else { return };
-    let Some(e) = st.entries().get(i).cloned().filter(|e| st.usable(e)) else { return };
+    let Some(st) = &mut app.file_picker else {
+        return;
+    };
+    let Some(e) = st.entries().get(i).cloned().filter(|e| st.usable(e)) else {
+        return;
+    };
     st.memory.insert(st.path.clone(), e.name.clone());
     st.zone = Zone::List;
     let to = st.path.join(&e.name);
@@ -317,7 +381,9 @@ fn activate(app: &mut EncoreApp, i: usize) {
 }
 
 fn open_place(app: &mut EncoreApp, i: usize) {
-    let Some(st) = &mut app.file_picker else { return };
+    let Some(st) = &mut app.file_picker else {
+        return;
+    };
     st.zone = Zone::List;
     if let Some(p) = st.places.get(i).map(|p| PathBuf::from(&p.path)) {
         go(app, p);
@@ -338,12 +404,18 @@ fn confirm(app: &mut EncoreApp) {
 
 /// The open picker's input; whether one was open to take it.
 pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
-    let Some(st) = &mut app.file_picker else { return false };
+    let Some(st) = &mut app.file_picker else {
+        return false;
+    };
     match action {
         SemanticAction::Move(d) if st.zone == Zone::Places => match d {
             Direction::Up | Direction::Down => {
                 let last = st.places.len().saturating_sub(1);
-                st.place_idx = if *d == Direction::Up { st.place_idx.saturating_sub(1) } else { (st.place_idx + 1).min(last) };
+                st.place_idx = if *d == Direction::Up {
+                    st.place_idx.saturating_sub(1)
+                } else {
+                    (st.place_idx + 1).min(last)
+                };
                 st.reveal_place();
             }
             Direction::Right => st.zone = Zone::List,
@@ -353,7 +425,11 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
         SemanticAction::Move(d @ (Direction::Up | Direction::Down)) => {
             let Some(at) = st.row() else { return true };
             let l = st.entries();
-            let next = if *d == Direction::Up { (0..at).rev().find(|&i| st.usable(&l[i])) } else { (at + 1..l.len()).find(|&i| st.usable(&l[i])) };
+            let next = if *d == Direction::Up {
+                (0..at).rev().find(|&i| st.usable(&l[i]))
+            } else {
+                (at + 1..l.len()).find(|&i| st.usable(&l[i]))
+            };
             if let Some(i) = next {
                 let name = l[i].name.clone();
                 st.memory.insert(st.path.clone(), name);
@@ -371,7 +447,13 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
 
 /* ---------------- Drawing ---------------- */
 
-fn place_row(m: StageMetrics, input: &InputState, st: &FilePickerState, i: usize, here: bool) -> El {
+fn place_row(
+    m: StageMetrics,
+    input: &InputState,
+    st: &FilePickerState,
+    i: usize,
+    here: bool,
+) -> El {
     let p = &st.places[i];
     let name = match p.kind {
         PickerPlaceKind::Home => "folder",
@@ -379,19 +461,47 @@ fn place_row(m: StageMetrics, input: &InputState, st: &FilePickerState, i: usize
         PickerPlaceKind::Downloads => "download",
         PickerPlaceKind::System | PickerPlaceKind::Drive => "drive",
     };
-    let mut line = row()
-        .w_full()
-        .gap(m.px(10.0))
-        .items_baseline()
-        .child(text(&p.label).grow(1.0).flex_basis(0.0).min_w(0.0).font(body(m.px(22.0), 600.0)).color(tokens::ivory()).nowrap().truncate());
+    let mut line = row().w_full().gap(m.px(10.0)).items_baseline().child(
+        text(&p.label)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .font(body(m.px(22.0), 600.0))
+            .color(tokens::ivory())
+            .nowrap()
+            .truncate(),
+    );
     if let Some(s) = &p.space {
-        line = line.child(text(format_free(s.free)).font(tnum(body(m.px(15.0), 500.0))).color(tokens::text_2()).nowrap());
+        line = line.child(
+            text(format_free(s.free))
+                .font(tnum(body(m.px(15.0), 500.0)))
+                .color(tokens::text_2())
+                .nowrap(),
+        );
     }
-    let mut label = col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(m.px(7.0)).child(line);
+    let mut label = col()
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .gap(m.px(7.0))
+        .child(line);
     if let Some(s) = &p.space {
-        let used = if s.total == 0 { 0.0 } else { (s.total.saturating_sub(s.free)) as f32 / s.total as f32 };
+        let used = if s.total == 0 {
+            0.0
+        } else {
+            (s.total.saturating_sub(s.free)) as f32 / s.total as f32
+        };
         label = label.child(
-            el().w_full().h(m.px(4.0)).radius(m.px(2.0)).fill(tokens::ink()).child(el().w_frac(used.clamp(0.0, 1.0)).h_full().radius(m.px(2.0)).fill(tokens::ivory())),
+            el().w_full()
+                .h(m.px(4.0))
+                .radius(m.px(2.0))
+                .fill(tokens::ink())
+                .child(
+                    el().w_frac(used.clamp(0.0, 1.0))
+                        .h_full()
+                        .radius(m.px(2.0))
+                        .fill(tokens::ivory()),
+                ),
         );
     }
     let mut r = row()
@@ -401,7 +511,11 @@ fn place_row(m: StageMetrics, input: &InputState, st: &FilePickerState, i: usize
         .px(m.px(18.0))
         .gap(m.px(14.0))
         .radius(m.px(R_M))
-        .fill(if here { tokens::raised_2() } else { tokens::TRANSPARENT })
+        .fill(if here {
+            tokens::raised_2()
+        } else {
+            tokens::TRANSPARENT
+        })
         .center_y()
         .cursor(Cursor::Pointer)
         .on_mouse_enter(move |a: &mut EncoreApp| {
@@ -423,16 +537,28 @@ fn place_row(m: StageMetrics, input: &InputState, st: &FilePickerState, i: usize
 fn scrollbar(m: StageMetrics, w: f32, view: f32, content: f32, y: f32) -> El {
     let h = (view * view / content).max(24.0);
     let top = (view - h) * (y / (content - view)).clamp(0.0, 1.0);
-    el().size(m.px(BAR), m.px(h)).radius(m.px(BAR / 2.0)).fill(tokens::raised_2()).absolute(m.px(w - BAR), m.px(top))
+    el().size(m.px(BAR), m.px(h))
+        .radius(m.px(BAR / 2.0))
+        .fill(tokens::raised_2())
+        .absolute(m.px(w - BAR), m.px(top))
 }
 
 fn state_line(m: StageMetrics, words: &str, error: bool) -> El {
-    let c = if error { tokens::ivory() } else { tokens::text_2() };
-    let mut r = row().my(m.px(16.0)).mx(m.px(4.0)).gap(m.px(12.0)).center_y();
+    let c = if error {
+        tokens::ivory()
+    } else {
+        tokens::text_2()
+    };
+    let mut r = row()
+        .my(m.px(16.0))
+        .mx(m.px(4.0))
+        .gap(m.px(12.0))
+        .center_y();
     if error {
         r = r.child(icon("warning", m.px(24.0), c));
     }
-    r.child(text(words).font(body(m.px(20.0), 400.0)).color(c).nowrap()).absolute(m.px(PAD), m.px(PAD))
+    r.child(text(words).font(body(m.px(20.0), 400.0)).color(c).nowrap())
+        .absolute(m.px(PAD), m.px(PAD))
 }
 
 fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> El {
@@ -448,7 +574,11 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
         .my(m.px(-PAD))
         .clip_rounded(0.0)
         .on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, _tx| {
-            if let Some(st) = a.file_picker.as_mut().filter(|_| e.phase != GesturePhase::Ended) {
+            if let Some(st) = a
+                .file_picker
+                .as_mut()
+                .filter(|_| e.phase != GesturePhase::Ended)
+            {
                 st.scroll_to(st.y - e.dy / m.scale);
             }
             true
@@ -461,11 +591,16 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
         let ok = st.usable(e);
         let folder = e.kind == PickerEntryKind::Folder;
         let meta = if folder {
-            e.items.map(|n| format!("{n} {}", if n == 1 { "item" } else { "items" }))
+            e.items
+                .map(|n| format!("{n} {}", if n == 1 { "item" } else { "items" }))
         } else {
             e.size.map(format_size)
         };
-        let fg = if ok { tokens::ivory() } else { tokens::text_4() };
+        let fg = if ok {
+            tokens::ivory()
+        } else {
+            tokens::text_4()
+        };
         let mut r = row()
             .key(format!("fp_row_{}", e.name))
             .w(m.px(w))
@@ -474,12 +609,29 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
             .gap(m.px(16.0))
             .radius(m.px(R_M))
             .center_y()
-            .child(el().w(m.px(32.0)).child(icon(if folder { "folder" } else { "file" }, m.px(24.0), fg)))
-            .child(text(&e.name).grow(1.0).flex_basis(0.0).min_w(0.0).font(body(m.px(22.0), 600.0)).color(fg).nowrap().truncate())
+            .child(el().w(m.px(32.0)).child(icon(
+                if folder { "folder" } else { "file" },
+                m.px(24.0),
+                fg,
+            )))
+            .child(
+                text(&e.name)
+                    .grow(1.0)
+                    .flex_basis(0.0)
+                    .min_w(0.0)
+                    .font(body(m.px(22.0), 600.0))
+                    .color(fg)
+                    .nowrap()
+                    .truncate(),
+            )
             .child(
                 text(meta.unwrap_or_default())
                     .font(tnum(body(m.px(18.0), 500.0)))
-                    .color(if ok { tokens::text_2() } else { tokens::text_4() })
+                    .color(if ok {
+                        tokens::text_2()
+                    } else {
+                        tokens::text_4()
+                    })
                     .nowrap(),
             );
         r = if ok {
@@ -504,7 +656,9 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
         l = l.child(scrollbar(m, LIST_W + 2.0 * PAD, view, st.content_h(), st.y));
     }
     match &st.listing {
-        None if now - st.asked_at >= LOADING_DELAY_S => l.child(state_line(m, "Opening the folder…", false)),
+        None if now - st.asked_at >= LOADING_DELAY_S => {
+            l.child(state_line(m, "Opening the folder…", false))
+        }
         None => l,
         Some(PickerListing::Failed { .. }) => l.child(state_line(m, ERROR_TEXT, true)),
         Some(_) if at.is_none() => {
@@ -520,22 +674,35 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
     }
 }
 
-pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &FilePickerState, now: f64) -> El {
+pub fn render(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    st: &FilePickerState,
+    now: f64,
+) -> El {
     let here = place_of(&st.path, &st.places);
     let (.., places_h) = st.place_span(0);
     let places_view = BODY_H + PAD;
     let places_bar = places_h > places_view;
-    let mut places = col().w(m.px(if places_bar { 320.0 - BAR } else { 320.0 })).gap(m.px(20.0));
+    let mut places = col()
+        .w(m.px(if places_bar { 320.0 - BAR } else { 320.0 }))
+        .gap(m.px(20.0));
     for (label, drives) in [("PLACES", false), ("DRIVES", true)] {
-        let idx: Vec<usize> =
-            (0..st.places.len()).filter(|&i| st.is_drive(i) == drives).collect();
+        let idx: Vec<usize> = (0..st.places.len())
+            .filter(|&i| st.is_drive(i) == drives)
+            .collect();
         if idx.is_empty() {
             continue;
         }
-        let mut sec = col()
-            .w_full()
-            .gap(m.px(4.0))
-            .child(text(label).mb(m.px(4.0)).ml(m.px(18.0)).font(ls(body(m.px(16.0), 600.0), 0.06)).color(tokens::text_3()).nowrap());
+        let mut sec = col().w_full().gap(m.px(4.0)).child(
+            text(label)
+                .mb(m.px(4.0))
+                .ml(m.px(18.0))
+                .font(ls(body(m.px(16.0), 600.0), 0.06))
+                .color(tokens::text_3())
+                .nowrap(),
+        );
         for i in idx {
             sec = sec.child(place_row(m, input, st, i, here == Some(i)));
         }
@@ -550,20 +717,55 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &File
         .clip_rounded(0.0)
         .child(places.absolute(m.px(PAD), m.px(PAD - st.py)));
     if places_bar {
-        places_box = places_box.child(scrollbar(m, 320.0 + 2.0 * PAD, places_view, places_h, st.py));
+        places_box = places_box.child(scrollbar(
+            m,
+            320.0 + 2.0 * PAD,
+            places_view,
+            places_h,
+            st.py,
+        ));
     }
 
     // Each crumb after the first adds the gap, the separator and its margins
     let font = lh(body(m.px(20.0), 600.0), 1.3);
-    let width = |items: &[String]| items.iter().enumerate().map(|(i, c)| c.chars().count() as f32 * 11.2 + if i > 0 { 32.0 } else { 0.0 }).sum::<f32>();
-    let trail = collapse(crumbs(&st.path, here.map(|i| &st.places[i])), |items| width(items) <= LIST_W);
-    let mut line = row().w_full().h(m.px(CRUMB_H)).gap(m.px(6.0)).clip_rounded(0.0);
+    let width = |items: &[String]| {
+        items
+            .iter()
+            .enumerate()
+            .map(|(i, c)| c.chars().count() as f32 * 11.2 + if i > 0 { 32.0 } else { 0.0 })
+            .sum::<f32>()
+    };
+    let trail = collapse(crumbs(&st.path, here.map(|i| &st.places[i])), |items| {
+        width(items) <= LIST_W
+    });
+    let mut line = row()
+        .w_full()
+        .h(m.px(CRUMB_H))
+        .gap(m.px(6.0))
+        .clip_rounded(0.0);
     for (i, c) in trail.iter().enumerate() {
         let last = i + 1 == trail.len();
         if i > 0 {
-            line = line.child(row().child(text("›").ml(m.px(0.0)).mr(m.px(8.0)).pl(m.px(2.0)).font(font).color(tokens::text_3()).nowrap()));
+            line = line.child(
+                row().child(
+                    text("›")
+                        .ml(m.px(0.0))
+                        .mr(m.px(8.0))
+                        .pl(m.px(2.0))
+                        .font(font)
+                        .color(tokens::text_3())
+                        .nowrap(),
+                ),
+            );
         }
-        let t = text(c).font(font).color(if last { tokens::ivory() } else { tokens::text_2() }).nowrap();
+        let t = text(c)
+            .font(font)
+            .color(if last {
+                tokens::ivory()
+            } else {
+                tokens::text_2()
+            })
+            .nowrap();
         line = line.child(if last { t.min_w(0.0).truncate() } else { t });
     }
 
@@ -575,14 +777,30 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &File
     };
     let mut hints = row().h(m.px(30.0)).gap(m.px(28.0)).center_y();
     if let Some(l) = confirm_label {
-        hints = hints.child(hint_el(m, input, &["confirm"], l, false).cursor(Cursor::Pointer).on_press(confirm));
+        hints = hints.child(
+            hint_el(m, input, &["confirm"], l, false)
+                .cursor(Cursor::Pointer)
+                .on_press(confirm),
+        );
     }
     if st.ask.extension.is_none() {
-        hints = hints.child(hint_el(m, input, &["secondary"], "Use this folder", false).cursor(Cursor::Pointer).on_press(pick_folder));
+        hints = hints.child(
+            hint_el(m, input, &["secondary"], "Use this folder", false)
+                .cursor(Cursor::Pointer)
+                .on_press(pick_folder),
+        );
     }
     hints = hints
-        .child(hint_el(m, input, &["prev"], "Up a folder", false).cursor(Cursor::Pointer).on_press(up))
-        .child(hint_el(m, input, &["back"], "Back", false).cursor(Cursor::Pointer).on_press(back));
+        .child(
+            hint_el(m, input, &["prev"], "Up a folder", false)
+                .cursor(Cursor::Pointer)
+                .on_press(up),
+        )
+        .child(
+            hint_el(m, input, &["back"], "Back", false)
+                .cursor(Cursor::Pointer)
+                .on_press(back),
+        );
 
     let sheet = col()
         .size(m.px(1320.0), m.px(860.0))
@@ -597,8 +815,18 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &File
         .child(
             col()
                 .gap(m.px(8.0))
-                .child(text(st.ask.title).font(display_tracked(m.px(44.0), 800.0, -0.03)).color(tokens::ivory()).nowrap())
-                .child(text(st.ask.lead).font(body(m.px(20.0), 400.0)).color(tokens::text_2()).nowrap()),
+                .child(
+                    text(st.ask.title)
+                        .font(display_tracked(m.px(44.0), 800.0, -0.03))
+                        .color(tokens::ivory())
+                        .nowrap(),
+                )
+                .child(
+                    text(st.ask.lead)
+                        .font(body(m.px(20.0), 400.0))
+                        .color(tokens::text_2())
+                        .nowrap(),
+                ),
         )
         .child(
             row()
@@ -607,7 +835,13 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, st: &File
                 .min_h(0.0)
                 .gap(m.px(32.0))
                 .child(places_box)
-                .child(col().w(m.px(LIST_W)).gap(m.px(16.0)).child(line).child(list(m, input, st, now))),
+                .child(
+                    col()
+                        .w(m.px(LIST_W))
+                        .gap(m.px(16.0))
+                        .child(line)
+                        .child(list(m, input, st, now)),
+                ),
         )
         .child(hints);
     overlay(m, assets, false, sheet, |_| {})
@@ -618,15 +852,28 @@ mod tests {
     use super::*;
 
     fn place(path: &str, label: &str) -> PickerPlace {
-        PickerPlace { id: path.into(), label: label.into(), path: path.into(), kind: PickerPlaceKind::Home, space: None }
+        PickerPlace {
+            id: path.into(),
+            label: label.into(),
+            path: path.into(),
+            kind: PickerPlaceKind::Home,
+            space: None,
+        }
     }
 
     #[test]
     fn crumbs_start_at_the_deepest_place() {
-        let places = [place("/", "Disk"), place("/u/a", "Home"), place("/u/a/Music", "Music")];
+        let places = [
+            place("/", "Disk"),
+            place("/u/a", "Home"),
+            place("/u/a/Music", "Music"),
+        ];
         assert_eq!(place_of(Path::new("/u/a/Music/x"), &places), Some(2));
         assert_eq!(place_of(Path::new("/u/ab"), &places), Some(0));
-        assert_eq!(crumbs(Path::new("/u/a/b/c"), Some(&places[1])), ["Home", "b", "c"]);
+        assert_eq!(
+            crumbs(Path::new("/u/a/b/c"), Some(&places[1])),
+            ["Home", "b", "c"]
+        );
         assert_eq!(crumbs(Path::new("/u/a"), None), ["u", "a"]);
     }
 

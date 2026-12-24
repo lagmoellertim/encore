@@ -1,9 +1,9 @@
+use crate::backend::events::AppHandle;
 use crate::error::AppError;
 use crate::singing::{SingSession, SingSessionResult, SingSlotConfig};
 use crate::state::AppState;
 use encore_core::{compute_timeline, SingTimeline, Song};
 use std::sync::Arc;
-use crate::backend::events::AppHandle;
 pub async fn sing_session_start(
     app: AppHandle,
     state: &AppState,
@@ -75,10 +75,7 @@ async fn seek_player(state: &AppState, position_ms: f64) {
         }
     }
 }
-pub async fn sing_session_seek(
-    state: &AppState,
-    position_ms: f64,
-) -> Result<(), AppError> {
+pub async fn sing_session_seek(state: &AppState, position_ms: f64) -> Result<(), AppError> {
     seek_player(&state, position_ms).await;
 
     let mut session_guard = state.sing_session.lock();
@@ -97,10 +94,7 @@ pub fn validate_key_shift(key_shift: i32) -> Result<(), AppError> {
     }
     Ok(())
 }
-pub async fn sing_session_set_key(
-    state: &AppState,
-    key_shift: i32,
-) -> Result<(), AppError> {
+pub async fn sing_session_set_key(state: &AppState, key_shift: i32) -> Result<(), AppError> {
     validate_key_shift(key_shift)?;
 
     {
@@ -158,10 +152,7 @@ pub async fn sing_session_restart(state: &AppState) -> Result<(), AppError> {
         ))
     }
 }
-pub async fn result_get(
-    state: &AppState,
-    id: String,
-) -> Result<SingSessionResult, AppError> {
+pub async fn result_get(state: &AppState, id: String) -> Result<SingSessionResult, AppError> {
     state
         .session_results
         .lock()

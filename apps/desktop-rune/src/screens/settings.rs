@@ -2,25 +2,27 @@
 //! `MicPageView.tsx` and the kit pieces they use (`SideNav`, `SettingRow`, `Slider`, `Picker`, `Stepper`, `Toggle`,
 //! `MicColorGrid`), with `settings.css` and `kit.css`. Px at 1920×1080.
 
-use crate::design::kit::MouseEnter;
-use crate::design::motion;
 use crate::app::EncoreApp;
 use crate::backend::commands::library::LibraryFolderInfo;
-use crate::backend::mics::{Mic, MicColor, MicStatus};
 use crate::backend::commands::picker::PickerPlaceKind;
+use crate::backend::mics::{Mic, MicColor, MicStatus};
+use crate::backend::window::Placing;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
-use crate::design::kit::{icon_stroke, hint_el, icon, screen_frame, stage_shell};
-use crate::design::stage::{StageMetrics, stage_w};
-use crate::design::tokens::{self, body, display_tracked, hex, hexa, lh, mic_color, overline, R_CARD, R_L, R_PILL, R_XL};
+use crate::design::kit::MouseEnter;
+use crate::design::kit::{hint_el, icon, icon_stroke, screen_frame, stage_shell};
+use crate::design::motion;
+use crate::design::stage::{stage_w, StageMetrics};
+use crate::design::tokens::{
+    self, body, display_tracked, hex, hexa, lh, mic_color, overline, R_CARD, R_L, R_PILL, R_XL,
+};
 use crate::input::{Direction, InputState, SemanticAction};
-use crate::screens::{about_cards, update_row};
 use crate::screens::file_picker::{self, Ask};
 use crate::screens::mic_setup;
 use crate::screens::plugins_section::{self, PluginsState};
 use crate::screens::vocal_splitting::{self, Vocal};
+use crate::screens::{about_cards, update_row};
 use crate::shell::{ShellAction, ToastKind};
-use crate::backend::window::Placing;
 use encore_store::{LaneMode, SettingsPatch};
 use rune::{col, el, row, text, Cursor, El};
 use std::collections::HashMap;
@@ -41,13 +43,37 @@ pub fn rows_w() -> f32 {
 
 /// `SECTIONS`: label, icon, help.
 const SECTIONS: [(&str, &str, &str); 7] = [
-    ("Mics", "mic", "Your mics: add them, set their color and level, and calibrate their latency."),
-    ("Audio", "speaker", "How loud the music, the guide vocal and the menu sounds are."),
-    ("Gameplay", "star", "Lanes and the messages you see while singing."),
+    (
+        "Mics",
+        "mic",
+        "Your mics: add them, set their color and level, and calibrate their latency.",
+    ),
+    (
+        "Audio",
+        "speaker",
+        "How loud the music, the guide vocal and the menu sounds are.",
+    ),
+    (
+        "Gameplay",
+        "star",
+        "Lanes and the messages you see while singing.",
+    ),
     ("Display", "display", "Music videos, the window and motion."),
-    ("Library", "folder", "The folders your songs come from. The app's default folder is ~/Music/Encore."),
-    ("Plugins", "plug", "Programs that add to the app. Install them from a zip, then turn them on."),
-    ("About", "info", "The app's version, what's new, and the people and software behind Encore."),
+    (
+        "Library",
+        "folder",
+        "The folders your songs come from. The app's default folder is ~/Music/Encore.",
+    ),
+    (
+        "Plugins",
+        "plug",
+        "Programs that add to the app. Install them from a zip, then turn them on.",
+    ),
+    (
+        "About",
+        "info",
+        "The app's version, what's new, and the people and software behind Encore.",
+    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,7 +101,11 @@ pub struct RowInfo {
 
 impl RowInfo {
     pub fn new(label: impl Into<String>, help: impl Into<String>, kind: Kind) -> Self {
-        Self { label: label.into(), help: help.into(), kind }
+        Self {
+            label: label.into(),
+            help: help.into(),
+            kind,
+        }
     }
 }
 
@@ -129,7 +159,10 @@ impl SettingsState {
 
     /// The rows' scroller: a new one, from the top, for every section and page.
     fn scroller(&self) -> String {
-        format!("settings_{}_{:?}_{:?}", self.section, self.active_mic, self.plugins.page)
+        format!(
+            "settings_{}_{:?}_{:?}",
+            self.section, self.active_mic, self.plugins.page
+        )
     }
 }
 
@@ -152,7 +185,8 @@ pub fn poll(app: &mut EncoreApp) {
     }
     if on {
         // Moving to a row brings it into view; hovering and the mouse never scroll
-        let (scroller, row) = vocal_splitting::place(app).unwrap_or_else(|| (app.settings_ui.scroller(), app.settings_ui.row()));
+        let (scroller, row) = vocal_splitting::place(app)
+            .unwrap_or_else(|| (app.settings_ui.scroller(), app.settings_ui.row()));
         let st = &mut app.settings_ui;
         let at = format!("{scroller} {:?} {row}", st.zone);
         if st.shown != at {
@@ -175,7 +209,10 @@ pub fn poll(app: &mut EncoreApp) {
 pub fn on_mics(app: &mut EncoreApp, mics: Vec<Mic>) {
     let st = &mut app.settings_ui;
     st.mics = mics;
-    if st.active_mic.is_some_and(|n| !st.mics.iter().any(|m| m.number == n)) {
+    if st
+        .active_mic
+        .is_some_and(|n| !st.mics.iter().any(|m| m.number == n))
+    {
         st.active_mic = None;
     }
 }
@@ -199,7 +236,11 @@ pub fn on_level(app: &mut EncoreApp, number: u32, rms: f32) {
 
 /// `meterLevel`: −50 dB to −6 dB.
 pub fn meter(rms: f32) -> f32 {
-    if rms > 0.0 { ((20.0 * rms.log10() + 50.0) / 44.0).clamp(0.0, 1.0) } else { 0.0 }
+    if rms > 0.0 {
+        ((20.0 * rms.log10() + 50.0) / 44.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Focuses a row of the mic list.
@@ -245,7 +286,9 @@ fn folder_path(raw: &str) -> (String, String) {
         }
     }
     let sep = if p.contains('\\') { '\\' } else { '/' };
-    let Some(k) = p.rfind(sep) else { return (String::new(), p) };
+    let Some(k) = p.rfind(sep) else {
+        return (String::new(), p);
+    };
     let mut parent = p[..=k].to_string();
     let name = p[k + 1..].to_string();
     if parent.chars().count() > 28 {
@@ -253,7 +296,11 @@ fn folder_path(raw: &str) -> (String, String) {
         let parts: Vec<&str> = parent.split(sep).filter(|s| !s.is_empty()).collect();
         let s = sep.to_string();
         if parts.len() >= 2 {
-            let head = format!("{}{}", if abs { s.as_str() } else { "" }, parts[..2].join(&s));
+            let head = format!(
+                "{}{}",
+                if abs { s.as_str() } else { "" },
+                parts[..2].join(&s)
+            );
             parent = if head.chars().count() < 24 {
                 format!("{head}{sep}…{sep}")
             } else {
@@ -303,7 +350,12 @@ enum AudioRow {
 }
 
 fn audio_rows(app: &EncoreApp) -> Vec<AudioRow> {
-    let mut v = vec![AudioRow::Music, AudioRow::Preview, AudioRow::Singers, AudioRow::Ui];
+    let mut v = vec![
+        AudioRow::Music,
+        AudioRow::Preview,
+        AudioRow::Singers,
+        AudioRow::Ui,
+    ];
     if has_vocal_splitting(app) {
         v.push(AudioRow::VocalSplitting);
     }
@@ -312,9 +364,18 @@ fn audio_rows(app: &EncoreApp) -> Vec<AudioRow> {
 
 /// About's cards. The Updates row stands before them, and is focusable when it has an action.
 const ABOUT_ROWS: [(&str, &str); 3] = [
-    ("What's new", "What changed in each version of Encore, newest first."),
-    ("Credits", "The people who made Encore and helped along the way."),
-    ("Licences", "Encore is free software. These are the licences of the software it is built with."),
+    (
+        "What's new",
+        "What changed in each version of Encore, newest first.",
+    ),
+    (
+        "Credits",
+        "The people who made Encore and helped along the way.",
+    ),
+    (
+        "Licences",
+        "Encore is free software. These are the licences of the software it is built with.",
+    ),
 ];
 
 fn section_rows(app: &EncoreApp, sec: usize) -> Vec<RowInfo> {
@@ -442,7 +503,9 @@ fn is_value_row(app: &EncoreApp, row: usize) -> bool {
     let st = &app.settings_ui;
     match st.section {
         MICS if st.active_mic.is_some() => (1..=3).contains(&row),
-        AUDIO => audio_rows(app).get(row).is_some_and(|r| *r != AudioRow::VocalSplitting),
+        AUDIO => audio_rows(app)
+            .get(row)
+            .is_some_and(|r| *r != AudioRow::VocalSplitting),
         GAMEPLAY => row == 0,
         DISPLAY => row == 1,
         _ => false,
@@ -451,7 +514,8 @@ fn is_value_row(app: &EncoreApp, row: usize) -> bool {
 
 fn active_mic(app: &EncoreApp) -> Option<Mic> {
     let st = &app.settings_ui;
-    st.active_mic.and_then(|n| st.mics.iter().find(|m| m.number == n).cloned())
+    st.active_mic
+        .and_then(|n| st.mics.iter().find(|m| m.number == n).cloned())
 }
 
 // ------------------------------------------------------------------------------------------------- actions
@@ -497,7 +561,8 @@ fn save(app: &mut EncoreApp, patch: SettingsPatch) {
     app.backend.settings_patch(patch);
     // The UI sounds slider is heard at its new volume
     if sfx {
-        app.backend.play_ui_sound(encore_audio::UiSoundKind::Navigate);
+        app.backend
+            .play_ui_sound(encore_audio::UiSoundKind::Navigate);
     }
 }
 
@@ -549,9 +614,15 @@ fn set_mic_gain(app: &mut EncoreApp, g: f64) {
 
 fn set_mic_latency(app: &mut EncoreApp, ms: i64) {
     if let Some(m) = active_mic(app) {
-        app.backend.settings_mic_latency(&m.device_id, ms, m.calibrated);
+        app.backend
+            .settings_mic_latency(&m.device_id, ms, m.calibrated);
         let dev = m.device_id.clone();
-        for x in app.settings_ui.mics.iter_mut().filter(|x| x.device_id == dev) {
+        for x in app
+            .settings_ui
+            .mics
+            .iter_mut()
+            .filter(|x| x.device_id == dev)
+        {
             x.latency_ms = ms;
         }
     }
@@ -579,20 +650,55 @@ fn change_value(app: &mut EncoreApp, delta: i32) {
             }
         }
         AUDIO => match audio_rows(app).get(row) {
-            Some(AudioRow::Music) => save(app, SettingsPatch { music_volume: Some(step(s.music_volume)), ..Default::default() }),
-            Some(AudioRow::Preview) => save(app, SettingsPatch { preview_volume: Some(step(s.preview_volume)), ..Default::default() }),
-            Some(AudioRow::Singers) => save(app, SettingsPatch { voice_volume: Some(step(s.voice_volume)), ..Default::default() }),
-            Some(AudioRow::Ui) => save(app, SettingsPatch { ui_sfx_volume: Some(step(s.ui_sfx_volume)), ..Default::default() }),
+            Some(AudioRow::Music) => save(
+                app,
+                SettingsPatch {
+                    music_volume: Some(step(s.music_volume)),
+                    ..Default::default()
+                },
+            ),
+            Some(AudioRow::Preview) => save(
+                app,
+                SettingsPatch {
+                    preview_volume: Some(step(s.preview_volume)),
+                    ..Default::default()
+                },
+            ),
+            Some(AudioRow::Singers) => save(
+                app,
+                SettingsPatch {
+                    voice_volume: Some(step(s.voice_volume)),
+                    ..Default::default()
+                },
+            ),
+            Some(AudioRow::Ui) => save(
+                app,
+                SettingsPatch {
+                    ui_sfx_volume: Some(step(s.ui_sfx_volume)),
+                    ..Default::default()
+                },
+            ),
             _ => {}
         },
         GAMEPLAY if row == 0 => {
-            let next = if s.lane_mode == LaneMode::Mic { LaneMode::Part } else { LaneMode::Mic };
-            save(app, SettingsPatch { lane_mode: Some(next), ..Default::default() });
+            let next = if s.lane_mode == LaneMode::Mic {
+                LaneMode::Part
+            } else {
+                LaneMode::Mic
+            };
+            save(
+                app,
+                SettingsPatch {
+                    lane_mode: Some(next),
+                    ..Default::default()
+                },
+            );
         }
         DISPLAY if row == 1 => {
             // Windowed is on the left, no wrap: each change resizes the window.
             let was = Placing::of(&s);
-            let next = (was.index() as i32 + delta.signum() as i32).clamp(0, Placing::ALL.len() as i32 - 1);
+            let next = (was.index() as i32 + delta.signum() as i32)
+                .clamp(0, Placing::ALL.len() as i32 - 1);
             let next = Placing::ALL[next as usize];
             if next != was {
                 save(app, next.patch());
@@ -607,11 +713,41 @@ fn revert(app: &mut EncoreApp, was: Adjust) {
         Adjust::Color(c) => set_mic_color(app, c),
         Adjust::Gain(g) => set_mic_gain(app, g),
         Adjust::Latency(ms) => set_mic_latency(app, ms),
-        Adjust::Music(v) => save(app, SettingsPatch { music_volume: Some(v), ..Default::default() }),
-        Adjust::Preview(v) => save(app, SettingsPatch { preview_volume: Some(v), ..Default::default() }),
-        Adjust::Singers(v) => save(app, SettingsPatch { voice_volume: Some(v), ..Default::default() }),
-        Adjust::Ui(v) => save(app, SettingsPatch { ui_sfx_volume: Some(v), ..Default::default() }),
-        Adjust::Lanes(v) => save(app, SettingsPatch { lane_mode: Some(v), ..Default::default() }),
+        Adjust::Music(v) => save(
+            app,
+            SettingsPatch {
+                music_volume: Some(v),
+                ..Default::default()
+            },
+        ),
+        Adjust::Preview(v) => save(
+            app,
+            SettingsPatch {
+                preview_volume: Some(v),
+                ..Default::default()
+            },
+        ),
+        Adjust::Singers(v) => save(
+            app,
+            SettingsPatch {
+                voice_volume: Some(v),
+                ..Default::default()
+            },
+        ),
+        Adjust::Ui(v) => save(
+            app,
+            SettingsPatch {
+                ui_sfx_volume: Some(v),
+                ..Default::default()
+            },
+        ),
+        Adjust::Lanes(v) => save(
+            app,
+            SettingsPatch {
+                lane_mode: Some(v),
+                ..Default::default()
+            },
+        ),
         Adjust::Window(v) => save(app, v.patch()),
     }
 }
@@ -619,7 +755,13 @@ fn revert(app: &mut EncoreApp, was: Adjust) {
 /// `moveColorGrid`: 12 columns, one row per shade; taken colours are stepped over.
 fn move_color(app: &mut EncoreApp, dir: Direction) {
     let Some(m) = active_mic(app) else { return };
-    let taken: Vec<MicColor> = app.settings_ui.mics.iter().filter(|x| x.number != m.number).map(|x| x.color).collect();
+    let taken: Vec<MicColor> = app
+        .settings_ui
+        .mics
+        .iter()
+        .filter(|x| x.number != m.number)
+        .map(|x| x.color)
+        .collect();
     let pal = MicColor::PALETTE;
     let at = pal.iter().position(|c| *c == m.color).unwrap_or(0) as i32;
     let (dx, dy) = match dir {
@@ -686,13 +828,22 @@ pub fn add_folder(app: &mut EncoreApp) {
 
 /// `handleConfirmRemoveFolder`, after its question.
 fn ask_remove_folder(app: &mut EncoreApp, idx: usize) {
-    let Some(f) = app.settings_ui.folders.get(idx) else { return };
-    let msg = format!("Remove {}? Its {} songs leave the library. The files stay on disk.", display_path(&f.path), thousands(f.song_count));
+    let Some(f) = app.settings_ui.folders.get(idx) else {
+        return;
+    };
+    let msg = format!(
+        "Remove {}? Its {} songs leave the library. The files stay on disk.",
+        display_path(&f.path),
+        thousands(f.song_count)
+    );
     let path = f.path.clone();
     dialog::confirm(app, msg, "Remove folder", move |app| {
         let path = path.clone();
         app.backend.work(
-            move |events, st| crate::backend::commands::library::remove_library_folder(events, st, path).map(|_| ()),
+            move |events, st| {
+                crate::backend::commands::library::remove_library_folder(events, st, path)
+                    .map(|_| ())
+            },
             move |app, res| match res {
                 Ok(()) => {
                     refresh(app);
@@ -710,16 +861,24 @@ fn ask_remove_folder(app: &mut EncoreApp, idx: usize) {
 
 /// `handleConfirmRemoveMic`, after its question.
 fn ask_remove_mic(app: &mut EncoreApp, number: u32) {
-    let msg = format!("Remove Mic {number}? Its color and settings are lost; the input can be added again.");
+    let msg = format!(
+        "Remove Mic {number}? Its color and settings are lost; the input can be added again."
+    );
     dialog::confirm(app, msg, "Remove mic", move |app| {
-        let at = app.settings_ui.mics.iter().position(|m| m.number == number).unwrap_or(0);
+        let at = app
+            .settings_ui
+            .mics
+            .iter()
+            .position(|m| m.number == number)
+            .unwrap_or(0);
         app.backend.work(
             move |_, st| crate::backend::commands::mics::mic_remove(st, number),
             move |app, res| match res {
                 Ok(()) => {
                     app.settings_ui.active_mic = None;
                     refresh(app);
-                    app.settings_ui.rows_mem[MICS] = at.min(app.settings_ui.mics.len().saturating_sub(1));
+                    app.settings_ui.rows_mem[MICS] =
+                        at.min(app.settings_ui.mics.len().saturating_sub(1));
                 }
                 Err(e) => tracing::warn!("Couldn't remove a mic: {e}"),
             },
@@ -755,9 +914,27 @@ fn confirm_row(app: &mut EncoreApp) {
             }
         }
         AUDIO => vocal_splitting::open(app),
-        GAMEPLAY if row == 1 => save(app, SettingsPatch { line_ratings: Some(!s.line_ratings), ..Default::default() }),
-        DISPLAY if row == 0 => save(app, SettingsPatch { video_default: Some(!s.video_default), ..Default::default() }),
-        DISPLAY if row == 2 => save(app, SettingsPatch { reduce_motion: Some(!s.reduce_motion), ..Default::default() }),
+        GAMEPLAY if row == 1 => save(
+            app,
+            SettingsPatch {
+                line_ratings: Some(!s.line_ratings),
+                ..Default::default()
+            },
+        ),
+        DISPLAY if row == 0 => save(
+            app,
+            SettingsPatch {
+                video_default: Some(!s.video_default),
+                ..Default::default()
+            },
+        ),
+        DISPLAY if row == 2 => save(
+            app,
+            SettingsPatch {
+                reduce_motion: Some(!s.reduce_motion),
+                ..Default::default()
+            },
+        ),
         LIBRARY => {
             let n = app.settings_ui.folders.len();
             if row == n {
@@ -779,12 +956,17 @@ fn confirm_row(app: &mut EncoreApp) {
 }
 
 fn switch_section(app: &mut EncoreApp, delta: i32) {
-    let next = (app.settings_ui.section as i32 + delta).clamp(0, SECTIONS.len() as i32 - 1) as usize;
+    let next =
+        (app.settings_ui.section as i32 + delta).clamp(0, SECTIONS.len() as i32 - 1) as usize;
     if next == app.settings_ui.section {
         return;
     }
     set_section(app, next);
-    app.settings_ui.zone = if section_rows(app, next).is_empty() { Zone::Nav } else { Zone::Rows };
+    app.settings_ui.zone = if section_rows(app, next).is_empty() {
+        Zone::Nav
+    } else {
+        Zone::Rows
+    };
 }
 
 /// The pointer came onto a row: it takes the focus (and its help), as a hover does on the web.
@@ -827,7 +1009,8 @@ fn nudge(app: &mut EncoreApp, idx: usize, by: i32) {
         // The arrows go round
         DISPLAY => {
             let n = Placing::ALL.len() as i32;
-            let next = (Placing::of(&app.backend.settings).index() as i32 + by.signum() as i32).rem_euclid(n);
+            let next = (Placing::of(&app.backend.settings).index() as i32 + by.signum() as i32)
+                .rem_euclid(n);
             save(app, Placing::ALL[next as usize].patch());
         }
         _ => change_value(app, by),
@@ -849,7 +1032,10 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 move_color(app, dir);
                 return;
             }
-            if zone == Zone::Rows && app.settings_ui.section == PLUGINS && matches!(dir, Direction::Left | Direction::Right) {
+            if zone == Zone::Rows
+                && app.settings_ui.section == PLUGINS
+                && matches!(dir, Direction::Left | Direction::Right)
+            {
                 if !plugins_section::step(app, dir) {
                     app.settings_ui.zone = Zone::Nav;
                 }
@@ -865,7 +1051,11 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                         let s = app.settings_ui.section as i32 + if up { -1 } else { 1 };
                         set_section(app, s.clamp(0, SECTIONS.len() as i32 - 1) as usize);
                     } else {
-                        let r = if up { row.saturating_sub(1) } else { (row + 1).min(n.saturating_sub(1)) };
+                        let r = if up {
+                            row.saturating_sub(1)
+                        } else {
+                            (row + 1).min(n.saturating_sub(1))
+                        };
                         set_row(app, r);
                     }
                 }
@@ -907,16 +1097,26 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 revert(app, was);
             } else if app.settings_ui.section == MICS && app.settings_ui.active_mic.is_some() {
                 let num = app.settings_ui.active_mic.take().unwrap_or(0);
-                let idx = app.settings_ui.mics.iter().position(|m| m.number == num).unwrap_or(0);
+                let idx = app
+                    .settings_ui
+                    .mics
+                    .iter()
+                    .position(|m| m.number == num)
+                    .unwrap_or(0);
                 set_row(app, idx);
-            } else if app.settings_ui.section == PLUGINS && zone == Zone::Rows && plugins_section::back(app) {
+            } else if app.settings_ui.section == PLUGINS
+                && zone == Zone::Rows
+                && plugins_section::back(app)
+            {
             } else if zone == Zone::Rows {
                 app.settings_ui.zone = Zone::Nav;
             } else {
                 app.dispatch(ShellAction::Back);
             }
         }
-        SemanticAction::Secondary if zone == Zone::Rows && app.settings_ui.section == LIBRARY => ask_remove_folder(app, row),
+        SemanticAction::Secondary if zone == Zone::Rows && app.settings_ui.section == LIBRARY => {
+            ask_remove_folder(app, row)
+        }
         SemanticAction::JumpPrev => switch_section(app, -1),
         SemanticAction::JumpNext => switch_section(app, 1),
         _ => {}
@@ -950,10 +1150,27 @@ pub struct Row {
 
 impl Row {
     pub fn new(m: StageMetrics, label: &str) -> Self {
-        Self::with_label(text(label).font(body(m.px(21.0), 600.0)).color(tokens::ivory()).nowrap().truncate())
+        Self::with_label(
+            text(label)
+                .font(body(m.px(21.0), 600.0))
+                .color(tokens::ivory())
+                .nowrap()
+                .truncate(),
+        )
     }
     pub fn with_label(label: El) -> Self {
-        Self { lead: None, label, sub: None, sub_el: None, control: None, detail: None, opens: false, focused: false, adjusting: false, dimmed: false }
+        Self {
+            lead: None,
+            label,
+            sub: None,
+            sub_el: None,
+            control: None,
+            detail: None,
+            opens: false,
+            focused: false,
+            adjusting: false,
+            dimmed: false,
+        }
     }
     pub fn lead(mut self, e: El) -> Self {
         self.lead = Some(e);
@@ -1009,7 +1226,13 @@ impl Row {
         }
         let mut label = col().grow(1.0).min_w(0.0).gap(m.px(4.0)).child(self.label);
         if let Some(s) = self.sub {
-            label = label.child(text(s).font(body(m.px(15.0), 500.0)).color(tokens::text_3()).nowrap().truncate());
+            label = label.child(
+                text(s)
+                    .font(body(m.px(15.0), 500.0))
+                    .color(tokens::text_3())
+                    .nowrap()
+                    .truncate(),
+            );
         }
         if let Some(e) = self.sub_el {
             label = label.child(e);
@@ -1024,7 +1247,11 @@ impl Row {
         if self.opens {
             r = r.child(icon("forward", m.px(24.0), tokens::text_4()));
         }
-        let color = if self.adjusting { tokens::text_3() } else { tokens::ivory() };
+        let color = if self.adjusting {
+            tokens::text_3()
+        } else {
+            tokens::ivory()
+        };
         r = ring(m, r, self.focused || self.adjusting, input, color);
         if self.dimmed {
             r = r.opacity(0.5);
@@ -1035,17 +1262,38 @@ impl Row {
 
 /// `.enck-row-icon`: a 48 px disc with the row's icon.
 pub fn row_icon(m: StageMetrics, name: &str, size: f32) -> El {
-    el().size(m.px(size), m.px(size)).radius(R_PILL).fill(tokens::raised_2()).center().child(icon(name, m.px(24.0), tokens::text_2()))
+    el().size(m.px(size), m.px(size))
+        .radius(R_PILL)
+        .fill(tokens::raised_2())
+        .center()
+        .child(icon(name, m.px(24.0), tokens::text_2()))
 }
 
 /// `.enck-step`: a 40 px ring with − / + or an arrow; ivory and filled while its control is adjusted.
 pub fn step(m: StageMetrics, glyph: &str, disabled: bool, lit: bool) -> El {
-    let (fill, fg) = if lit && !disabled { (tokens::ivory(), tokens::ink()) } else { (tokens::with_alpha(tokens::ink(), 0.0), tokens::text_2()) };
+    let (fill, fg) = if lit && !disabled {
+        (tokens::ivory(), tokens::ink())
+    } else {
+        (tokens::with_alpha(tokens::ink(), 0.0), tokens::text_2())
+    };
     let inner = match glyph {
         "back" | "forward" => icon_stroke(glyph, m.px(18.0), fg, 2.8),
         g => text(g).font(lh(body(m.px(20.0), 600.0), 1.0)).color(fg),
     };
-    let mut b = el().size(m.px(40.0), m.px(40.0)).radius(R_PILL).fill(fill).border(m.px(2.0), if lit && !disabled { tokens::ivory() } else { tokens::line() }).center().child(inner);
+    let mut b = el()
+        .size(m.px(40.0), m.px(40.0))
+        .radius(R_PILL)
+        .fill(fill)
+        .border(
+            m.px(2.0),
+            if lit && !disabled {
+                tokens::ivory()
+            } else {
+                tokens::line()
+            },
+        )
+        .center()
+        .child(inner);
     if disabled {
         b = b.opacity(0.3);
     }
@@ -1054,11 +1302,15 @@ pub fn step(m: StageMetrics, glyph: &str, disabled: bool, lit: bool) -> El {
 
 /// A `step` that changes row `idx` by `by` on a click.
 fn arrow(m: StageMetrics, glyph: &str, disabled: bool, lit: bool, idx: usize, by: i32) -> El {
-    let s = step(m, glyph, disabled, lit).key(format!("set_{}_{idx}", if by < 0 { "less" } else { "more" }));
+    let s = step(m, glyph, disabled, lit).key(format!(
+        "set_{}_{idx}",
+        if by < 0 { "less" } else { "more" }
+    ));
     if disabled {
         return s.on_press(|_: &mut EncoreApp| {});
     }
-    s.cursor(Cursor::Pointer).on_press(move |app: &mut EncoreApp| nudge(app, idx, by))
+    s.cursor(Cursor::Pointer)
+        .on_press(move |app: &mut EncoreApp| nudge(app, idx, by))
 }
 
 /// The value the slider of row `idx` shows.
@@ -1077,22 +1329,43 @@ fn slider_value(app: &EncoreApp, idx: usize) -> i32 {
 
 /// `.enck-value`: Encore Display 22/800, tabular.
 fn value_text(m: StageMetrics, s: &str, min_w: f32) -> El {
-    row()
-        .min_w(m.px(min_w))
-        .justify_center()
-        .child(text(s).font(tokens::tnum(lh(display_tracked(m.px(22.0), 800.0, -0.02), 1.0))).color(tokens::ivory()).nowrap())
+    row().min_w(m.px(min_w)).justify_center().child(
+        text(s)
+            .font(tokens::tnum(lh(
+                display_tracked(m.px(22.0), 800.0, -0.02),
+                1.0,
+            )))
+            .color(tokens::ivory())
+            .nowrap(),
+    )
 }
 
 /// The adjusting ring around a control (`.is-adjusting`: outline 3 px ivory, 6 px off, scale 1.04).
 fn adjust_ring(m: StageMetrics, e: El, adjusting: bool) -> El {
     motion::scaling(e, 0.15)
         .radius(R_PILL)
-        .outline(m.px(3.0), m.px(6.0), if adjusting { tokens::ivory() } else { tokens::TRANSPARENT })
+        .outline(
+            m.px(3.0),
+            m.px(6.0),
+            if adjusting {
+                tokens::ivory()
+            } else {
+                tokens::TRANSPARENT
+            },
+        )
         .scale(if adjusting { 1.04 } else { 1.0 })
 }
 
 /// `Slider`: − [track] + value.
-fn slider(m: StageMetrics, v: i32, min: i32, max: i32, label: String, adjusting: bool, idx: usize) -> El {
+fn slider(
+    m: StageMetrics,
+    v: i32,
+    min: i32,
+    max: i32,
+    label: String,
+    adjusting: bool,
+    idx: usize,
+) -> El {
     let frac = ((v - min) as f32 / (max - min) as f32).clamp(0.0, 1.0);
     let tw = 220.0;
     let track = el()
@@ -1106,9 +1379,28 @@ fn slider(m: StageMetrics, v: i32, min: i32, max: i32, label: String, adjusting:
                 nudge(app, idx, by);
             }
         })
-        .child(el().absolute(0.0, m.px(11.0)).size(m.px(tw), m.px(6.0)).radius(m.px(3.0)).fill(tokens::raised_2()))
-        .child(motion::sliding(el().key("fill").absolute(0.0, m.px(11.0)).size(m.px(tw * frac), m.px(6.0)).radius(m.px(3.0)).fill(tokens::ivory()), 0.15))
-        .child(motion::sliding(el().key("thumb").absolute(m.px(tw * frac - 9.0), m.px(5.0)).size(m.px(18.0), m.px(18.0)).radius(R_PILL).fill(tokens::ivory()), 0.15));
+        .child(
+            el().absolute(0.0, m.px(11.0))
+                .size(m.px(tw), m.px(6.0))
+                .radius(m.px(3.0))
+                .fill(tokens::raised_2()),
+        )
+        .child(motion::sliding(
+            el().key("fill")
+                .absolute(0.0, m.px(11.0))
+                .size(m.px(tw * frac), m.px(6.0))
+                .radius(m.px(3.0))
+                .fill(tokens::ivory()),
+            0.15,
+        ))
+        .child(motion::sliding(
+            el().key("thumb")
+                .absolute(m.px(tw * frac - 9.0), m.px(5.0))
+                .size(m.px(18.0), m.px(18.0))
+                .radius(R_PILL)
+                .fill(tokens::ivory()),
+            0.15,
+        ));
     let c = row()
         .center_y()
         .gap(m.px(10.0))
@@ -1123,20 +1415,46 @@ fn slider(m: StageMetrics, v: i32, min: i32, max: i32, label: String, adjusting:
 pub fn picker(m: StageMetrics, options: &[&str], i: usize, adjusting: bool, idx: usize) -> El {
     let mut dots = row().gap(m.px(5.0));
     for j in 0..options.len() {
-        dots = dots.child(el().size(m.px(6.0), m.px(6.0)).radius(R_PILL).fill(if j == i { tokens::ivory() } else { tokens::raised_2() }));
+        dots = dots.child(
+            el().size(m.px(6.0), m.px(6.0))
+                .radius(R_PILL)
+                .fill(if j == i {
+                    tokens::ivory()
+                } else {
+                    tokens::raised_2()
+                }),
+        );
     }
     let val = col()
         .min_w(m.px(168.0))
         .center()
         .gap(m.px(6.0))
-        .child(text(options[i]).font(display_tracked(m.px(21.0), 800.0, -0.02)).color(tokens::ivory()).nowrap())
+        .child(
+            text(options[i])
+                .font(display_tracked(m.px(21.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
+        )
         .child(dots);
-    let c = row().center_y().gap(m.px(10.0)).child(arrow(m, "back", false, adjusting, idx, -1)).child(val).child(arrow(m, "forward", false, adjusting, idx, 1));
+    let c = row()
+        .center_y()
+        .gap(m.px(10.0))
+        .child(arrow(m, "back", false, adjusting, idx, -1))
+        .child(val)
+        .child(arrow(m, "forward", false, adjusting, idx, 1));
     adjust_ring(m, c, adjusting)
 }
 
 /// `Stepper`: − value +.
-fn stepper(m: StageMetrics, label: &str, v: i64, min: i64, max: i64, adjusting: bool, idx: usize) -> El {
+fn stepper(
+    m: StageMetrics,
+    label: &str,
+    v: i64,
+    min: i64,
+    max: i64,
+    adjusting: bool,
+    idx: usize,
+) -> El {
     let c = row()
         .center_y()
         .gap(m.px(10.0))
@@ -1148,10 +1466,29 @@ fn stepper(m: StageMetrics, label: &str, v: i64, min: i64, max: i64, adjusting: 
 
 /// `Toggle`: a 104 × 40 pill with a knob, ivory when on.
 pub fn toggle(m: StageMetrics, on: bool) -> El {
-    let knob = el().size(m.px(28.0), m.px(28.0)).radius(R_PILL).fill(if on { tokens::ink() } else { tokens::text_3() });
-    let label = text(if on { "On" } else { "Off" }).font(body(m.px(15.0), 700.0)).color(if on { tokens::ink() } else { tokens::text_3() });
-    let mut t = row().size(m.px(104.0), m.px(40.0)).px(m.px(6.0)).radius(R_PILL).fill(if on { tokens::ivory() } else { tokens::raised_2() }).center_y().gap(m.px(10.0));
-    t = if on { t.justify_end().child(label).child(knob) } else { t.child(knob).child(label) };
+    let knob = el()
+        .size(m.px(28.0), m.px(28.0))
+        .radius(R_PILL)
+        .fill(if on { tokens::ink() } else { tokens::text_3() });
+    let label = text(if on { "On" } else { "Off" })
+        .font(body(m.px(15.0), 700.0))
+        .color(if on { tokens::ink() } else { tokens::text_3() });
+    let mut t = row()
+        .size(m.px(104.0), m.px(40.0))
+        .px(m.px(6.0))
+        .radius(R_PILL)
+        .fill(if on {
+            tokens::ivory()
+        } else {
+            tokens::raised_2()
+        })
+        .center_y()
+        .gap(m.px(10.0));
+    t = if on {
+        t.justify_end().child(label).child(knob)
+    } else {
+        t.child(knob).child(label)
+    };
     t
 }
 
@@ -1161,23 +1498,40 @@ pub fn mic_tag(m: StageMetrics, mic: &Mic, size: f32) -> El {
     let missing = mic.status == MicStatus::Missing;
     let mut t = el().size(m.px(size), m.px(size)).radius(R_PILL).center();
     t = if missing {
-        t.border(m.px(2.0), tokens::line()).border_dash(m.px(5.0), m.px(4.0))
+        t.border(m.px(2.0), tokens::line())
+            .border_dash(m.px(5.0), m.px(4.0))
     } else {
         t.fill(mic_color(&color_key(mic.color)))
     };
     if mic.status == MicStatus::NeedsIdentifying {
-        t = el().size(m.px(size), m.px(size)).center().child(motion::ident_ring(m, mic_color(&color_key(mic.color)), size)).child(t.absolute(0.0, 0.0));
+        t = el()
+            .size(m.px(size), m.px(size))
+            .center()
+            .child(motion::ident_ring(
+                m,
+                mic_color(&color_key(mic.color)),
+                size,
+            ))
+            .child(t.absolute(0.0, 0.0));
     }
     t.child(
         text(mic.number.to_string())
             .font(lh(display_tracked(m.px(fs), 800.0, -0.02), 1.0))
-            .color(if missing { tokens::text_3() } else { tokens::ink() }),
+            .color(if missing {
+                tokens::text_3()
+            } else {
+                tokens::ink()
+            }),
     )
 }
 
 /// `Notice`: a warning or note with its icon.
 pub fn notice(m: StageMetrics, warn: bool, msg: &str) -> El {
-    let c = if warn { hex("#FFC23D") } else { tokens::text_2() };
+    let c = if warn {
+        hex("#FFC23D")
+    } else {
+        tokens::text_2()
+    };
     row()
         .gap(m.px(10.0))
         .center_y()
@@ -1186,12 +1540,23 @@ pub fn notice(m: StageMetrics, warn: bool, msg: &str) -> El {
 }
 
 pub fn level_bar(m: StageMetrics, w: Option<f32>, h: f32, level: f32, color: rune::Color) -> El {
-    let mut b = el().h(m.px(h)).radius(R_PILL).fill(tokens::raised_2()).clip_rounded(m.px(h / 2.0));
+    let mut b = el()
+        .h(m.px(h))
+        .radius(R_PILL)
+        .fill(tokens::raised_2())
+        .clip_rounded(m.px(h / 2.0));
     b = match w {
         Some(w) => b.w(m.px(w)),
         None => b.w_full(),
     };
-    b.child(motion::levelling(el().key("level"), 0.075).absolute(0.0, 0.0).h_full().w_frac(level.clamp(0.0, 1.0)).radius(R_PILL).fill(color))
+    b.child(
+        motion::levelling(el().key("level"), 0.075)
+            .absolute(0.0, 0.0)
+            .h_full()
+            .w_frac(level.clamp(0.0, 1.0))
+            .radius(R_PILL)
+            .fill(color),
+    )
 }
 
 // ------------------------------------------------------------------------------------------------- sections
@@ -1206,14 +1571,32 @@ fn mics_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>) -> Vec<E
     }
     for (i, mic) in st.mics.iter().enumerate() {
         let lvl = st.levels.get(&mic.number).copied().unwrap_or(0.0);
-        let mut detail = col()
-            .items_end()
-            .gap(m.px(10.0))
-            .child(text(format!("{} · Input {}", mic.device_name, mic.channel)).font(body(m.px(21.0), 400.0)).color(tokens::text_2()).nowrap());
+        let mut detail = col().items_end().gap(m.px(10.0)).child(
+            text(format!("{} · Input {}", mic.device_name, mic.channel))
+                .font(body(m.px(21.0), 400.0))
+                .color(tokens::text_2())
+                .nowrap(),
+        );
         detail = match mic.status {
-            MicStatus::Missing => detail.child(text("Not connected").font(body(m.px(21.0), 500.0)).color(tokens::text_4()).nowrap()),
-            MicStatus::NeedsIdentifying => detail.child(text("Needs identifying").font(body(m.px(21.0), 700.0)).color(hex("#FFC23D")).nowrap()),
-            MicStatus::Connected => detail.child(level_bar(m, Some(240.0), 10.0, lvl, mic_color(&color_key(mic.color)))),
+            MicStatus::Missing => detail.child(
+                text("Not connected")
+                    .font(body(m.px(21.0), 500.0))
+                    .color(tokens::text_4())
+                    .nowrap(),
+            ),
+            MicStatus::NeedsIdentifying => detail.child(
+                text("Needs identifying")
+                    .font(body(m.px(21.0), 700.0))
+                    .color(hex("#FFC23D"))
+                    .nowrap(),
+            ),
+            MicStatus::Connected => detail.child(level_bar(
+                m,
+                Some(240.0),
+                10.0,
+                lvl,
+                mic_color(&color_key(mic.color)),
+            )),
         };
         out.push(
             Row::new(m, &format!("Mic {}", mic.number))
@@ -1224,8 +1607,19 @@ fn mics_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>) -> Vec<E
                 .build(m, input, i),
         );
     }
-    let plus = el().size(m.px(56.0), m.px(56.0)).radius(R_PILL).fill(tokens::raised_2()).center().child(icon("plus", m.px(28.0), tokens::text_2()));
-    out.push(Row::new(m, "Add a mic").lead(plus).opens().state(focus == Some(n), false).build(m, input, n));
+    let plus = el()
+        .size(m.px(56.0), m.px(56.0))
+        .radius(R_PILL)
+        .fill(tokens::raised_2())
+        .center()
+        .child(icon("plus", m.px(28.0), tokens::text_2()));
+    out.push(
+        Row::new(m, "Add a mic")
+            .lead(plus)
+            .opens()
+            .state(focus == Some(n), false)
+            .build(m, input, n),
+    );
     let connected = st.mics.iter().any(|x| x.status != MicStatus::Missing);
     out.push(
         Row::new(m, "Calibrate latency")
@@ -1237,9 +1631,23 @@ fn mics_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>) -> Vec<E
     out
 }
 
-fn mic_page(m: StageMetrics, app: &EncoreApp, mic: &Mic, focus: Option<usize>, adj: Option<usize>) -> Vec<El> {
+fn mic_page(
+    m: StageMetrics,
+    app: &EncoreApp,
+    mic: &Mic,
+    focus: Option<usize>,
+    adj: Option<usize>,
+) -> Vec<El> {
     let input = &app.input;
-    let level = if mic.status == MicStatus::Connected { app.settings_ui.levels.get(&mic.number).copied().unwrap_or(0.0) } else { 0.0 };
+    let level = if mic.status == MicStatus::Connected {
+        app.settings_ui
+            .levels
+            .get(&mic.number)
+            .copied()
+            .unwrap_or(0.0)
+    } else {
+        0.0
+    };
     let status = match mic.status {
         MicStatus::Missing => " · Not connected",
         MicStatus::NeedsIdentifying => " · Needs identifying",
@@ -1253,13 +1661,21 @@ fn mic_page(m: StageMetrics, app: &EncoreApp, mic: &Mic, focus: Option<usize>, a
         .child(mic_tag(m, mic, 72.0))
         .child(
             col()
-                .child(text(format!("Mic {}", mic.number)).font(lh(display_tracked(m.px(44.0), 800.0, -0.035), 1.05)).color(tokens::ivory()).nowrap())
                 .child(
-                    text(format!("{} · Input {}{status}", mic.device_name, mic.channel))
-                        .font(body(m.px(21.0), 500.0))
-                        .color(tokens::text_2())
-                        .nowrap()
-                        .mt(m.px(6.0)),
+                    text(format!("Mic {}", mic.number))
+                        .font(lh(display_tracked(m.px(44.0), 800.0, -0.035), 1.05))
+                        .color(tokens::ivory())
+                        .nowrap(),
+                )
+                .child(
+                    text(format!(
+                        "{} · Input {}{status}",
+                        mic.device_name, mic.channel
+                    ))
+                    .font(body(m.px(21.0), 500.0))
+                    .color(tokens::text_2())
+                    .nowrap()
+                    .mt(m.px(6.0)),
                 ),
         );
     let color = mic_color(&color_key(mic.color));
@@ -1273,50 +1689,120 @@ fn mic_page(m: StageMetrics, app: &EncoreApp, mic: &Mic, focus: Option<usize>, a
         .center_y()
         .gap(m.px(12.0))
         .child(el().size(m.px(30.0), m.px(30.0)).radius(R_PILL).fill(color))
-        .child(text(color_name(mic.color)).font(display_tracked(m.px(21.0), 800.0, -0.02)).color(tokens::ivory()).nowrap());
+        .child(
+            text(color_name(mic.color))
+                .font(display_tracked(m.px(21.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     if open {
         chip = chip.outline(m.px(3.0), m.px(4.0), tokens::ivory());
     }
     let gain = (mic.gain * 100.0).round() as i32;
     let echo = mic.calibrated && mic.latency_ms > 40;
-    let cal = if echo { "Calibrated · Echo likely" } else if mic.calibrated { "Calibrated" } else { "Not calibrated" };
+    let cal = if echo {
+        "Calibrated · Echo likely"
+    } else if mic.calibrated {
+        "Calibrated"
+    } else {
+        "Not calibrated"
+    };
     let latency = row()
         .center_y()
         .gap(m.px(16.0))
-        .child(text(cal).font(body(m.px(21.0), 500.0)).color(if echo { tokens::text_2() } else { tokens::text_4() }).nowrap())
-        .child(stepper(m, &format!("{} ms", mic.latency_ms), mic.latency_ms, 0, 300, adj == Some(3), 3));
-    let danger = Row::with_label(text("Remove mic").font(body(m.px(21.0), 600.0)).color(hex("#FF6B4A")).nowrap())
-        .lead(row_icon(m, "trash", 48.0))
-        .state(focus == Some(4), false)
-        .build(m, input, 4);
+        .child(
+            text(cal)
+                .font(body(m.px(21.0), 500.0))
+                .color(if echo {
+                    tokens::text_2()
+                } else {
+                    tokens::text_4()
+                })
+                .nowrap(),
+        )
+        .child(stepper(
+            m,
+            &format!("{} ms", mic.latency_ms),
+            mic.latency_ms,
+            0,
+            300,
+            adj == Some(3),
+            3,
+        ));
+    let danger = Row::with_label(
+        text("Remove mic")
+            .font(body(m.px(21.0), 600.0))
+            .color(hex("#FF6B4A"))
+            .nowrap(),
+    )
+    .lead(row_icon(m, "trash", 48.0))
+    .state(focus == Some(4), false)
+    .build(m, input, 4);
     vec![
         head,
         level_bar(m, None, 12.0, level, color).mb(m.px(12.0)),
         Row::new(m, "Input")
-            .detail(text(format!("{} · Input {}", mic.device_name, mic.channel)).font(body(m.px(16.0), 500.0)).color(tokens::text_3()).nowrap())
+            .detail(
+                text(format!("{} · Input {}", mic.device_name, mic.channel))
+                    .font(body(m.px(16.0), 500.0))
+                    .color(tokens::text_3())
+                    .nowrap(),
+            )
             .opens()
             .state(focus == Some(0), false)
             .build(m, input, 0),
-        Row::new(m, "Color").control(chip).state(focus == Some(1), open).build(m, input, 1),
-        Row::new(m, "Input level").control(slider(m, gain, 10, 200, format!("{gain}%"), adj == Some(2), 2)).state(focus == Some(2), adj == Some(2)).build(m, input, 2),
-        Row::new(m, "Latency").control(latency).state(focus == Some(3), adj == Some(3)).build(m, input, 3),
+        Row::new(m, "Color")
+            .control(chip)
+            .state(focus == Some(1), open)
+            .build(m, input, 1),
+        Row::new(m, "Input level")
+            .control(slider(
+                m,
+                gain,
+                10,
+                200,
+                format!("{gain}%"),
+                adj == Some(2),
+                2,
+            ))
+            .state(focus == Some(2), adj == Some(2))
+            .build(m, input, 2),
+        Row::new(m, "Latency")
+            .control(latency)
+            .state(focus == Some(3), adj == Some(3))
+            .build(m, input, 3),
         danger,
     ]
 }
 
 /// The colour grid under the Color row's chip (`.enck-colorpop`), drawn over the rows after it.
 fn color_pop(m: StageMetrics, mic: &Mic, mics: &[Mic], right: f32, top: f32) -> El {
-    let taken: Vec<MicColor> = mics.iter().filter(|x| x.number != mic.number).map(|x| x.color).collect();
+    let taken: Vec<MicColor> = mics
+        .iter()
+        .filter(|x| x.number != mic.number)
+        .map(|x| x.color)
+        .collect();
     let mut grid = col().gap(m.px(14.0));
     for r in 0..3 {
         let mut line = row().gap(m.px(14.0));
         for c in 0..12 {
             let col_c = MicColor::PALETTE[r * 12 + c];
-            let mut dot = motion::scaling(el(), 0.12).size(m.px(44.0), m.px(44.0)).radius(R_PILL).fill(mic_color(&color_key(col_c)));
+            let mut dot = motion::scaling(el(), 0.12)
+                .size(m.px(44.0), m.px(44.0))
+                .radius(R_PILL)
+                .fill(mic_color(&color_key(col_c)));
             if col_c == mic.color {
-                dot = dot.outline(m.px(3.0), m.px(3.0), tokens::ivory()).scale(1.12);
+                dot = dot
+                    .outline(m.px(3.0), m.px(3.0), tokens::ivory())
+                    .scale(1.12);
             } else if taken.contains(&col_c) {
-                dot = dot.child(el().absolute(0.0, 0.0).w_frac(1.0).h_frac(1.0).radius(R_PILL).fill(hexa("#14110F", 0.62)));
+                dot = dot.child(
+                    el().absolute(0.0, 0.0)
+                        .w_frac(1.0)
+                        .h_frac(1.0)
+                        .radius(R_PILL)
+                        .fill(hexa("#14110F", 0.62)),
+                );
             }
             line = line.child(dot);
         }
@@ -1336,53 +1822,119 @@ fn color_pop(m: StageMetrics, mic: &Mic, mics: &[Mic], right: f32, top: f32) -> 
         .items_center()
         .gap(m.px(16.0))
         .child(grid)
-        .child(text(color_name(mic.color)).font(display_tracked(m.px(22.0), 800.0, 0.0)).color(tokens::ivory()).nowrap())
+        .child(
+            text(color_name(mic.color))
+                .font(display_tracked(m.px(22.0), 800.0, 0.0))
+                .color(tokens::ivory())
+                .nowrap(),
+        )
 }
 
-fn audio_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, adj: Option<usize>) -> Vec<El> {
+fn audio_section(
+    m: StageMetrics,
+    app: &EncoreApp,
+    focus: Option<usize>,
+    adj: Option<usize>,
+) -> Vec<El> {
     let s = &app.backend.settings;
     let input = &app.input;
-    let fmt_off = |v: i32| if v == 0 { "Off".to_string() } else { format!("{v}%") };
+    let fmt_off = |v: i32| {
+        if v == 0 {
+            "Off".to_string()
+        } else {
+            format!("{v}%")
+        }
+    };
     audio_rows(app)
         .into_iter()
         .enumerate()
         .map(|(i, r)| {
             let (label, v, txt) = match r {
-                AudioRow::Music => ("Music volume", pct(s.music_volume), format!("{}%", pct(s.music_volume))),
-                AudioRow::Preview => ("Choosing a song", pct(s.preview_volume), fmt_off(pct(s.preview_volume))),
+                AudioRow::Music => (
+                    "Music volume",
+                    pct(s.music_volume),
+                    format!("{}%", pct(s.music_volume)),
+                ),
+                AudioRow::Preview => (
+                    "Choosing a song",
+                    pct(s.preview_volume),
+                    fmt_off(pct(s.preview_volume)),
+                ),
                 AudioRow::Singers => ("Singers", pct(s.voice_volume), fmt_off(pct(s.voice_volume))),
-                AudioRow::Ui => ("UI sounds", pct(s.ui_sfx_volume), fmt_off(pct(s.ui_sfx_volume))),
+                AudioRow::Ui => (
+                    "UI sounds",
+                    pct(s.ui_sfx_volume),
+                    fmt_off(pct(s.ui_sfx_volume)),
+                ),
                 AudioRow::VocalSplitting => {
-                    return Row::new(m, "Vocal splitting").sub(vocal_splitting::subtitle(app)).opens().state(focus == Some(i), false).build(m, input, i);
+                    return Row::new(m, "Vocal splitting")
+                        .sub(vocal_splitting::subtitle(app))
+                        .opens()
+                        .state(focus == Some(i), false)
+                        .build(m, input, i);
                 }
             };
-            Row::new(m, label).control(slider(m, v, 0, 100, txt, adj == Some(i), i)).state(focus == Some(i), adj == Some(i)).build(m, input, i)
+            Row::new(m, label)
+                .control(slider(m, v, 0, 100, txt, adj == Some(i), i))
+                .state(focus == Some(i), adj == Some(i))
+                .build(m, input, i)
         })
         .collect()
 }
 
-fn gameplay_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, adj: Option<usize>) -> Vec<El> {
+fn gameplay_section(
+    m: StageMetrics,
+    app: &EncoreApp,
+    focus: Option<usize>,
+    adj: Option<usize>,
+) -> Vec<El> {
     let s = &app.backend.settings;
     let input = &app.input;
     vec![
         Row::new(m, "Lanes")
-            .control(picker(m, &["Per part", "Per mic"], if s.lane_mode == LaneMode::Mic { 1 } else { 0 }, adj == Some(0), 0))
+            .control(picker(
+                m,
+                &["Per part", "Per mic"],
+                if s.lane_mode == LaneMode::Mic { 1 } else { 0 },
+                adj == Some(0),
+                0,
+            ))
             .state(focus == Some(0), adj == Some(0))
             .build(m, input, 0),
-        Row::new(m, "Line rating messages").control(toggle(m, s.line_ratings)).state(focus == Some(1), false).build(m, input, 1),
+        Row::new(m, "Line rating messages")
+            .control(toggle(m, s.line_ratings))
+            .state(focus == Some(1), false)
+            .build(m, input, 1),
     ]
 }
 
-fn display_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, adj: Option<usize>) -> Vec<El> {
+fn display_section(
+    m: StageMetrics,
+    app: &EncoreApp,
+    focus: Option<usize>,
+    adj: Option<usize>,
+) -> Vec<El> {
     let s = &app.backend.settings;
     let input = &app.input;
     vec![
-        Row::new(m, "Music videos").control(toggle(m, s.video_default)).state(focus == Some(0), false).build(m, input, 0),
+        Row::new(m, "Music videos")
+            .control(toggle(m, s.video_default))
+            .state(focus == Some(0), false)
+            .build(m, input, 0),
         Row::new(m, "Window mode")
-            .control(picker(m, &Placing::ALL.iter().map(|p| p.label()).collect::<Vec<_>>(), Placing::of(s).index(), adj == Some(1), 1))
+            .control(picker(
+                m,
+                &Placing::ALL.iter().map(|p| p.label()).collect::<Vec<_>>(),
+                Placing::of(s).index(),
+                adj == Some(1),
+                1,
+            ))
             .state(focus == Some(1), adj == Some(1))
             .build(m, input, 1),
-        Row::new(m, "Reduce motion").control(toggle(m, s.reduce_motion)).state(focus == Some(2), false).build(m, input, 2),
+        Row::new(m, "Reduce motion")
+            .control(toggle(m, s.reduce_motion))
+            .state(focus == Some(2), false)
+            .build(m, input, 2),
     ]
 }
 
@@ -1392,41 +1944,93 @@ fn library_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>) -> Ve
     let n = st.folders.len();
     let mut out = Vec::new();
     if n == 0 {
-        out.push(notice(m, true, "No song folders yet. Add the folder your songs are in."));
+        out.push(notice(
+            m,
+            true,
+            "No song folders yet. Add the folder your songs are in.",
+        ));
     } else {
-        out.push(row().pt(m.px(8.0)).pb(m.px(18.0)).child(text("SONG FOLDERS").font(overline(m.px(13.0))).color(tokens::text_3())));
+        out.push(
+            row().pt(m.px(8.0)).pb(m.px(18.0)).child(
+                text("SONG FOLDERS")
+                    .font(overline(m.px(13.0)))
+                    .color(tokens::text_3()),
+            ),
+        );
     }
     for (i, f) in st.folders.iter().enumerate() {
         let (parent, name) = folder_path(&f.path);
         let label = row()
             .min_w(0.0)
-            .child(text(parent).font(body(m.px(21.0), 500.0)).color(tokens::text_3()).nowrap())
-            .child(text(name).font(body(m.px(21.0), 600.0)).color(tokens::ivory()).nowrap().truncate());
-        let tile = el().size(m.px(52.0), m.px(52.0)).radius(m.px(tokens::R_M)).fill(tokens::raised_2()).center().child(icon("folder", m.px(28.0), tokens::text_2()));
+            .child(
+                text(parent)
+                    .font(body(m.px(21.0), 500.0))
+                    .color(tokens::text_3())
+                    .nowrap(),
+            )
+            .child(
+                text(name)
+                    .font(body(m.px(21.0), 600.0))
+                    .color(tokens::ivory())
+                    .nowrap()
+                    .truncate(),
+            );
+        let tile = el()
+            .size(m.px(52.0), m.px(52.0))
+            .radius(m.px(tokens::R_M))
+            .fill(tokens::raised_2())
+            .center()
+            .child(icon("folder", m.px(28.0), tokens::text_2()));
         let focused = focus == Some(i);
-        let remove = el().size(m.px(44.0), m.px(44.0)).radius(R_PILL).center().child(icon("close", m.px(24.0), tokens::text_3())).opacity(if focused { 1.0 } else { 0.0 });
+        let remove = el()
+            .size(m.px(44.0), m.px(44.0))
+            .radius(R_PILL)
+            .center()
+            .child(icon("close", m.px(24.0), tokens::text_3()))
+            .opacity(if focused { 1.0 } else { 0.0 });
         out.push(
             Row::with_label(label)
                 .lead(tile)
-                .sub(format!("{} songs{}", thousands(f.song_count), if f.is_default { " · Default" } else { "" }))
+                .sub(format!(
+                    "{} songs{}",
+                    thousands(f.song_count),
+                    if f.is_default { " · Default" } else { "" }
+                ))
                 .control(remove)
                 .state(focused, false)
                 .build(m, input, i),
         );
     }
-    out.push(Row::new(m, "Add folder").lead(row_icon(m, "plus", 48.0)).state(focus == Some(n), false).build(m, input, n));
-    out.push(Row::new(m, "Rescan library").lead(row_icon(m, "rotate", 48.0)).state(focus == Some(n + 1), false).build(m, input, n + 1));
+    out.push(
+        Row::new(m, "Add folder")
+            .lead(row_icon(m, "plus", 48.0))
+            .state(focus == Some(n), false)
+            .build(m, input, n),
+    );
+    out.push(
+        Row::new(m, "Rescan library")
+            .lead(row_icon(m, "rotate", 48.0))
+            .state(focus == Some(n + 1), false)
+            .build(m, input, n + 1),
+    );
     out
 }
 
 fn about_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, version: &str) -> Vec<El> {
     let input = &app.input;
-    let detail = |s: &str| text(s).font(body(m.px(16.0), 500.0)).color(tokens::text_3()).nowrap();
+    let detail = |s: &str| {
+        text(s)
+            .font(body(m.px(16.0), 500.0))
+            .color(tokens::text_3())
+            .nowrap()
+    };
     let rows = std::cell::Cell::new(0);
     let plain = |r: Row| {
         rows.set(rows.get() + 1);
         let key = format!("set_plain_{}", rows.get());
-        r.build(m, input, usize::MAX).key(key).cursor(Cursor::Default)
+        r.build(m, input, usize::MAX)
+            .key(key)
+            .cursor(Cursor::Default)
     };
     let mut out = vec![plain(Row::new(m, "Version").detail(detail(version)))];
     let update = update_row::of(app);
@@ -1436,7 +2040,11 @@ fn about_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, version
     }
     let first = usize::from(update.action.is_some());
     out.push(match update.action {
-        Some(action) => line.lead(row_icon(m, action.icon(), 48.0)).dimmed(update.busy).state(focus == Some(0), false).build(m, input, 0),
+        Some(action) => line
+            .lead(row_icon(m, action.icon(), 48.0))
+            .dimmed(update.busy)
+            .state(focus == Some(0), false)
+            .build(m, input, 0),
         None => plain(line),
     });
     for (i, (label, _)) in ABOUT_ROWS.iter().enumerate() {
@@ -1444,7 +2052,12 @@ fn about_section(m: StageMetrics, app: &EncoreApp, focus: Option<usize>, version
             out.push(el().h(m.px(22.0)));
         }
         let at = first + i;
-        out.push(Row::new(m, label).opens().state(focus == Some(at), false).build(m, input, at));
+        out.push(
+            Row::new(m, label)
+                .opens()
+                .state(focus == Some(at), false)
+                .build(m, input, at),
+        );
     }
     out
 }
@@ -1455,7 +2068,11 @@ fn nav(m: StageMetrics, input: &InputState, st: &SettingsState, covered: bool) -
     let mut n = col().w(m.px(320.0)).gap(m.px(8.0));
     for (i, (label, ic, _)) in SECTIONS.iter().enumerate() {
         let current = i == st.section;
-        let color = if current { tokens::ivory() } else { tokens::text_3() };
+        let color = if current {
+            tokens::ivory()
+        } else {
+            tokens::text_3()
+        };
         let mut item = row()
             .h(m.px(60.0))
             .w_full()
@@ -1469,11 +2086,22 @@ fn nav(m: StageMetrics, input: &InputState, st: &SettingsState, covered: bool) -
                 app.settings_ui.zone = Zone::Nav;
             })
             .child(icon(ic, m.px(24.0), color))
-            .child(text(*label).font(body(m.px(20.0), 600.0)).color(color).nowrap());
+            .child(
+                text(*label)
+                    .font(body(m.px(20.0), 600.0))
+                    .color(color)
+                    .nowrap(),
+            );
         if current {
             item = item.fill(tokens::raised_2());
         }
-        item = ring(m, item, st.zone == Zone::Nav && current && !covered, input, tokens::ivory());
+        item = ring(
+            m,
+            item,
+            st.zone == Zone::Nav && current && !covered,
+            input,
+            tokens::ivory(),
+        );
         n = n.child(item);
     }
     n
@@ -1482,7 +2110,11 @@ fn nav(m: StageMetrics, input: &InputState, st: &SettingsState, covered: bool) -
 fn hints(app: &EncoreApp, rows: &[RowInfo]) -> Vec<(&'static [&'static str], String)> {
     let st = &app.settings_ui;
     if st.adjusting.is_some() {
-        return vec![(&["move"], "Adjust".into()), (&["confirm"], "Done".into()), (&["back"], "Cancel".into())];
+        return vec![
+            (&["move"], "Adjust".into()),
+            (&["confirm"], "Done".into()),
+            (&["back"], "Cancel".into()),
+        ];
     }
     let mut v: Vec<(&'static [&'static str], String)> = Vec::new();
     if st.zone == Zone::Nav {
@@ -1490,7 +2122,11 @@ fn hints(app: &EncoreApp, rows: &[RowInfo]) -> Vec<(&'static [&'static str], Str
     } else if let Some(r) = rows.get(st.row()) {
         if st.section == PLUGINS {
             if st.plugins.adjusting.is_some() {
-                return vec![(&["move"], "Adjust".into()), (&["confirm"], "Done".into()), (&["back"], "Cancel".into())];
+                return vec![
+                    (&["move"], "Adjust".into()),
+                    (&["confirm"], "Done".into()),
+                    (&["back"], "Cancel".into()),
+                ];
             }
             v.extend(plugins_section::hints(app, st.row()));
         } else if is_value_row(app, st.row()) {
@@ -1514,7 +2150,15 @@ fn hints(app: &EncoreApp, rows: &[RowInfo]) -> Vec<(&'static [&'static str], Str
         }
     }
     v.push((&["jumpPrev", "jumpNext"], "Section".into()));
-    let back = if st.zone == Zone::Nav { "Library" } else if st.active_mic.is_some() { "Mics" } else if st.plugins.page.is_some() { "All plugins" } else { "Back" };
+    let back = if st.zone == Zone::Nav {
+        "Library"
+    } else if st.active_mic.is_some() {
+        "Mics"
+    } else if st.plugins.page.is_some() {
+        "All plugins"
+    } else {
+        "Back"
+    };
     v.push((&["back"], back.into()));
     v
 }
@@ -1527,7 +2171,11 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
     // A dialog over the screen takes the focus and the hints
     let covered = app.dialog.is_some() || app.mic_setup.is_some() || app.about_card.is_some();
     let focus = (st.zone == Zone::Rows && !covered).then_some(row_i);
-    let adj = if st.zone == Zone::Rows && st.adjusting.is_some() { Some(row_i) } else { None };
+    let adj = if st.zone == Zone::Rows && st.adjusting.is_some() {
+        Some(row_i)
+    } else {
+        None
+    };
     let mic = active_mic(app);
     let mut vocal = st.vocal.as_ref().map(|v| vocal_splitting::view(m, app, v));
     let children = match st.section {
@@ -1535,7 +2183,10 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
             Some(mc) => mic_page(m, app, mc, focus, adj),
             None => mics_section(m, app, focus),
         },
-        AUDIO if vocal.is_some() => vocal.as_mut().map(|v| std::mem::take(&mut v.rows)).unwrap_or_default(),
+        AUDIO if vocal.is_some() => vocal
+            .as_mut()
+            .map(|v| std::mem::take(&mut v.rows))
+            .unwrap_or_default(),
         AUDIO => audio_section(m, app, focus, adj),
         GAMEPLAY => gameplay_section(m, app, focus, adj),
         DISPLAY => display_section(m, app, focus, adj),
@@ -1546,23 +2197,46 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
         },
         _ => about_section(m, app, focus, version),
     };
-    let mut inner = col().w_full().gap(m.px(10.0)).pt(m.px(6.0)).px(m.px(6.0)).pb(m.px(24.0));
+    let mut inner = col()
+        .w_full()
+        .gap(m.px(10.0))
+        .pt(m.px(6.0))
+        .px(m.px(6.0))
+        .pb(m.px(24.0));
     for c in children {
         inner = inner.child(c);
     }
     let rows_col = el().grow(1.0).min_w(0.0).max_w(m.px(960.0)).h_full().child(
-        inner.key(st.vocal.as_ref().map_or_else(|| st.scroller(), Vocal::scroller)).h_full().scroll(rune::ScrollSpec::default()).scroll_margin(m.px(24.0)),
+        inner
+            .key(
+                st.vocal
+                    .as_ref()
+                    .map_or_else(|| st.scroller(), Vocal::scroller),
+            )
+            .h_full()
+            .scroll(rune::ScrollSpec::default())
+            .scroll_margin(m.px(24.0)),
     );
 
     let (title, help) = match rows.get(row_i) {
-        _ if vocal.is_some() => vocal.as_mut().map(|v| std::mem::take(&mut v.help)).unwrap_or_default(),
-        Some(_) if st.section == PLUGINS && st.zone == Zone::Rows && plugins_section::help(&st.plugins).is_some() => {
-            plugins_section::help(&st.plugins).map(|(t, h)| (t, vec![h])).unwrap_or_default()
+        _ if vocal.is_some() => vocal
+            .as_mut()
+            .map(|v| std::mem::take(&mut v.help))
+            .unwrap_or_default(),
+        Some(_)
+            if st.section == PLUGINS
+                && st.zone == Zone::Rows
+                && plugins_section::help(&st.plugins).is_some() =>
+        {
+            plugins_section::help(&st.plugins)
+                .map(|(t, h)| (t, vec![h]))
+                .unwrap_or_default()
         }
         Some(r) if st.zone == Zone::Rows => (r.label.clone(), vec![r.help.clone()]),
         _ => {
             let help = if st.section == AUDIO && has_vocal_splitting(app) {
-                "How loud the music, the singers and the menu sounds are, and vocal splitting.".to_string()
+                "How loud the music, the singers and the menu sounds are, and vocal splitting."
+                    .to_string()
             } else {
                 SECTIONS[st.section].2.to_string()
             };
@@ -1577,10 +2251,28 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
         .radius(m.px(R_XL))
         .fill(tokens::raised())
         .gap(m.px(12.0))
-        .child(text(title).font(display_tracked(m.px(25.0), 800.0, -0.02)).color(tokens::ivory()).nowrap().truncate())
-        .children(help.into_iter().map(|p| text(p).font(lh(body(m.px(22.0), 400.0), 1.45)).color(tokens::text_2()).w(m.px(344.0)).wrap()));
+        .child(
+            text(title)
+                .font(display_tracked(m.px(25.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap()
+                .truncate(),
+        )
+        .children(help.into_iter().map(|p| {
+            text(p)
+                .font(lh(body(m.px(22.0), 400.0), 1.45))
+                .color(tokens::text_2())
+                .w(m.px(344.0))
+                .wrap()
+        }));
 
-    let body_el = row().w_full().h_full().gap(m.px(40.0)).child(nav(m, input, st, covered)).child(rows_col).child(col().w(m.px(400.0)).child(help_panel));
+    let body_el = row()
+        .w_full()
+        .h_full()
+        .gap(m.px(40.0))
+        .child(nav(m, input, st, covered))
+        .child(rows_col)
+        .child(col().w(m.px(400.0)).child(help_panel));
 
     let back = el()
         .size(m.px(52.0), m.px(52.0))
@@ -1590,21 +2282,29 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
         .cursor(Cursor::Pointer)
         .on_press(|app: &mut EncoreApp| app.dispatch(ShellAction::Back))
         .child(icon("back", m.px(24.0), tokens::ivory()));
-    let top = row()
-        .center_y()
-        .gap(m.px(20.0))
-        .child(back)
-        .child(text("Settings").font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.0)).color(tokens::ivory()).nowrap());
+    let top = row().center_y().gap(m.px(20.0)).child(back).child(
+        text("Settings")
+            .font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.0))
+            .color(tokens::ivory())
+            .nowrap(),
+    );
 
     let hs = if let Some(v) = &mut vocal {
         std::mem::take(&mut v.hints)
-    } else if covered { Vec::new() } else { hints(app, &rows) };
+    } else if covered {
+        Vec::new()
+    } else {
+        hints(app, &rows)
+    };
     let mut hint_row = row().gap(m.px(28.0)).center_y().h(m.px(30.0));
     for (acts, label) in &hs {
         hint_row = hint_row.child(hint_el(m, input, acts, label, false));
     }
 
-    let mut root = el().w_full().h_full().child(screen_frame(m, Some(top), body_el, Some(hint_row)));
+    let mut root =
+        el().w_full()
+            .h_full()
+            .child(screen_frame(m, Some(top), body_el, Some(hint_row)));
     // The colour grid over the rows after the Color row
     if let (Some(mc), Some(1)) = (&mic, adj) {
         let rows_x = 96.0 + 320.0 + 40.0;

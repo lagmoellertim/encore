@@ -1,23 +1,27 @@
 //! Library screen: a Rune port of `components/library/LibraryView.tsx`, `CoverShelf.tsx`, `SongCard.tsx`,
 //! `PreviewLane.tsx` and `library.css` (px at 1920×1080), on the song stage frame (`song-stage.css` `.encf`).
 
-use crate::design::kit::MouseEnter;
-use crate::design::motion::{self, Tabs};
-use crate::screens::moves::Parts;
 use crate::app::EncoreApp;
 use crate::backend::shelves::{sorts_for, CardDetail, Section, DEFAULT_SHELVES, DOWNLOADS_SHELF};
 use crate::backend::{AppBackend, LibrarySongItem};
 use crate::design::assets::AssetBank;
+use crate::design::kit::MouseEnter;
 use crate::design::kit::{glyph_el, hint_el, icon, stage_shell, GlyphKind};
+use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{self, body, card_color, display_tracked, hexa, ls, tnum, R_CARD, R_L, R_M, R_PILL};
+use crate::design::stage::{stage_h, stage_w};
+use crate::design::tokens::{
+    self, body, card_color, display_tracked, hexa, ls, tnum, R_CARD, R_L, R_M, R_PILL,
+};
 use crate::input::{Direction, InputState, SemanticAction};
 use crate::screens::library_search::{self, Focus, Search};
+use crate::screens::moves::Parts;
 use crate::screens::store_card::{self, busy, percent, primary_of, Primary};
 use crate::shell::{OverlayId, ScreenRoute, ShellAction, ShellTransition, TabRoute, ToastKind};
 use encore_plugins::{DownloadJob, DownloadState, StoreSong};
-use rune::{canvas, col, el, row, text, Color, Cursor, El, GesturePhase, LineCap, Shape, SurfaceFit, Tx};
-use crate::design::stage::{stage_h, stage_w};
+use rune::{
+    canvas, col, el, row, text, Color, Cursor, El, GesturePhase, LineCap, Shape, SurfaceFit, Tx,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -45,7 +49,11 @@ pub fn body_h() -> f32 {
 
 /// The grid's width: the body, less the letter rail (36) and its gap (28) on the A–Z sorts.
 fn grid_w(rail: bool) -> f32 {
-    if rail { body_w() - 64.0 } else { body_w() }
+    if rail {
+        body_w() - 64.0
+    } else {
+        body_w()
+    }
 }
 fn tile_w(rail: bool) -> f32 {
     (grid_w(rail) - COL_GAP * (COLS as f32 - 1.0)) / COLS as f32
@@ -121,7 +129,9 @@ pub fn ease_out(p: f32) -> f32 {
     if p <= 0.0 || p >= 1.0 {
         return p.clamp(0.0, 1.0);
     }
-    let axis = |t: f32, a: f32, b: f32| 3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t;
+    let axis = |t: f32, a: f32, b: f32| {
+        3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t
+    };
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
     for _ in 0..20 {
         let mid = (lo + hi) / 2.0;
@@ -136,7 +146,11 @@ pub fn ease_out(p: f32) -> f32 {
 
 impl LibraryState {
     pub fn new() -> Self {
-        Self { shelf: "All songs".into(), sort: "Relevance".into(), ..Default::default() }
+        Self {
+            shelf: "All songs".into(),
+            sort: "Relevance".into(),
+            ..Default::default()
+        }
     }
 
     pub fn focused<'a>(&self, songs: &'a [LibrarySongItem]) -> Option<&'a LibrarySongItem> {
@@ -199,9 +213,15 @@ impl LibraryState {
             if let Some(s) = self.search.focused_source() {
                 return Target::Source(s.clone());
             }
-            return self.search.focused_lib().and_then(|id| self.by_id.get(id)).map_or(Target::None, |&i| Target::Song(i));
+            return self
+                .search
+                .focused_lib()
+                .and_then(|id| self.by_id.get(id))
+                .map_or(Target::None, |&i| Target::Song(i));
         }
-        let Some(s) = self.focused(songs) else { return Target::None };
+        let Some(s) = self.focused(songs) else {
+            return Target::None;
+        };
         match self.job_of(s) {
             Some(j) => Target::Job(j),
             None if s.pending => Target::None,
@@ -221,7 +241,10 @@ impl LibraryState {
 
     /// Reloads the shelf (`load` in LibraryScreen), keeping the focused song when it is still on it.
     pub fn refresh(&mut self, backend: &AppBackend, songs: &[LibrarySongItem]) {
-        let keep = self.ids.get(self.idx).map(|id| self.renamed.get(id).unwrap_or(id).clone());
+        let keep = self
+            .ids
+            .get(self.idx)
+            .map(|id| self.renamed.get(id).unwrap_or(id).clone());
         self.load(backend, songs, keep);
     }
 
@@ -233,10 +256,17 @@ impl LibraryState {
         if self.sort.is_empty() {
             self.sort = "Relevance".into();
         }
-        self.by_id = songs.iter().enumerate().map(|(i, s)| (s.id.clone(), i)).collect();
+        self.by_id = songs
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.id.clone(), i))
+            .collect();
         let ids = backend.shelf_song_ids(&self.shelf, &self.sort, None);
         self.order = match ids {
-            Some(ids) => ids.iter().filter_map(|id| self.by_id.get(id).copied()).collect(),
+            Some(ids) => ids
+                .iter()
+                .filter_map(|id| self.by_id.get(id).copied())
+                .collect(),
             None => fallback_order(songs, &self.shelf, &self.sort),
         };
         self.ids = self.order.iter().map(|&i| songs[i].id.clone()).collect();
@@ -314,12 +344,28 @@ impl LibraryState {
     /// The jobs changed: the ones that have just failed, and whether the shelf's songs changed with them.
     pub fn set_jobs(&mut self, jobs: Vec<DownloadJob>) -> (Vec<DownloadJob>, bool) {
         let shape = |v: &[DownloadJob]| -> Vec<(String, DownloadState)> {
-            v.iter().map(|j| (j.id.clone(), if j.state == DownloadState::Running { DownloadState::Waiting } else { j.state })).collect()
+            v.iter()
+                .map(|j| {
+                    (
+                        j.id.clone(),
+                        if j.state == DownloadState::Running {
+                            DownloadState::Waiting
+                        } else {
+                            j.state
+                        },
+                    )
+                })
+                .collect()
         };
         let failed = jobs
             .iter()
             .filter(|j| j.state == DownloadState::Failed)
-            .filter(|j| !self.jobs.iter().any(|o| o.id == j.id && o.state == DownloadState::Failed))
+            .filter(|j| {
+                !self
+                    .jobs
+                    .iter()
+                    .any(|o| o.id == j.id && o.state == DownloadState::Failed)
+            })
             .cloned()
             .collect();
         let changed = shape(&self.jobs) != shape(&jobs);
@@ -336,7 +382,8 @@ impl LibraryState {
 
 /// Search is open over the shelf.
 pub fn searching(app: &EncoreApp) -> bool {
-    matches!(app.shell.route, ScreenRoute::Library { .. }) && app.shell.overlays.contains(&OverlayId::Search)
+    matches!(app.shell.route, ScreenRoute::Library { .. })
+        && app.shell.overlays.contains(&OverlayId::Search)
 }
 
 /// The search field takes the keyboard: letters type instead of acting.
@@ -367,11 +414,31 @@ fn fallback_order(songs: &[LibrarySongItem], shelf: &str, sort: &str) -> Vec<usi
             _ => true,
         })
         .collect();
-    let key = |i: &usize| (songs[*i].title.to_lowercase(), songs[*i].artist.to_lowercase());
+    let key = |i: &usize| {
+        (
+            songs[*i].title.to_lowercase(),
+            songs[*i].artist.to_lowercase(),
+        )
+    };
     match sort {
-        "Artist A–Z" => v.sort_by_key(|i| (songs[*i].artist.to_lowercase(), songs[*i].title.to_lowercase())),
-        "Newest first" => v.sort_by(|a, b| songs[*b].year.cmp(&songs[*a].year).then(key(a).cmp(&key(b)))),
-        "Oldest first" => v.sort_by(|a, b| songs[*a].year.cmp(&songs[*b].year).then(key(a).cmp(&key(b)))),
+        "Artist A–Z" => v.sort_by_key(|i| {
+            (
+                songs[*i].artist.to_lowercase(),
+                songs[*i].title.to_lowercase(),
+            )
+        }),
+        "Newest first" => v.sort_by(|a, b| {
+            songs[*b]
+                .year
+                .cmp(&songs[*a].year)
+                .then(key(a).cmp(&key(b)))
+        }),
+        "Oldest first" => v.sort_by(|a, b| {
+            songs[*a]
+                .year
+                .cmp(&songs[*b].year)
+                .then(key(a).cmp(&key(b)))
+        }),
         _ => v.sort_by_key(key),
     }
     v
@@ -383,7 +450,9 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
     if let Some((song, at)) = &mut app.library.search.versions {
         match action {
             SemanticAction::Move(Direction::Up) => *at = at.saturating_sub(1),
-            SemanticAction::Move(Direction::Down) => *at = (*at + 1).min(song.versions.len().saturating_sub(1)),
+            SemanticAction::Move(Direction::Down) => {
+                *at = (*at + 1).min(song.versions.len().saturating_sub(1))
+            }
             SemanticAction::Confirm => {
                 let i = *at;
                 pick_version(app, i);
@@ -396,9 +465,18 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
     // The sort list holds the input while open (DropdownMenu, toggle "options").
     if let Some(at) = app.library.sort_menu {
         let sorts = sorts_for(&app.library.shelf);
-        let selected = sorts.iter().position(|s| *s == app.library.sort).unwrap_or(0) as i32;
+        let selected = sorts
+            .iter()
+            .position(|s| *s == app.library.sort)
+            .unwrap_or(0) as i32;
         let n = sorts.len() as i32;
-        let step = |d: i32| if at >= 0 { (at + d).clamp(0, n - 1) } else { selected };
+        let step = |d: i32| {
+            if at >= 0 {
+                (at + d).clamp(0, n - 1)
+            } else {
+                selected
+            }
+        };
         match action {
             SemanticAction::Move(Direction::Up) => app.library.sort_menu = Some(step(-1)),
             SemanticAction::Move(Direction::Down) => app.library.sort_menu = Some(step(1)),
@@ -439,13 +517,20 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
         }
         SemanticAction::Confirm => act_on_card(app),
         SemanticAction::Secondary => match app.library.target(&app.songs, false) {
-            Target::Job(j) if j.state == DownloadState::Failed => app.backend.remove_download_live(j.id),
+            Target::Job(j) if j.state == DownloadState::Failed => {
+                app.backend.remove_download_live(j.id)
+            }
             Target::Song(_) => toggle_favorite(app),
             _ => {}
         },
         SemanticAction::Search => open_search(app),
         SemanticAction::Prev => {
-            let i = app.library.shelves.iter().position(|s| *s == app.library.shelf).unwrap_or(0);
+            let i = app
+                .library
+                .shelves
+                .iter()
+                .position(|s| *s == app.library.shelf)
+                .unwrap_or(0);
             if i > 0 {
                 let s = app.library.shelves[i - 1].clone();
                 select_shelf(app, s);
@@ -454,7 +539,12 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
             }
         }
         SemanticAction::Next => {
-            let i = app.library.shelves.iter().position(|s| *s == app.library.shelf).unwrap_or(0);
+            let i = app
+                .library
+                .shelves
+                .iter()
+                .position(|s| *s == app.library.shelf)
+                .unwrap_or(0);
             if i + 1 < app.library.shelves.len() {
                 let s = app.library.shelves[i + 1].clone();
                 select_shelf(app, s);
@@ -462,20 +552,35 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
         }
         SemanticAction::Options if !downloads => {
             let sorts = sorts_for(&app.library.shelf);
-            let sel = sorts.iter().position(|s| *s == app.library.sort).unwrap_or(0) as i32;
+            let sel = sorts
+                .iter()
+                .position(|s| *s == app.library.sort)
+                .unwrap_or(0) as i32;
             app.library.sort_menu = Some(if app.input.show_focus_ring() { sel } else { -1 });
         }
         SemanticAction::Menu => open_song_menu(app),
         SemanticAction::Random if !downloads => {
             let cur = app.library.focused(&app.songs).map(|s| s.id.clone());
-            if let Some(k) = app.backend.random_position(&app.library.shelf, &app.library.sort, cur.as_deref(), total) {
+            if let Some(k) = app.backend.random_position(
+                &app.library.shelf,
+                &app.library.sort,
+                cur.as_deref(),
+                total,
+            ) {
                 app.library.set_index(k);
             }
         }
         SemanticAction::JumpPrev | SemanticAction::JumpNext if !downloads => {
-            let d: i32 = if action == SemanticAction::JumpPrev { -1 } else { 1 };
+            let d: i32 = if action == SemanticAction::JumpPrev {
+                -1
+            } else {
+                1
+            };
             let secs = &app.library.sections;
-            if let Some(cur) = secs.iter().position(|s| at >= s.offset && at < s.offset + s.count) {
+            if let Some(cur) = secs
+                .iter()
+                .position(|s| at >= s.offset && at < s.offset + s.count)
+            {
                 let t = cur as i32 + d;
                 if t >= 0 && (t as usize) < secs.len() {
                     let off = secs[t as usize].offset;
@@ -517,7 +622,9 @@ fn handle_search(app: &mut EncoreApp, action: SemanticAction) -> bool {
             None if app.library.search.focused_source().is_some() => open_versions(app),
             None => toggle_favorite(app),
         },
-        SemanticAction::Search if !typing => library_search::press_key(app, library_search::LETTERS),
+        SemanticAction::Search if !typing => {
+            library_search::press_key(app, library_search::LETTERS)
+        }
         SemanticAction::Next if !typing => close_search(app),
         SemanticAction::Back => close_search(app),
         SemanticAction::Menu => open_song_menu(app),
@@ -544,14 +651,19 @@ pub fn open_search(app: &mut EncoreApp) {
 pub fn close_search(app: &mut EncoreApp) {
     if searching(app) {
         app.library.close_menu();
-        app.library.enter = app.library.enter_side.map(|side| (side, motion::Start::default()));
+        app.library.enter = app
+            .library
+            .enter_side
+            .map(|side| (side, motion::Start::default()));
         app.dispatch(ShellAction::PopOverlay);
     }
 }
 
 pub fn open_downloads(app: &mut EncoreApp) {
     close_search(app);
-    if app.library.shelf != DOWNLOADS_SHELF && app.library.shelves.iter().any(|s| s == DOWNLOADS_SHELF) {
+    if app.library.shelf != DOWNLOADS_SHELF
+        && app.library.shelves.iter().any(|s| s == DOWNLOADS_SHELF)
+    {
         select_shelf(app, DOWNLOADS_SHELF.into());
     }
 }
@@ -573,7 +685,8 @@ pub fn close_versions(app: &mut EncoreApp) {
 pub fn pick_version(app: &mut EncoreApp, i: usize) {
     if let Some((song, _)) = app.library.search.versions.take() {
         if let Some(v) = song.versions.get(i) {
-            app.backend.queue_download_live(song.source_id.clone(), v.result_id.clone());
+            app.backend
+                .queue_download_live(song.source_id.clone(), v.result_id.clone());
         }
     }
 }
@@ -601,7 +714,11 @@ pub fn act_on_card(app: &mut EncoreApp) {
             }
             Some(j) => act_on_job(app, &j),
             None => {
-                let result = s.versions.first().map(|v| v.result_id.clone()).unwrap_or(s.key);
+                let result = s
+                    .versions
+                    .first()
+                    .map(|v| v.result_id.clone())
+                    .unwrap_or(s.key);
                 app.backend.queue_download_live(s.source_id, result);
             }
         },
@@ -610,7 +727,9 @@ pub fn act_on_card(app: &mut EncoreApp) {
 
 fn act_on_job(app: &mut EncoreApp, j: &DownloadJob) {
     match j.state {
-        DownloadState::Waiting | DownloadState::Running => app.backend.cancel_download_live(j.id.clone()),
+        DownloadState::Waiting | DownloadState::Running => {
+            app.backend.cancel_download_live(j.id.clone())
+        }
         DownloadState::Failed => app.backend.retry_download_live(j.id.clone()),
         DownloadState::Done => {}
     }
@@ -618,14 +737,22 @@ fn act_on_job(app: &mut EncoreApp, j: &DownloadJob) {
 
 /// Opens Get Ready; an open search stays behind it.
 fn sing(app: &mut EncoreApp, id: &str) {
-    let Some(song) = app.library.song(&app.songs, id).cloned() else { return };
+    let Some(song) = app.library.song(&app.songs, id).cloned() else {
+        return;
+    };
     if song.broken {
-        app.push_toast("This song cannot be played: broken or missing files", ToastKind::Error);
+        app.push_toast(
+            "This song cannot be played: broken or missing files",
+            ToastKind::Error,
+        );
         return;
     }
     app.active_song_id = song.id.clone();
     app.get_ready.duet = song.is_duet;
-    app.dispatch(ShellAction::Navigate(ShellTransition::OpenGetReady { song_id: song.id, from: None }));
+    app.dispatch(ShellAction::Navigate(ShellTransition::OpenGetReady {
+        song_id: song.id,
+        from: None,
+    }));
 }
 
 fn select_shelf(app: &mut EncoreApp, shelf: String) {
@@ -662,14 +789,19 @@ fn pick_sort(app: &mut EncoreApp, i: usize) {
 fn pick_song_menu(app: &mut EncoreApp, i: usize) {
     app.library.close_menu();
     let search = searching(app);
-    let Target::Song(k) = app.library.target(&app.songs, search) else { return };
+    let Target::Song(k) = app.library.target(&app.songs, search) else {
+        return;
+    };
     if i == 0 {
         toggle_favorite(app);
         return;
     }
     let s = &app.songs[k];
     let (id, title) = (s.id.clone(), s.title.clone());
-    let question = format!("Delete “{title}” by {}? Its files go to the Trash.", s.artist);
+    let question = format!(
+        "Delete “{title}” by {}? Its files go to the Trash.",
+        s.artist
+    );
     crate::design::dialog::confirm(app, question, "Delete", move |app| {
         if app.backend.delete_song(&id) {
             app.push_toast(format!("Deleted “{title}”"), ToastKind::Info);
@@ -682,7 +814,9 @@ fn pick_song_menu(app: &mut EncoreApp, i: usize) {
 
 pub fn toggle_favorite(app: &mut EncoreApp) {
     let search = searching(app);
-    let Target::Song(i) = app.library.target(&app.songs, search) else { return };
+    let Target::Song(i) = app.library.target(&app.songs, search) else {
+        return;
+    };
     let song = &mut app.songs[i];
     song.favorite = !song.favorite;
     app.backend.set_favorite(&song.id, song.favorite);
@@ -710,10 +844,19 @@ pub fn poll(app: &mut EncoreApp, still: bool, tx: &mut Tx) -> bool {
     }
 
     app.library.fresh.retain(|_, t| now - *t < FRESH_S);
-    if app.library.enter.as_ref().is_some_and(|(_, t)| still || t.over(now, ENTER_S)) {
+    if app
+        .library
+        .enter
+        .as_ref()
+        .is_some_and(|(_, t)| still || t.over(now, ENTER_S))
+    {
         app.library.enter = None;
     }
-    let waiting = app.library.jobs.iter().any(|j| j.state == DownloadState::Waiting);
+    let waiting = app
+        .library
+        .jobs
+        .iter()
+        .any(|j| j.state == DownloadState::Waiting);
     moving |= !app.library.fresh.is_empty() || app.library.enter.is_some() || (waiting && !still);
 
     let target = app.library.target(&app.songs, search);
@@ -737,7 +880,12 @@ pub fn poll(app: &mut EncoreApp, still: bool, tx: &mut Tx) -> bool {
     match target {
         Target::Song(i) => {
             let song = &app.songs[i];
-            if !app.library.preview.as_ref().is_some_and(|(id, _)| *id == song.id) {
+            if !app
+                .library
+                .preview
+                .as_ref()
+                .is_some_and(|(id, _)| *id == song.id)
+            {
                 if rested {
                     app.backend.preview_from(song, song.preview_start_ms);
                     app.library.preview = Some((song.id.clone(), now));
@@ -750,7 +898,11 @@ pub fn poll(app: &mut EncoreApp, still: bool, tx: &mut Tx) -> bool {
         Target::Source(s) if s.has_preview && !app.library.source_asked => {
             if rested {
                 app.library.source_asked = true;
-                let result = s.versions.first().map(|v| v.result_id.clone()).unwrap_or_else(|| s.key.clone());
+                let result = s
+                    .versions
+                    .first()
+                    .map(|v| v.result_id.clone())
+                    .unwrap_or_else(|| s.key.clone());
                 app.backend.store_preview_live(s.key, s.source_id, result);
             } else {
                 moving = true;
@@ -771,8 +923,13 @@ pub fn on_source_preview(app: &mut EncoreApp, key: String) {
 }
 
 fn sort_icon(m: StageMetrics, color: Color) -> El {
-    canvas(Shape::new().view_box(14.0, 12.0).stroke_svg("M1 1h12M1 6h8M1 11h4", m.px(2.0), LineCap::Round, color))
-        .size(m.px(14.0), m.px(12.0))
+    canvas(Shape::new().view_box(14.0, 12.0).stroke_svg(
+        "M1 1h12M1 6h8M1 11h4",
+        m.px(2.0),
+        LineCap::Round,
+        color,
+    ))
+    .size(m.px(14.0), m.px(12.0))
 }
 
 pub fn search_icon(m: StageMetrics, size: f32, color: Color) -> El {
@@ -797,13 +954,22 @@ fn heart_icon(m: StageMetrics, filled: bool, color: Color, size: f32) -> El {
 
 fn chevron(m: StageMetrics, up: bool, color: Color) -> El {
     let d = if up { "M6 15l6-6 6 6" } else { "M6 9l6 6 6-6" };
-    canvas(Shape::new().view_box(24.0, 24.0).stroke_svg(d, m.px(1.8), LineCap::Round, color))
-        .size(m.px(18.0), m.px(18.0))
+    canvas(
+        Shape::new()
+            .view_box(24.0, 24.0)
+            .stroke_svg(d, m.px(1.8), LineCap::Round, color),
+    )
+    .size(m.px(18.0), m.px(18.0))
 }
 
 fn check_icon(m: StageMetrics, color: Color) -> El {
-    canvas(Shape::new().view_box(24.0, 24.0).stroke_svg("M5 12l5 5 9-10", m.px(1.8), LineCap::Round, color))
-        .size(m.px(18.0), m.px(18.0))
+    canvas(Shape::new().view_box(24.0, 24.0).stroke_svg(
+        "M5 12l5 5 9-10",
+        m.px(1.8),
+        LineCap::Round,
+        color,
+    ))
+    .size(m.px(18.0), m.px(18.0))
 }
 
 /// `.enck-dropdown`: a list of options, the chosen one checked, the focused one ivory.
@@ -856,7 +1022,12 @@ fn dropdown(
             .cursor(Cursor::Pointer)
             .on_mouse_enter(move |s: &mut EncoreApp| on_hover(s, i32_))
             .on_press(move |s: &mut EncoreApp| on_pick(s, i))
-            .child(text(o).font(body(m.px(17.0), if on { 600.0 } else { 400.0 })).color(fg).nowrap());
+            .child(
+                text(o)
+                    .font(body(m.px(17.0), if on { 600.0 } else { 400.0 }))
+                    .color(fg)
+                    .nowrap(),
+            );
         if focus {
             item = item.fill(tokens::ivory());
         }
@@ -931,7 +1102,11 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
             );
         }
     }
-    lane.child(el().size(m.px(3.0), m.px(h)).fill(tokens::ink()).absolute(m.px(ph - 1.0), 0.0))
+    lane.child(
+        el().size(m.px(3.0), m.px(h))
+            .fill(tokens::ink())
+            .absolute(m.px(ph - 1.0), 0.0),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -947,7 +1122,11 @@ fn song_card(
 ) -> El {
     let card_w = m.px(440.0);
     let Some(s) = song else {
-        return el().w(card_w).h_full().radius(m.px(R_CARD)).fill(tokens::raised());
+        return el()
+            .w(card_w)
+            .h_full()
+            .radius(m.px(R_CARD))
+            .fill(tokens::raised());
     };
     let bg = card_color(Some(&s.accent_hex));
     let ink = tokens::ink();
@@ -961,7 +1140,9 @@ fn song_card(
             .fill(tokens::on_song_veil())
             .pixels_fit(px, SurfaceFit::Fill)
     } else {
-        el().size(m.px(392.0), m.px(392.0)).radius(m.px(R_L)).fill(tokens::on_song_veil())
+        el().size(m.px(392.0), m.px(392.0))
+            .radius(m.px(R_L))
+            .fill(tokens::on_song_veil())
     });
     if previewing {
         cover = cover.child(previewing_pill(m, bg, "Previewing chorus", now));
@@ -976,21 +1157,36 @@ fn song_card(
         .font(tokens::lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))
         .color(ink)
         .nowrap();
-    let artist = text(&s.artist).font(display_tracked(m.px(24.0), 500.0, 0.0)).color(ink).nowrap();
+    let artist = text(&s.artist)
+        .font(display_tracked(m.px(24.0), 500.0, 0.0))
+        .color(ink)
+        .nowrap();
 
-    let lane = preview_lane(m, detail.map(|d| d.notes.as_slice()).unwrap_or(&[]), s.preview_start_ms, pos_ms);
+    let lane = preview_lane(
+        m,
+        detail.map(|d| d.notes.as_slice()).unwrap_or(&[]),
+        s.preview_start_ms,
+        pos_ms,
+    );
 
     // .encl-facts
     let difficulty = detail.map(|d| d.difficulty).unwrap_or(0);
     let mut dots = row().gap(m.px(5.0)).center_y().h(m.px(22.0));
     for n in 1..=5u8 {
-        dots = dots.child(el().size(m.px(18.0), m.px(7.0)).radius(m.px(4.0)).fill(if n <= difficulty {
-            ink
-        } else {
-            tokens::on_song_faint()
-        }));
+        dots = dots.child(el().size(m.px(18.0), m.px(7.0)).radius(m.px(4.0)).fill(
+            if n <= difficulty {
+                ink
+            } else {
+                tokens::on_song_faint()
+            },
+        ));
     }
-    let dt = |l: &str| text(l.to_uppercase()).font(ls(body(m.px(13.0), 700.0), 0.06)).color(ink).nowrap();
+    let dt = |l: &str| {
+        text(l.to_uppercase())
+            .font(ls(body(m.px(13.0), 700.0), 0.06))
+            .color(ink)
+            .nowrap()
+    };
     let dd = |v: El| row().h(m.px(22.0)).gap(m.px(8.0)).center_y().child(v);
     let best = detail.and_then(|d| d.best);
     let best_el = match best {
@@ -1004,19 +1200,35 @@ fn song_card(
             } else {
                 "Bronze"
             };
-            dd(text(group_thousands(b as u64)).font(body(m.px(17.0), 600.0)).color(ink))
-                .child(text(medal).font(body(m.px(14.0), 500.0)).color(ink))
+            dd(text(group_thousands(b as u64))
+                .font(body(m.px(17.0), 600.0))
+                .color(ink))
+            .child(text(medal).font(body(m.px(14.0), 500.0)).color(ink))
         }
-        None => dd(text("Not sung yet").font(body(m.px(17.0), 600.0)).color(ink).nowrap()),
+        None => dd(text("Not sung yet")
+            .font(body(m.px(17.0), 600.0))
+            .color(ink)
+            .nowrap()),
     };
-    let fact = |label: &str, v: El| col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(m.px(6.0)).child(dt(label)).child(v);
+    let fact = |label: &str, v: El| {
+        col()
+            .grow(1.0)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .gap(m.px(6.0))
+            .child(dt(label))
+            .child(v)
+    };
     let facts = row()
         .w_full()
         .gap(m.px(16.0))
         .child(fact("Difficulty", dots))
         .child(fact(
             "Sing as",
-            dd(text(if s.is_duet { "Solo · Duet" } else { "Solo" }).font(body(m.px(17.0), 600.0)).color(ink).nowrap()),
+            dd(text(if s.is_duet { "Solo · Duet" } else { "Solo" })
+                .font(body(m.px(17.0), 600.0))
+                .color(ink)
+                .nowrap()),
         ))
         .child(fact("Your best", best_el));
 
@@ -1036,9 +1248,17 @@ fn song_card(
         .cursor(Cursor::Pointer)
         .on_press(act_on_card)
         .child(badge)
-        .child(text("Sing").font(display_tracked(m.px(28.0), 800.0, -0.02)).color(tokens::ivory()).nowrap());
+        .child(
+            text("Sing")
+                .font(display_tracked(m.px(28.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     let fav_glyph = if is_key {
-        glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink).w(m.px(32.0)).h(m.px(32.0)).px(0.0)
+        glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink)
+            .w(m.px(32.0))
+            .h(m.px(32.0))
+            .px(0.0)
     } else {
         glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink).size(m.px(32.0), m.px(32.0))
     };
@@ -1072,7 +1292,11 @@ fn song_card(
                 .min_w(0.0)
                 .child(meta)
                 .child(motion::marquee(m, format!("card_title:{}", s.title), title))
-                .child(motion::marquee(m, format!("card_artist:{}", s.artist), artist)),
+                .child(motion::marquee(
+                    m,
+                    format!("card_artist:{}", s.artist),
+                    artist,
+                )),
         )
         .child(lane)
         .child(facts)
@@ -1084,7 +1308,11 @@ fn song_card(
 pub fn previewing_pill(m: StageMetrics, bg: Color, label: &str, now: f64) -> El {
     // Each bar bounces on its own beat; still, they rest at 8, 14 and 10 px
     let bar = |rest: f32, seconds: f64, ahead: f64| {
-        let h = if motion::still() { rest } else { 14.0 * motion::eq_bar(now, seconds, ahead) };
+        let h = if motion::still() {
+            rest
+        } else {
+            14.0 * motion::eq_bar(now, seconds, ahead)
+        };
         el().size(m.px(3.0), m.px(h)).radius(m.px(2.0)).fill(bg)
     };
     row()
@@ -1095,8 +1323,21 @@ pub fn previewing_pill(m: StageMetrics, bg: Color, label: &str, now: f64) -> El 
         .radius(R_PILL)
         .fill(tokens::ink())
         .center_y()
-        .child(row().gap(m.px(3.0)).items_end().h(m.px(14.0)).child(bar(8.0, 0.9, 0.3)).child(bar(14.0, 0.8, 0.6)).child(bar(10.0, 1.0, 0.15)))
-        .child(text(label).font(body(m.px(15.0), 600.0)).color(tokens::ivory()).nowrap())
+        .child(
+            row()
+                .gap(m.px(3.0))
+                .items_end()
+                .h(m.px(14.0))
+                .child(bar(8.0, 0.9, 0.3))
+                .child(bar(14.0, 0.8, 0.6))
+                .child(bar(10.0, 1.0, 0.15)),
+        )
+        .child(
+            text(label)
+                .font(body(m.px(15.0), 600.0))
+                .color(tokens::ivory())
+                .nowrap(),
+        )
         .pin(Some(m.px(14.0)), None, None, Some(m.px(14.0)))
 }
 
@@ -1108,7 +1349,12 @@ pub fn meta_line(m: StageMetrics, parts: &[String]) -> El {
         if i > 0 {
             meta = meta.child(text("·").font(font).color(tokens::ink()));
         }
-        meta = meta.child(text(p.to_uppercase()).font(font).color(tokens::ink()).nowrap());
+        meta = meta.child(
+            text(p.to_uppercase())
+                .font(font)
+                .color(tokens::ink())
+                .nowrap(),
+        );
     }
     meta
 }
@@ -1118,10 +1364,17 @@ pub fn confirm_badge(m: StageMetrics, input: &InputState, bg: Color) -> El {
     let label = input.glyph_name(crate::input::GlyphAction::Confirm);
     let face = !input.glyph_is_key() && crate::input::router::FACE_GLYPHS.contains(&label);
     let badge = el().h(m.px(42.0)).radius(R_PILL).fill(bg).center();
-    let badge = if face { badge.w(m.px(42.0)) } else { badge.min_w(m.px(42.0)).px(m.px(12.0)) };
+    let badge = if face {
+        badge.w(m.px(42.0))
+    } else {
+        badge.min_w(m.px(42.0)).px(m.px(12.0))
+    };
     badge.child(
         text(label)
-            .font(tokens::lh(body(m.px(if face { 17.0 } else { 15.0 }), 700.0), 1.0))
+            .font(tokens::lh(
+                body(m.px(if face { 17.0 } else { 15.0 }), 700.0),
+                1.0,
+            ))
             .color(tokens::ink())
             .nowrap(),
     )
@@ -1146,11 +1399,22 @@ fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -
         .iter()
         .find(|s| lib.idx >= s.offset && lib.idx < s.offset + s.count)
         .map(|s| s.label.to_uppercase());
-    let color = lib.focused(songs).map(|s| card_color(Some(&s.accent_hex))).unwrap_or_else(tokens::ivory);
-    let mut rail = col().w(m.px(36.0)).h_full().justify_between().items_center();
+    let color = lib
+        .focused(songs)
+        .map(|s| card_color(Some(&s.accent_hex)))
+        .unwrap_or_else(tokens::ivory);
+    let mut rail = col()
+        .w(m.px(36.0))
+        .h_full()
+        .justify_between()
+        .items_center();
     for ch in "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
         let l = ch.to_string();
-        let at = lib.sections.iter().find(|s| s.label.to_uppercase() == l).map(|s| s.offset);
+        let at = lib
+            .sections
+            .iter()
+            .find(|s| s.label.to_uppercase() == l)
+            .map(|s| s.offset);
         let on = cur.as_deref() == Some(l.as_str());
         let fg = if on {
             tokens::ink()
@@ -1164,14 +1428,20 @@ fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -
             .size(m.px(32.0), m.px(24.0))
             .radius(m.px(6.0))
             .center()
-            .child(text(&l).font(tokens::lh(body(m.px(14.0), 700.0), 1.0)).color(fg));
+            .child(
+                text(&l)
+                    .font(tokens::lh(body(m.px(14.0), 700.0), 1.0))
+                    .color(fg),
+            );
         if on {
             b = b.fill(color);
         }
         if let Some(off) = at {
-            b = b.cursor(Cursor::Pointer).on_press(move |app: &mut EncoreApp| {
-                app.library.set_index(off);
-            });
+            b = b
+                .cursor(Cursor::Pointer)
+                .on_press(move |app: &mut EncoreApp| {
+                    app.library.set_index(off);
+                });
         }
         rail = rail.child(b);
     }
@@ -1179,19 +1449,40 @@ fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -
 }
 
 /// One cover of the shelf (`.encl-tile`), with its ring while the song is on its way.
-fn tile(m: StageMetrics, app: &EncoreApp, s: &LibrarySongItem, k: usize, tw: f32, still: bool) -> El {
+fn tile(
+    m: StageMetrics,
+    app: &EncoreApp,
+    s: &LibrarySongItem,
+    k: usize,
+    tw: f32,
+    still: bool,
+) -> El {
     let lib = &app.library;
     let on = k == lib.idx;
     let job = lib.job_of(s);
-    let age = lib.fresh.get(&s.id).map(|t| (app.last_t - t) as f32).filter(|_| !still);
-    let cover_px = s.cover_path.as_deref().and_then(|p| app.assets.load_thumb(p));
-    let mut cover = el().size(m.px(tw), m.px(tw)).radius(m.px(R_M)).fill(tokens::raised());
+    let age = lib
+        .fresh
+        .get(&s.id)
+        .map(|t| (app.last_t - t) as f32)
+        .filter(|_| !still);
+    let cover_px = s
+        .cover_path
+        .as_deref()
+        .and_then(|p| app.assets.load_thumb(p));
+    let mut cover = el()
+        .size(m.px(tw), m.px(tw))
+        .radius(m.px(R_M))
+        .fill(tokens::raised());
     if let Some(px) = cover_px.as_ref() {
-        cover = cover.clip_rounded(m.px(R_M)).pixels_fit(px, SurfaceFit::Fill);
+        cover = cover
+            .clip_rounded(m.px(R_M))
+            .pixels_fit(px, SurfaceFit::Fill);
     }
     if let Some(j) = &job {
         let failed = j.state == DownloadState::Failed;
-        cover = cover.grayscale(if failed { 1.0 } else { 0.7 }).brightness(if failed { 0.32 } else { 0.42 });
+        cover = cover
+            .grayscale(if failed { 1.0 } else { 0.7 })
+            .brightness(if failed { 0.32 } else { 0.42 });
     } else if let Some(p) = age.map(|a| ease_out(a / 0.6)).filter(|p| *p < 1.0) {
         cover = cover.grayscale(0.7 * (1.0 - p)).brightness(0.42 + 0.58 * p);
     }
@@ -1211,10 +1502,19 @@ fn tile(m: StageMetrics, app: &EncoreApp, s: &LibrarySongItem, k: usize, tw: f32
         }),
     };
     if let Some(mark) = mark {
-        art = art.child(el().size(m.px(tw), m.px(tw)).center().child(mark).absolute(0.0, 0.0));
+        art = art.child(
+            el().size(m.px(tw), m.px(tw))
+                .center()
+                .child(mark)
+                .absolute(0.0, 0.0),
+        );
     }
     if on {
-        let c = if job.is_some() { tokens::ivory() } else { card_color(Some(&s.accent_hex)) };
+        let c = if job.is_some() {
+            tokens::ivory()
+        } else {
+            card_color(Some(&s.accent_hex))
+        };
         art = art.outline(m.px(4.0), m.px(5.0), c);
     }
     let under = match &job {
@@ -1227,12 +1527,22 @@ fn tile(m: StageMetrics, app: &EncoreApp, s: &LibrarySongItem, k: usize, tw: f32
     };
     let title = text(&s.title)
         .font(body(m.px(17.0), if on { 700.0 } else { 600.0 }))
-        .color(if on { tokens::ivory() } else { tokens::text_2() })
+        .color(if on {
+            tokens::ivory()
+        } else {
+            tokens::text_2()
+        })
         .nowrap();
-    let artist = text(under).font(body(m.px(15.0), 400.0)).color(tokens::text_4()).nowrap();
+    let artist = text(under)
+        .font(body(m.px(15.0), 400.0))
+        .color(tokens::text_4())
+        .nowrap();
     // The focused tile's text runs as a marquee (clipped, still); the others end in "…".
     let (title, artist) = if on {
-        (motion::marquee(m, format!("tile_title:{}:{}", s.id, s.title), title), motion::marquee(m, format!("tile_artist:{}", s.id), artist))
+        (
+            motion::marquee(m, format!("tile_title:{}:{}", s.id, s.title), title),
+            motion::marquee(m, format!("tile_artist:{}", s.id), artist),
+        )
     } else {
         (title.truncate().w_full(), artist.truncate().w_full())
     };
@@ -1260,7 +1570,14 @@ fn tile(m: StageMetrics, app: &EncoreApp, s: &LibrarySongItem, k: usize, tw: f32
             }
         })
         .child(art)
-        .child(col().w_full().gap(m.px(2.0)).min_w(0.0).child(title).child(artist))
+        .child(
+            col()
+                .w_full()
+                .gap(m.px(2.0))
+                .min_w(0.0)
+                .child(title)
+                .child(artist),
+        )
 }
 
 /// `.encl-event`: the event running now; a press opens its scores.
@@ -1286,8 +1603,22 @@ fn event_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
                 event_id: Some(id.clone()),
             }))
         })
-        .child(motion::pulse(el().key("lib_event_dot").size(m.px(9.0), m.px(9.0)).radius(R_PILL).fill(tokens::green()), 1.6, 0.35, 1.0))
-        .child(text(name).font(body(m.px(16.0), 700.0)).color(tokens::ivory()).truncate().min_w(0.0))
+        .child(motion::pulse(
+            el().key("lib_event_dot")
+                .size(m.px(9.0), m.px(9.0))
+                .radius(R_PILL)
+                .fill(tokens::green()),
+            1.6,
+            0.35,
+            1.0,
+        ))
+        .child(
+            text(name)
+                .font(body(m.px(16.0), 700.0))
+                .color(tokens::ivory())
+                .truncate()
+                .min_w(0.0),
+        )
         .child(
             el().min_w(m.px(30.0))
                 .h(m.px(30.0))
@@ -1295,7 +1626,12 @@ fn event_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
                 .radius(R_PILL)
                 .fill(tokens::green())
                 .center()
-                .child(text(songs.to_string()).font(tnum(body(m.px(16.0), 700.0))).color(tokens::ink()).nowrap()),
+                .child(
+                    text(songs.to_string())
+                        .font(tnum(body(m.px(16.0), 700.0)))
+                        .color(tokens::ink())
+                        .nowrap(),
+                ),
         )
 }
 
@@ -1303,11 +1639,27 @@ fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
     // Q, the bar (search stop, then the shelves), E; the event and the downloads on the right
     let (lib, input) = (&app.library, &app.input);
     const SEARCH: &str = "\u{0}search";
-    let active = if search { Some(SEARCH) } else { lib.shelves.iter().find(|s| **s == lib.shelf).map(|s| s.as_str()) };
+    let active = if search {
+        Some(SEARCH)
+    } else {
+        lib.shelves
+            .iter()
+            .find(|s| **s == lib.shelf)
+            .map(|s| s.as_str())
+    };
     let track = motion::tab_track("shelves", active, |tabs| {
-        let ground = if tabs == Tabs::Over { tokens::TRANSPARENT } else { tokens::raised() };
+        let ground = if tabs == Tabs::Over {
+            tokens::TRANSPARENT
+        } else {
+            tokens::raised()
+        };
         let copy = if tabs == Tabs::Over { "over_" } else { "" };
-        let mut track = row().gap(m.px(4.0)).padding(m.px(6.0)).radius(R_PILL).fill(ground).center_y();
+        let mut track = row()
+            .gap(m.px(4.0))
+            .padding(m.px(6.0))
+            .radius(R_PILL)
+            .fill(ground)
+            .center_y();
         let (fill, fg) = tabs.colors(search);
         let mut lead = el()
             .key(format!("{copy}shelf_search"))
@@ -1320,7 +1672,9 @@ fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
             .center()
             .child(search_icon(m, 20.0, fg));
         if tabs != Tabs::Over {
-            lead = motion::tab_at(lead, "shelves", SEARCH.into()).cursor(Cursor::Pointer).on_press(open_search);
+            lead = motion::tab_at(lead, "shelves", SEARCH.into())
+                .cursor(Cursor::Pointer)
+                .on_press(open_search);
         }
         track = track.child(lead);
         for sh in &lib.shelves {
@@ -1336,12 +1690,14 @@ fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
                 .child(text(sh).font(body(m.px(17.0), 600.0)).color(fg).nowrap());
             if tabs != Tabs::Over {
                 let name = sh.clone();
-                tab = motion::tab_at(tab, "shelves", sh.clone()).cursor(Cursor::Pointer).on_press(move |s: &mut EncoreApp| {
-                    close_search(s);
-                    if s.library.shelf != name {
-                        select_shelf(s, name.clone());
-                    }
-                });
+                tab = motion::tab_at(tab, "shelves", sh.clone())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut EncoreApp| {
+                        close_search(s);
+                        if s.library.shelf != name {
+                            select_shelf(s, name.clone());
+                        }
+                    });
             }
             track = track.child(tab);
         }
@@ -1350,22 +1706,46 @@ fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
     let nav = row()
         .gap(m.px(14.0))
         .center_y()
-        .child(glyph_el(m, input, &["prev"], GlyphKind::SmallBox, false, tokens::text_3()))
+        .child(glyph_el(
+            m,
+            input,
+            &["prev"],
+            GlyphKind::SmallBox,
+            false,
+            tokens::text_3(),
+        ))
         .child(track)
-        .child(glyph_el(m, input, &["next"], GlyphKind::SmallBox, false, tokens::text_3()));
+        .child(glyph_el(
+            m,
+            input,
+            &["next"],
+            GlyphKind::SmallBox,
+            false,
+            tokens::text_3(),
+        ));
     let mut right = row().h(m.px(64.0)).gap(m.px(12.0)).center_y();
     if let Some(e) = app.events.iter().find(|e| e.active) {
         right = right.child(event_chip(m, &e.id, &e.name, e.songs_sung));
     }
-    if let Some(chip) = store_card::downloads_chip(m, &lib.jobs, lib.shelf == DOWNLOADS_SHELF && !search) {
+    if let Some(chip) =
+        store_card::downloads_chip(m, &lib.jobs, lib.shelf == DOWNLOADS_SHELF && !search)
+    {
         right = right.child(chip);
     }
-    el().w_full().h(m.px(64.0)).center().child(nav).child(right.pin(None, Some(0.0), Some(0.0), None))
+    el().w_full()
+        .h(m.px(64.0))
+        .center()
+        .child(nav)
+        .child(right.pin(None, Some(0.0), Some(0.0), None))
 }
 
 fn sort_button(m: StageMetrics, lib: &LibraryState) -> El {
     let open = lib.sort_menu.is_some();
-    let (quiet, strong) = if open { (tokens::ink(), tokens::ink()) } else { (tokens::text_3(), tokens::ivory()) };
+    let (quiet, strong) = if open {
+        (tokens::ink(), tokens::ink())
+    } else {
+        (tokens::text_3(), tokens::ivory())
+    };
     row()
         .key("lib_sort")
         .h(m.px(40.0))
@@ -1373,17 +1753,42 @@ fn sort_button(m: StageMetrics, lib: &LibraryState) -> El {
         .pl(m.px(18.0))
         .pr(m.px(14.0))
         .radius(R_PILL)
-        .border(m.px(2.0), if open { tokens::ivory() } else { tokens::line() })
-        .fill(if open { tokens::ivory() } else { tokens::TRANSPARENT })
+        .border(
+            m.px(2.0),
+            if open {
+                tokens::ivory()
+            } else {
+                tokens::line()
+            },
+        )
+        .fill(if open {
+            tokens::ivory()
+        } else {
+            tokens::TRANSPARENT
+        })
         .gap(m.px(10.0))
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut EncoreApp| {
-            s.library.sort_menu = if s.library.sort_menu.is_some() { None } else { Some(-1) };
+            s.library.sort_menu = if s.library.sort_menu.is_some() {
+                None
+            } else {
+                Some(-1)
+            };
         })
         .child(sort_icon(m, quiet))
-        .child(text("Sort").font(body(m.px(17.0), 400.0)).color(quiet).nowrap())
-        .child(text(&lib.sort).font(body(m.px(17.0), 600.0)).color(strong).nowrap())
+        .child(
+            text("Sort")
+                .font(body(m.px(17.0), 400.0))
+                .color(quiet)
+                .nowrap(),
+        )
+        .child(
+            text(&lib.sort)
+                .font(body(m.px(17.0), 600.0))
+                .color(strong)
+                .nowrap(),
+        )
         .child(chevron(m, open, quiet))
 }
 
@@ -1392,13 +1797,21 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
     let lib = &app.library;
     let total = lib.order.len();
     if total == 0 {
-        let note = |t: &str| text(t).font(body(m.px(18.0), 400.0)).color(tokens::text_3());
-        let glyph = |a: &[&str]| glyph_el(m, &app.input, a, GlyphKind::Ring, false, tokens::text_3());
+        let note = |t: &str| {
+            text(t)
+                .font(body(m.px(18.0), 400.0))
+                .color(tokens::text_3())
+        };
+        let glyph =
+            |a: &[&str]| glyph_el(m, &app.input, a, GlyphKind::Ring, false, tokens::text_3());
         let line = row().gap(m.px(8.0)).center_y();
         let line = if lib.shelf == "Favorites" {
-            line.child(note("Press")).child(glyph(&["secondary"])).child(note("on any song to keep it here."))
+            line.child(note("Press"))
+                .child(glyph(&["secondary"]))
+                .child(note("on any song to keep it here."))
         } else {
-            line.child(note("Pick another shelf with")).child(glyph(&["prev", "next"]))
+            line.child(note("Pick another shelf with"))
+                .child(glyph(&["prev", "next"]))
         };
         return col()
             .py(m.px(40.0))
@@ -1439,13 +1852,19 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
             .on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, _tx| {
                 if e.phase != GesturePhase::Ended {
                     let max = a.library.max_scroll();
-                    a.library.scroll_target = (a.library.scroll_target - e.dy / m.scale).clamp(0.0, max);
+                    a.library.scroll_target =
+                        (a.library.scroll_target - e.dy / m.scale).clamp(0.0, max);
                 }
                 true
             })
             .child(grid.mt(m.px(off))),
     );
-    let mut shelf = row().grow(1.0).min_h(0.0).w_full().gap(m.px(28.0)).child(window);
+    let mut shelf = row()
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .gap(m.px(28.0))
+        .child(window);
     if rail {
         shelf = shelf.child(letter_rail(m, lib, &app.songs));
     }
@@ -1454,28 +1873,51 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
 
 /// The song menu: beside a tile on the side with room, under a search result (over it near the bottom), or at the
 /// pointer.
-fn song_menu(m: StageMetrics, app: &EncoreApp, song: &LibrarySongItem, at: i32, search: bool) -> Option<El> {
+fn song_menu(
+    m: StageMetrics,
+    app: &EncoreApp,
+    song: &LibrarySongItem,
+    at: i32,
+    search: bool,
+) -> Option<El> {
     const LIST_W: f32 = 280.0;
     const LIST_H: f32 = 160.0;
     let lib = &app.library;
     let (x, y, w, h) = match lib.menu_at {
         Some((px, py)) => (px / m.scale - 96.0, py / m.scale - 148.0, 0.0, 0.0),
-        None if search => lib.search.focus_rect(app.last_t, app.input.glyph_is_key())?,
+        None if search => lib
+            .search
+            .focus_rect(app.last_t, app.input.glyph_is_key())?,
         None => {
             let rail = !lib.sections.is_empty();
             let x = (lib.idx % COLS) as f32 * (tile_w(rail) + COL_GAP);
-            (x, 74.0 + (lib.idx / COLS) as f32 * pitch(rail) - lib.scroll_y, tile_w(rail), tile_h(rail))
+            (
+                x,
+                74.0 + (lib.idx / COLS) as f32 * pitch(rail) - lib.scroll_y,
+                tile_w(rail),
+                tile_h(rail),
+            )
         }
     };
     let pointer = lib.menu_at.is_some();
     let right = x + w + LIST_W <= body_w();
     let below = !pointer && (search || (!right && x - LIST_W < 0.0));
-    let up = if pointer { y + LIST_H > body_h() } else { below && y + h + LIST_H > body_h() };
+    let up = if pointer {
+        y + LIST_H > body_h()
+    } else {
+        below && y + h + LIST_H > body_h()
+    };
     let opts = [
-        if song.favorite { "Remove from favorites".to_string() } else { "Add to favorites".to_string() },
+        if song.favorite {
+            "Remove from favorites".to_string()
+        } else {
+            "Add to favorites".to_string()
+        },
         "Delete song".to_string(),
     ];
-    let list = dropdown(m, None, &opts, -1, at, pick_song_menu, |s, i| s.library.song_menu = Some(i));
+    let list = dropdown(m, None, &opts, -1, at, pick_song_menu, |s, i| {
+        s.library.song_menu = Some(i)
+    });
     let gap = if pointer { 0.0 } else { 12.0 };
     let (l, r) = if below {
         (Some(x), None)
@@ -1521,11 +1963,18 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     let downloads = lib.shelf == DOWNLOADS_SHELF;
     let total = lib.order.len();
     let coming = lib.jobs.iter().filter(|j| busy(j)).count();
-    let failed = lib.jobs.iter().filter(|j| j.state == DownloadState::Failed).count();
+    let failed = lib
+        .jobs
+        .iter()
+        .filter(|j| j.state == DownloadState::Failed)
+        .count();
 
     // Heading line
     let count = if search {
-        format!("your {} songs and your song sources", group_thousands(lib.search.size as u64))
+        format!(
+            "your {} songs and your song sources",
+            group_thousands(lib.search.size as u64)
+        )
     } else if downloads {
         let mut parts = Vec::new();
         if coming > 0 {
@@ -1547,32 +1996,57 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
         }
         _ => e,
     };
-    let mut head = row().w_full().h(m.px(40.0)).justify_between().items_baseline().child(slide(
-        row()
-            .gap(m.px(16.0))
-            .items_baseline()
-            .child(
-                text(if search { "Search" } else { &lib.shelf })
-                    .font(display_tracked(m.px(34.0), 800.0, -0.02))
-                    .color(tokens::ivory())
-                    .nowrap(),
-            )
-            .child(text(count).font(body(m.px(18.0), 400.0)).color(tokens::text_3()).nowrap()),
-    ));
+    let mut head = row()
+        .w_full()
+        .h(m.px(40.0))
+        .justify_between()
+        .items_baseline()
+        .child(slide(
+            row()
+                .gap(m.px(16.0))
+                .items_baseline()
+                .child(
+                    text(if search { "Search" } else { &lib.shelf })
+                        .font(display_tracked(m.px(34.0), 800.0, -0.02))
+                        .color(tokens::ivory())
+                        .nowrap(),
+                )
+                .child(
+                    text(count)
+                        .font(body(m.px(18.0), 400.0))
+                        .color(tokens::text_3())
+                        .nowrap(),
+                ),
+        ));
     if !search && !downloads {
         head = head.child(sort_button(m, lib));
     }
-    let under = if search { library_search::render(m, app) } else { slide(shelf_body(m, app, still)) };
-    let mut left = col().w_full().h_full().gap(m.px(20.0)).child(head).child(under);
+    let under = if search {
+        library_search::render(m, app)
+    } else {
+        slide(shelf_body(m, app, still))
+    };
+    let mut left = col()
+        .w_full()
+        .h_full()
+        .gap(m.px(20.0))
+        .child(head)
+        .child(under);
 
     // The sort list, under the sort button on the right
     if let Some(at) = lib.sort_menu {
         let sorts = sorts_for(&lib.shelf);
-        let sel = sorts.iter().position(|s| *s == lib.sort).map(|i| i as i32).unwrap_or(-1);
+        let sel = sorts
+            .iter()
+            .position(|s| *s == lib.sort)
+            .map(|i| i as i32)
+            .unwrap_or(-1);
         let opts: Vec<String> = sorts.iter().map(|s| s.to_string()).collect();
         left = left.child(
-            dropdown(m, Some("Sort by"), &opts, sel, at, pick_sort, |s, i| s.library.sort_menu = Some(i))
-                .pin(None, Some(m.px(60.0)), Some(0.0), None),
+            dropdown(m, Some("Sort by"), &opts, sel, at, pick_sort, |s, i| {
+                s.library.sort_menu = Some(i)
+            })
+            .pin(None, Some(m.px(60.0)), Some(0.0), None),
         );
     }
     if let (Some(at), Some(s)) = (lib.song_menu, song) {
@@ -1589,27 +2063,67 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     let card = match &target {
         Target::Source(s) => {
             let primary = source_job.map_or(Primary::Get, primary_of);
-            let versions = if source_job.is_some() { 1 } else { s.versions.len() };
+            let versions = if source_job.is_some() {
+                1
+            } else {
+                s.versions.len()
+            };
             let playing = lib.search.previewing.as_deref() == Some(s.key.as_str());
-            store_card::store_card(m, assets, input, s, primary, playing, versions, act_on_card, open_versions)
+            store_card::store_card(
+                m,
+                assets,
+                input,
+                s,
+                primary,
+                playing,
+                versions,
+                act_on_card,
+                open_versions,
+            )
         }
-        Target::Job(j) => store_card::store_card(m, assets, input, &j.song, primary_of(j), false, 1, act_on_card, open_versions),
+        Target::Job(j) => store_card::store_card(
+            m,
+            assets,
+            input,
+            &j.song,
+            primary_of(j),
+            false,
+            1,
+            act_on_card,
+            open_versions,
+        ),
         _ => {
             let detail = song.map(|s| {
-                let known = lib.card.borrow().as_ref().filter(|(id, _)| *id == s.id).map(|(_, d)| d.clone());
+                let known = lib
+                    .card
+                    .borrow()
+                    .as_ref()
+                    .filter(|(id, _)| *id == s.id)
+                    .map(|(_, d)| d.clone());
                 known.unwrap_or_else(|| {
                     let d = app.backend.card_detail(s);
                     *lib.card.borrow_mut() = Some((s.id.clone(), d.clone()));
                     d
                 })
             });
-            let since = song.and_then(|s| lib.preview.as_ref().filter(|(id, _)| *id == s.id)).map(|(_, t)| *t);
+            let since = song
+                .and_then(|s| lib.preview.as_ref().filter(|(id, _)| *id == s.id))
+                .map(|(_, t)| *t);
             let start = song.map_or(0.0, |s| s.preview_start_ms);
             let pos_ms = match since {
                 Some(t0) if !still => start + (app.last_t - t0) * 1000.0,
                 _ => start,
             };
-            song_card(m, assets, input, song, detail.as_ref(), since.is_some(), pos_ms, app.last_t)
+            song_card(
+                m,
+                assets,
+                input,
+                song,
+                detail.as_ref(),
+                since.is_some(),
+                pos_ms,
+                app.last_t,
+            )
         }
     };
 
@@ -1618,8 +2132,20 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
         .grow(1.0)
         .min_h(0.0)
         .gap(m.px(56.0))
-        .child(stage_part(m, el().grow(1.0).min_w(0.0).h_full(), left, parts.body, parts.body_x))
-        .child(stage_part(m, el().w(m.px(440.0)).h_full(), card, parts.card, parts.card_x));
+        .child(stage_part(
+            m,
+            el().grow(1.0).min_w(0.0).h_full(),
+            left,
+            parts.body,
+            parts.body_x,
+        ))
+        .child(stage_part(
+            m,
+            el().w(m.px(440.0)).h_full(),
+            card,
+            parts.card,
+            parts.card_x,
+        ));
 
     // Hints
     let hint = |a: &[&str], label: &str, main: bool| hint_el(m, input, a, label, main);
@@ -1640,7 +2166,11 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
             }
         }
         Target::Song(_) => {
-            lh = lh.child(hint(&["confirm"], "Sing", true)).child(hint(&["secondary"], "Favorite", false));
+            lh = lh.child(hint(&["confirm"], "Sing", true)).child(hint(
+                &["secondary"],
+                "Favorite",
+                false,
+            ));
         }
         Target::Source(s) => match source_job {
             Some(j) => lh = job_hints(lh, j),
@@ -1661,7 +2191,9 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     if search {
         lh = lh.child(hint(&["back"], "Close search", false));
     } else {
-        lh = lh.child(hint(&["search"], "Search", false)).child(hint(&["back"], "Main menu", false));
+        lh =
+            lh.child(hint(&["search"], "Search", false))
+                .child(hint(&["back"], "Main menu", false));
         rh = rh.child(hint(&["prev", "next"], "Shelves", false));
         if !downloads {
             if !lib.sections.is_empty() {
@@ -1676,7 +2208,13 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     if song.is_some() {
         rh = rh.child(hint(&["menu"], "More", false));
     }
-    let hints = row().w_full().h(m.px(30.0)).justify_between().center_y().child(lh).child(rh);
+    let hints = row()
+        .w_full()
+        .h(m.px(30.0))
+        .justify_between()
+        .center_y()
+        .child(lh)
+        .child(rh);
 
     let frame = col()
         .w_full()
@@ -1685,9 +2223,21 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
         .px(m.px(96.0))
         .pb(m.px(44.0))
         .gap(m.px(36.0))
-        .child(stage_part(m, el().w_full().h(m.px(64.0)), top_line(m, app, search), parts.bands, 0.0))
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(64.0)),
+            top_line(m, app, search),
+            parts.bands,
+            0.0,
+        ))
         .child(main)
-        .child(stage_part(m, el().w_full().h(m.px(30.0)), hints, parts.bands, 0.0));
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(30.0)),
+            hints,
+            parts.bands,
+            0.0,
+        ));
     let mut root = el().w_full().h_full().child(frame);
     if let Some((s, at)) = &lib.search.versions {
         root = root.child(store_card::versions_overlay(m, assets, input, s, *at));

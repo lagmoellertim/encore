@@ -33,7 +33,8 @@ fn main() {
 /// Writes the table of the emoji pictures (assets/emoji/<code>.webp), sorted by code, that
 /// design/assets.rs includes: the program carries them itself.
 fn embed_emojis() {
-    let dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/emoji");
+    let dir =
+        std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/emoji");
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed=build.rs");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
@@ -45,7 +46,10 @@ fn embed_emojis() {
     let mut table = String::from("&[\n");
     for f in files {
         let code = f.file_stem().unwrap().to_str().unwrap();
-        table.push_str(&format!("    ({code:?}, include_bytes!({:?}) as &[u8]),\n", f.to_str().unwrap()));
+        table.push_str(&format!(
+            "    ({code:?}, include_bytes!({:?}) as &[u8]),\n",
+            f.to_str().unwrap()
+        ));
     }
     table.push(']');
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("emojis.rs");

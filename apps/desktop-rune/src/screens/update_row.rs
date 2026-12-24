@@ -34,10 +34,15 @@ pub struct UpdateRow {
     pub busy: bool,
 }
 
-const CHECK_HELP: &str = "Ask for the newest version now. Encore also looks when it starts and every hour.";
+const CHECK_HELP: &str =
+    "Ask for the newest version now. Encore also looks when it starts and every hour.";
 
 pub fn of(app: &EncoreApp) -> UpdateRow {
-    let development = UpdateStatus { install: InstallKind::Development, state: UpdateState::Idle, notes: vec![] };
+    let development = UpdateStatus {
+        install: InstallKind::Development,
+        state: UpdateState::Idle,
+        notes: vec![],
+    };
     row(app.update_status.as_ref().unwrap_or(&development))
 }
 
@@ -54,12 +59,29 @@ fn row(status: &UpdateStatus) -> UpdateRow {
     }
     let manager = status.install.manager().map(|m| m.name());
     let install_help = match manager {
-        Some(m) => format!("See what's in the new version, then {m} installs it. Restart Encore when it is done."),
-        None => "See what's in the new version, then install it. Encore restarts when it is done.".into(),
+        Some(m) => format!(
+            "See what's in the new version, then {m} installs it. Restart Encore when it is done."
+        ),
+        None => "See what's in the new version, then install it. Encore restarts when it is done."
+            .into(),
     };
-    let check = |detail, busy| make("Check for updates", detail, CHECK_HELP, Some(UpdateAction::Check), busy);
+    let check = |detail, busy| {
+        make(
+            "Check for updates",
+            detail,
+            CHECK_HELP,
+            Some(UpdateAction::Check),
+            busy,
+        )
+    };
     let install = |version: &str, detail: &str, help: &str, busy| {
-        make(&format!("Update to {version}"), detail, help, Some(UpdateAction::Install), busy)
+        make(
+            &format!("Update to {version}"),
+            detail,
+            help,
+            Some(UpdateAction::Install),
+            busy,
+        )
     };
     match &status.state {
         UpdateState::Idle => check("", false),
@@ -107,7 +129,9 @@ pub fn press(app: &mut EncoreApp) {
 }
 
 pub fn run(app: &EncoreApp, action: UpdateAction) {
-    let (Some(updates), Some(rt)) = (app.backend.updates.clone(), &app.backend.runtime) else { return };
+    let (Some(updates), Some(rt)) = (app.backend.updates.clone(), &app.backend.runtime) else {
+        return;
+    };
     rt.spawn(async move {
         match action {
             UpdateAction::Check => updates.check_now().await,
@@ -142,13 +166,22 @@ pub fn example() -> UpdateStatus {
     let release = |version: &str, date: &str, items: &[&str]| Release {
         version: version.into(),
         date: Some(date.into()),
-        groups: vec![ChangeGroup { kind: ChangeKind::New, items: items.iter().map(|i| i.to_string()).collect() }],
+        groups: vec![ChangeGroup {
+            kind: ChangeKind::New,
+            items: items.iter().map(|i| i.to_string()).collect(),
+        }],
     };
     UpdateStatus {
         install: InstallKind::SelfUpdate,
-        state: UpdateState::Available { version: "9.1.0".into() },
+        state: UpdateState::Available {
+            version: "9.1.0".into(),
+        },
         notes: vec![
-            release("9.1.0", "2027-02-01", &["Duets for four", "A louder finale"]),
+            release(
+                "9.1.0",
+                "2027-02-01",
+                &["Duets for four", "A louder finale"],
+            ),
             release("9.0.0", "2027-01-15", &["Encore runs without a web view"]),
         ],
     }
@@ -160,7 +193,11 @@ mod tests {
     use crate::backend::updates::PackageManager;
 
     fn at(install: InstallKind, state: UpdateState) -> UpdateRow {
-        row(&UpdateStatus { install, state, notes: vec![] })
+        row(&UpdateStatus {
+            install,
+            state,
+            notes: vec![],
+        })
     }
 
     #[test]
@@ -171,27 +208,56 @@ mod tests {
 
     #[test]
     fn a_found_version_is_installed_or_downloaded_by_hand() {
-        let found = || UpdateState::Available { version: "0.6.0".into() };
+        let found = || UpdateState::Available {
+            version: "0.6.0".into(),
+        };
         let r = at(InstallKind::SelfUpdate, found());
-        assert_eq!((r.label.as_str(), r.action), ("Update to 0.6.0", Some(UpdateAction::Install)));
+        assert_eq!(
+            (r.label.as_str(), r.action),
+            ("Update to 0.6.0", Some(UpdateAction::Install))
+        );
         let r = at(InstallKind::NotifyOnly, found());
-        assert_eq!((r.label.as_str(), r.action), ("Encore 0.6.0 is out", Some(UpdateAction::OpenRelease)));
+        assert_eq!(
+            (r.label.as_str(), r.action),
+            ("Encore 0.6.0 is out", Some(UpdateAction::OpenRelease))
+        );
     }
 
     #[test]
     fn progress_is_shown_and_takes_no_press() {
-        let state = |percent| UpdateState::Downloading { version: "0.6.0".into(), percent };
+        let state = |percent| UpdateState::Downloading {
+            version: "0.6.0".into(),
+            percent,
+        };
         let r = at(InstallKind::SelfUpdate, state(Some(40)));
         assert_eq!((r.detail.as_str(), r.busy), ("Downloading… 40%", true));
-        assert_eq!(at(InstallKind::Managed(PackageManager::Homebrew), state(None)).detail, "Updating with Homebrew…");
+        assert_eq!(
+            at(InstallKind::Managed(PackageManager::Homebrew), state(None)).detail,
+            "Updating with Homebrew…"
+        );
     }
 
     #[test]
     fn a_failure_can_be_tried_again() {
-        let failed = |version: Option<&str>| UpdateState::Failed { message: "why".into(), version: version.map(Into::into) };
-        let r = at(InstallKind::Managed(PackageManager::Flatpak), failed(Some("0.6.0")));
-        assert_eq!((r.help.as_str(), r.action), ("why", Some(UpdateAction::Install)));
-        assert_eq!(at(InstallKind::SelfUpdate, failed(None)).action, Some(UpdateAction::Check));
-        assert_eq!(at(InstallKind::NotifyOnly, failed(Some("0.6.0"))).action, Some(UpdateAction::Check));
+        let failed = |version: Option<&str>| UpdateState::Failed {
+            message: "why".into(),
+            version: version.map(Into::into),
+        };
+        let r = at(
+            InstallKind::Managed(PackageManager::Flatpak),
+            failed(Some("0.6.0")),
+        );
+        assert_eq!(
+            (r.help.as_str(), r.action),
+            ("why", Some(UpdateAction::Install))
+        );
+        assert_eq!(
+            at(InstallKind::SelfUpdate, failed(None)).action,
+            Some(UpdateAction::Check)
+        );
+        assert_eq!(
+            at(InstallKind::NotifyOnly, failed(Some("0.6.0"))).action,
+            Some(UpdateAction::Check)
+        );
     }
 }

@@ -1,3 +1,5 @@
+use crate::backend::events::AppHandle;
+use crate::backend::events::EmitEvent;
 use sdl3_sys as sdl;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -6,8 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
 
 /// A stick direction or trigger counts as pressed past this value...
 const AXIS_PRESS_THRESHOLD: f32 = 0.5;

@@ -4,7 +4,6 @@ use crate::state::AppState;
 use encore_core::{compute_get_ready_setup, GetReadySetup, GetReadySlot};
 use encore_store::Store;
 
-
 pub fn get_ready_setup_internal(
     store: &Store,
     mic_registry: &MicRegistry,
@@ -41,10 +40,7 @@ pub fn get_ready_setup_internal(
         last_key,
     ))
 }
-pub fn get_ready_setup(
-    state: &AppState,
-    song_id: String,
-) -> Result<GetReadySetup, AppError> {
+pub fn get_ready_setup(state: &AppState, song_id: String) -> Result<GetReadySetup, AppError> {
     measure_video_bars_ahead(&state.store, &song_id);
     get_ready_setup_internal(&state.store, &state.mic_registry, &song_id)
 }

@@ -42,31 +42,85 @@ pub const GREEN_HEX: &str = "#3ecf8e"; // exact event/live green from library.cs
 pub const WARN_HEX: &str = "#ffc23d";
 pub const DANGER_HEX: &str = "#ff4d4f";
 
-pub const WHITE: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
-pub const TRANSPARENT: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+pub const WHITE: Color = Color {
+    r: 1.0,
+    g: 1.0,
+    b: 1.0,
+    a: 1.0,
+};
+pub const TRANSPARENT: Color = Color {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 0.0,
+};
 
-pub fn stage() -> Color { hex(STAGE_HEX) }
-pub fn ink() -> Color { hex(INK_HEX) }
-pub fn ivory() -> Color { hex(IVORY_HEX) }
-pub fn accent() -> Color { hex(ACCENT_HEX) }
-pub fn accent_bright() -> Color { hex(ACCENT_BRIGHT_HEX) }
-pub fn lyric_sung() -> Color { hex(LYRIC_SUNG_HEX) }
-pub fn gold() -> Color { hex(GOLD_HEX) }
-pub fn panel() -> Color { hex(PANEL_HEX) }
-pub fn raised() -> Color { hex(RAISED_HEX) }
-pub fn raised_2() -> Color { hex(RAISED_2_HEX) }
-pub fn text_1() -> Color { hex(IVORY_HEX) }
-pub fn text_2() -> Color { hex(TEXT_2_HEX) }
-pub fn text_3() -> Color { hex(TEXT_3_HEX) }
-pub fn text_4() -> Color { hex(TEXT_4_HEX) }
-pub fn text_off() -> Color { hex(TEXT_OFF_HEX) }
-pub fn line() -> Color { hex(LINE_HEX) }
-pub fn rule() -> Color { hex(RULE_HEX) }
-pub fn green() -> Color { hex(GREEN_HEX) }
-pub fn warn() -> Color { hex(WARN_HEX) }
-pub fn danger() -> Color { hex(DANGER_HEX) }
-pub fn on_song_veil() -> Color { hexa(INK_HEX, 0.12) }
-pub fn on_song_faint() -> Color { hexa(INK_HEX, 0.20) }
+pub fn stage() -> Color {
+    hex(STAGE_HEX)
+}
+pub fn ink() -> Color {
+    hex(INK_HEX)
+}
+pub fn ivory() -> Color {
+    hex(IVORY_HEX)
+}
+pub fn accent() -> Color {
+    hex(ACCENT_HEX)
+}
+pub fn accent_bright() -> Color {
+    hex(ACCENT_BRIGHT_HEX)
+}
+pub fn lyric_sung() -> Color {
+    hex(LYRIC_SUNG_HEX)
+}
+pub fn gold() -> Color {
+    hex(GOLD_HEX)
+}
+pub fn panel() -> Color {
+    hex(PANEL_HEX)
+}
+pub fn raised() -> Color {
+    hex(RAISED_HEX)
+}
+pub fn raised_2() -> Color {
+    hex(RAISED_2_HEX)
+}
+pub fn text_1() -> Color {
+    hex(IVORY_HEX)
+}
+pub fn text_2() -> Color {
+    hex(TEXT_2_HEX)
+}
+pub fn text_3() -> Color {
+    hex(TEXT_3_HEX)
+}
+pub fn text_4() -> Color {
+    hex(TEXT_4_HEX)
+}
+pub fn text_off() -> Color {
+    hex(TEXT_OFF_HEX)
+}
+pub fn line() -> Color {
+    hex(LINE_HEX)
+}
+pub fn rule() -> Color {
+    hex(RULE_HEX)
+}
+pub fn green() -> Color {
+    hex(GREEN_HEX)
+}
+pub fn warn() -> Color {
+    hex(WARN_HEX)
+}
+pub fn danger() -> Color {
+    hex(DANGER_HEX)
+}
+pub fn on_song_veil() -> Color {
+    hexa(INK_HEX, 0.12)
+}
+pub fn on_song_faint() -> Color {
+    hexa(INK_HEX, 0.20)
+}
 
 /// Exact 36 mic colours from `design-system/encore/mics.ts`.
 pub const MIC_PALETTE: &[(&str, &str)] = &[
@@ -314,15 +368,24 @@ pub fn body_plain(size: f32, weight: f32) -> TextStyle {
 
 /// `font-variant-numeric: tabular-nums`.
 pub fn tnum(style: TextStyle) -> TextStyle {
-    TextStyle { features: "'tnum' 1", ..style }
+    TextStyle {
+        features: "'tnum' 1",
+        ..style
+    }
 }
 
 /// Sets `line-height` as a multiple of the size (CSS unitless line-height).
 pub fn lh(style: TextStyle, mult: f32) -> TextStyle {
-    TextStyle { line_height: style.size * mult, ..style }
+    TextStyle {
+        line_height: style.size * mult,
+        ..style
+    }
 }
 
 /// Sets `letter-spacing` in em.
 pub fn ls(style: TextStyle, em: f32) -> TextStyle {
-    TextStyle { tracking: style.size * em, ..style }
+    TextStyle {
+        tracking: style.size * em,
+        ..style
+    }
 }

@@ -55,7 +55,8 @@ pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Dire
             } else {
                 (candidate.cx() - current.cx()).max(0.0) * 0.5
             };
-            let overlap = (current.bottom.min(candidate.bottom) - current.top.max(candidate.top)).max(0.0);
+            let overlap =
+                (current.bottom.min(candidate.bottom) - current.top.max(candidate.top)).max(0.0);
             if overlap > 0.0 {
                 (pg, 0.0, (current.cy() - candidate.cy()).abs() * 0.2)
             } else {
@@ -79,7 +80,8 @@ pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Dire
             } else {
                 (current.cx() - candidate.cx()).max(0.0) * 0.5
             };
-            let overlap = (current.bottom.min(candidate.bottom) - current.top.max(candidate.top)).max(0.0);
+            let overlap =
+                (current.bottom.min(candidate.bottom) - current.top.max(candidate.top)).max(0.0);
             if overlap > 0.0 {
                 (pg, 0.0, (current.cy() - candidate.cy()).abs() * 0.2)
             } else {
@@ -103,7 +105,8 @@ pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Dire
             } else {
                 (candidate.cy() - current.cy()).max(0.0) * 0.5
             };
-            let overlap = (current.right.min(candidate.right) - current.left.max(candidate.left)).max(0.0);
+            let overlap =
+                (current.right.min(candidate.right) - current.left.max(candidate.left)).max(0.0);
             if overlap > 0.0 {
                 (pg, 0.0, (current.cx() - candidate.cx()).abs() * 0.2)
             } else {
@@ -127,7 +130,8 @@ pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Dire
             } else {
                 (current.cx() - candidate.cx()).max(0.0) * 0.5
             };
-            let overlap = (current.right.min(candidate.right) - current.left.max(candidate.left)).max(0.0);
+            let overlap =
+                (current.right.min(candidate.right) - current.left.max(candidate.left)).max(0.0);
             if overlap > 0.0 {
                 (pg, 0.0, (current.cx() - candidate.cx()).abs() * 0.2)
             } else {
@@ -149,19 +153,20 @@ pub fn find_next_focus<'a>(
 ) -> Option<&'a FocusCandidate> {
     let cur_id = current.id.as_str();
     let cur_rect = current.rect;
-    let pick_best = |iter: Box<dyn Iterator<Item = &'a FocusCandidate> + 'a>| -> Option<&'a FocusCandidate> {
-        let mut best: Option<(&'a FocusCandidate, f32)> = None;
-        for cand in iter {
-            if cand.id == cur_id || cand.disabled {
-                continue;
+    let pick_best =
+        |iter: Box<dyn Iterator<Item = &'a FocusCandidate> + 'a>| -> Option<&'a FocusCandidate> {
+            let mut best: Option<(&'a FocusCandidate, f32)> = None;
+            for cand in iter {
+                if cand.id == cur_id || cand.disabled {
+                    continue;
+                }
+                let score = score_candidate(cur_rect, cand.rect, direction);
+                if score < best.map(|(_, s)| s).unwrap_or(f32::INFINITY) {
+                    best = Some((cand, score));
+                }
             }
-            let score = score_candidate(cur_rect, cand.rect, direction);
-            if score < best.map(|(_, s)| s).unwrap_or(f32::INFINITY) {
-                best = Some((cand, score));
-            }
-        }
-        best.map(|(c, _)| c)
-    };
+            best.map(|(c, _)| c)
+        };
 
     if let Some(reg) = current.region_id.as_deref() {
         let in_reg = all
@@ -205,8 +210,10 @@ pub fn nearest_in_direction<T: Clone>(
         Direction::Up => r.bottom <= from.top + 1.0,
     };
     let vertical = matches!(direction, Direction::Up | Direction::Down);
-    let list: Vec<&(T, FocusRect, &'static str)> =
-        candidates.iter().filter(|c| beyond(&c.1) && !(vertical && c.2 != from_group)).collect();
+    let list: Vec<&(T, FocusRect, &'static str)> = candidates
+        .iter()
+        .filter(|c| beyond(&c.1) && !(vertical && c.2 != from_group))
+        .collect();
     let mut best: Option<&T> = None;
     let mut best_score = f32::INFINITY;
     for c in &list {
@@ -231,7 +238,11 @@ pub fn nearest_in_direction<T: Clone>(
         if along <= 1.0 {
             continue;
         }
-        let across = if horizontal { (r.cy() - from.cy()).abs() } else { (r.cx() - from.cx()).abs() };
+        let across = if horizontal {
+            (r.cy() - from.cy()).abs()
+        } else {
+            (r.cx() - from.cx()).abs()
+        };
         let s = along + across * 2.0;
         if s < best_score {
             best_score = s;

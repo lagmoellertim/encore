@@ -52,13 +52,31 @@ pub struct ToastItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenRoute {
     MainMenu,
-    Library { shelf: Option<String> },
-    Settings { section: Option<String> },
-    GetSongs { tab: Option<GetSongsTab> },
-    Events { event_id: Option<String> },
-    GetReady { song_id: String, from: GetReadyFrom },
-    Sing { song_id: String, key_shift: i32, duet: bool },
-    Results { result_id: String, song_id: String },
+    Library {
+        shelf: Option<String>,
+    },
+    Settings {
+        section: Option<String>,
+    },
+    GetSongs {
+        tab: Option<GetSongsTab>,
+    },
+    Events {
+        event_id: Option<String>,
+    },
+    GetReady {
+        song_id: String,
+        from: GetReadyFrom,
+    },
+    Sing {
+        song_id: String,
+        key_shift: i32,
+        duet: bool,
+    },
+    Results {
+        result_id: String,
+        song_id: String,
+    },
 }
 
 impl ScreenRoute {

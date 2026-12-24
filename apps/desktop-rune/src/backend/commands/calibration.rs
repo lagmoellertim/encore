@@ -1,6 +1,6 @@
+use crate::backend::events::AppHandle;
 use crate::error::AppError;
 use crate::state::AppState;
-use crate::backend::events::AppHandle;
 pub fn latency_calibrate_start(
     state: &AppState,
     app: AppHandle,

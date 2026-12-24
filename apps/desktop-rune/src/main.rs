@@ -20,8 +20,8 @@ pub use backend::{
 };
 
 use app::{init, on_key, poll, scenes, setup, view, EncoreApp};
-use design::assets::FONTS;
 use backend::window::{size_on, MIN_SIZE, SIZE};
+use design::assets::FONTS;
 use rune::{App, AppSpec, WindowOptions, WindowSpec};
 
 /// What the desktops know Encore by: the Flatpak, the .desktop file and the Windows shortcuts have it too.
@@ -60,7 +60,9 @@ fn main() {
         let id: Vec<u16> = APP_ID.encode_utf16().chain([0]).collect();
         // SAFETY: a null-terminated string that outlives the call. Without it a pinned shortcut and the window
         // are two buttons on the taskbar.
-        unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+        unsafe {
+            windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr())
+        };
     }
     rune::run_windows(move |displays| {
         let mut options = WindowOptions::default();
@@ -74,7 +76,9 @@ fn main() {
             options.position = Some((x + rest(w, spec.size.0), y + rest(h, spec.size.1 + 32.0)));
         }
         // Encore is dark, whatever the system is: the buttons of its title bar too
-        let app = App::new(spec).app_id(APP_ID).color_scheme(rune::ColorScheme::Dark);
+        let app = App::new(spec)
+            .app_id(APP_ID)
+            .color_scheme(rune::ColorScheme::Dark);
         [WindowSpec::from_app("main", app).options(options)]
     });
 }

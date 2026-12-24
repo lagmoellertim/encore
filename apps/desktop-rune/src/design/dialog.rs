@@ -1,12 +1,14 @@
 //! The kit's dialogs over any screen: `ConfirmDialog` (one sentence, the danger action and Cancel) and `TextPrompt`
 //! (a line of text, typed on the keyboard or with the pad's letter grid). While one is open it has the input.
 
-use crate::design::motion;
-use crate::design::kit::MouseEnter;
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
-use crate::design::kit::{button, focus_ring, glyph_el, hint_el, ButtonKind, ButtonSize, GlyphKind};
-use crate::design::stage::{StageMetrics, stage_h, stage_w};
+use crate::design::kit::MouseEnter;
+use crate::design::kit::{
+    button, focus_ring, glyph_el, hint_el, ButtonKind, ButtonSize, GlyphKind,
+};
+use crate::design::motion;
+use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{self, body, display_tracked, hexa, lh, R_CARD, R_L};
 use crate::input::{Direction, InputDevice, InputState, SemanticAction};
 use rune::{col, el, row, text, Cursor, El, SecretInput, TextEdit};
@@ -54,7 +56,12 @@ pub struct Entry {
 }
 
 /// `TextEntryCard`: one text or password field; the keyboard only.
-pub fn text_entry(app: &mut EncoreApp, entry: Entry, initial: &str, done: impl Fn(&mut EncoreApp, String) + 'static) {
+pub fn text_entry(
+    app: &mut EncoreApp,
+    entry: Entry,
+    initial: &str,
+    done: impl Fn(&mut EncoreApp, String) + 'static,
+) {
     app.secret = SecretInput::empty();
     app.dialog = Some(Dialog::Prompt {
         title: entry.title.clone(),
@@ -77,34 +84,93 @@ pub fn choice(
     cancel_label: &'static str,
     act: impl Fn(&mut EncoreApp) + 'static,
 ) {
-    app.dialog =
-        Some(Dialog::Confirm { message: message.into(), note, confirm_label: confirm_label.into(), cancel_label, danger: false, on_confirm: false, act: Rc::new(act) });
+    app.dialog = Some(Dialog::Confirm {
+        message: message.into(),
+        note,
+        confirm_label: confirm_label.into(),
+        cancel_label,
+        danger: false,
+        on_confirm: false,
+        act: Rc::new(act),
+    });
 }
 
-pub fn confirm(app: &mut EncoreApp, message: impl Into<String>, confirm_label: &str, act: impl Fn(&mut EncoreApp) + 'static) {
-    app.dialog = Some(Dialog::Confirm { message: message.into(), note: None, confirm_label: confirm_label.into(), cancel_label: "Cancel", danger: true, on_confirm: false, act: Rc::new(act) });
+pub fn confirm(
+    app: &mut EncoreApp,
+    message: impl Into<String>,
+    confirm_label: &str,
+    act: impl Fn(&mut EncoreApp) + 'static,
+) {
+    app.dialog = Some(Dialog::Confirm {
+        message: message.into(),
+        note: None,
+        confirm_label: confirm_label.into(),
+        cancel_label: "Cancel",
+        danger: true,
+        on_confirm: false,
+        act: Rc::new(act),
+    });
 }
 
-pub fn prompt(app: &mut EncoreApp, title: &str, placeholder: &str, initial: &str, done: impl Fn(&mut EncoreApp, String) + 'static) {
+pub fn prompt(
+    app: &mut EncoreApp,
+    title: &str,
+    placeholder: &str,
+    initial: &str,
+    done: impl Fn(&mut EncoreApp, String) + 'static,
+) {
     let mut edit = TextEdit::new(initial);
     // The suggestion is selected, so typing replaces it
     edit.set_selection(0, initial.len());
-    app.dialog = Some(Dialog::Prompt { title: title.into(), placeholder: placeholder.into(), edit, max: 40, entry: None, at: 0, done: Rc::new(done) });
+    app.dialog = Some(Dialog::Prompt {
+        title: title.into(),
+        placeholder: placeholder.into(),
+        edit,
+        max: 40,
+        entry: None,
+        at: 0,
+        done: Rc::new(done),
+    });
     app.focus_field = Some(FIELD);
 }
 
 fn finish(app: &mut EncoreApp, yes: bool) {
     match app.dialog.take() {
         Some(Dialog::Confirm { act, .. }) if yes => act(app),
-        Some(Dialog::Prompt { edit, done, entry: Some(e), .. }) if yes => {
-            let value = if e.secret { std::mem::take(&mut app.secret).expose_secret(str::to_string) } else { edit.text.clone() };
+        Some(Dialog::Prompt {
+            edit,
+            done,
+            entry: Some(e),
+            ..
+        }) if yes => {
+            let value = if e.secret {
+                std::mem::take(&mut app.secret).expose_secret(str::to_string)
+            } else {
+                edit.text.clone()
+            };
             done(app, value);
         }
-        Some(Dialog::Prompt { edit, done, title, placeholder, max, entry, at }) if yes => {
+        Some(Dialog::Prompt {
+            edit,
+            done,
+            title,
+            placeholder,
+            max,
+            entry,
+            at,
+        }) if yes => {
             let value = edit.text.split_whitespace().collect::<Vec<_>>().join(" ");
             if value.is_empty() {
                 // An empty text doesn't finish
-                app.dialog = Some(Dialog::Prompt { edit, done, title, placeholder, max, entry, at });
+                app.dialog = Some(Dialog::Prompt {
+                    edit,
+                    done,
+                    title,
+                    placeholder,
+                    max,
+                    entry,
+                    at,
+                });
             } else {
                 done(app, value);
             }
@@ -136,7 +202,11 @@ pub fn type_letter(edit: &mut TextEdit, k: usize, max: usize) -> bool {
     if k == LETTERS + 1 {
         t.pop();
     } else if t.chars().count() < max {
-        t.push(if k == LETTERS { ' ' } else { (b'A' + k as u8) as char });
+        t.push(if k == LETTERS {
+            ' '
+        } else {
+            (b'A' + k as u8) as char
+        });
     }
     *edit = TextEdit::new(t);
     true
@@ -154,7 +224,8 @@ fn press_key(app: &mut EncoreApp, k: usize) {
 
 /// The dialog's input; whether one was open to take it.
 pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
-    let pad = app.input.glyph_device == InputDevice::Pad && !matches!(app.dialog, Some(Dialog::Prompt { entry: Some(_), .. }));
+    let pad = app.input.glyph_device == InputDevice::Pad
+        && !matches!(app.dialog, Some(Dialog::Prompt { entry: Some(_), .. }));
     match &mut app.dialog {
         None => return false,
         Some(Dialog::Confirm { on_confirm, .. }) => match action {
@@ -187,9 +258,16 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
 
 /// `.enck-overlay`: the blurred veil with the stage's grain over the screen, the panel in its middle.
 /// `in_body`: over a kit screen's body (`.enck-body`, without a hint bar) instead of the whole stage.
-pub fn overlay(m: StageMetrics, assets: &AssetBank, in_body: bool, panel: El, on_backdrop: impl Fn(&mut EncoreApp) + 'static) -> El {
+pub fn overlay(
+    m: StageMetrics,
+    assets: &AssetBank,
+    in_body: bool,
+    panel: El,
+    on_backdrop: impl Fn(&mut EncoreApp) + 'static,
+) -> El {
     let veil = if in_body {
-        el().size(m.px(stage_w() - 192.0), m.px(stage_h() - 144.0 - 44.0)).absolute(m.px(96.0), m.px(144.0))
+        el().size(m.px(stage_w() - 192.0), m.px(stage_h() - 144.0 - 44.0))
+            .absolute(m.px(96.0), m.px(144.0))
     } else {
         el().w_full().h_full().absolute(0.0, 0.0)
     };
@@ -198,7 +276,13 @@ pub fn overlay(m: StageMetrics, assets: &AssetBank, in_body: bool, panel: El, on
         .fill(hexa("#14110F", 0.82))
         .center()
         .on_press(on_backdrop)
-        .child(el().w_full().h_full().pixels_tile(&assets.grain, [256.0, 256.0]).opacity(0.42).absolute(0.0, 0.0))
+        .child(
+            el().w_full()
+                .h_full()
+                .pixels_tile(&assets.grain, [256.0, 256.0])
+                .opacity(0.42)
+                .absolute(0.0, 0.0),
+        )
         .child(panel.on_press(|_: &mut EncoreApp| {}))
 }
 
@@ -216,51 +300,121 @@ fn names_panel_over(m: StageMetrics, title: &str, over: Option<&str>) -> El {
         .fill(tokens::panel())
         .shadow(m.px(30.0), m.px(70.0), hexa("#000000", 0.55));
     let p = match over {
-        Some(o) => p.child(text(o.to_uppercase()).mb(m.px(-12.0)).font(tokens::overline(m.px(13.0))).color(tokens::text_3()).nowrap()),
+        Some(o) => p.child(
+            text(o.to_uppercase())
+                .mb(m.px(-12.0))
+                .font(tokens::overline(m.px(13.0)))
+                .color(tokens::text_3())
+                .nowrap(),
+        ),
         None => p,
     };
-    p.child(text(title).font(display_tracked(m.px(40.0), 800.0, -0.03)).color(tokens::ivory()))
+    p.child(
+        text(title)
+            .font(display_tracked(m.px(40.0), 800.0, -0.03))
+            .color(tokens::ivory()),
+    )
 }
 
-pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, d: &Dialog, app_secret: &SecretInput, in_body: bool) -> El {
+pub fn render(
+    m: StageMetrics,
+    assets: &AssetBank,
+    input: &InputState,
+    d: &Dialog,
+    app_secret: &SecretInput,
+    in_body: bool,
+) -> El {
     let panel = match d {
-        Dialog::Confirm { message, note, confirm_label, cancel_label, danger, on_confirm, .. } => {
+        Dialog::Confirm {
+            message,
+            note,
+            confirm_label,
+            cancel_label,
+            danger,
+            on_confirm,
+            ..
+        } => {
             let b = |label: &str, kind: ButtonKind, on: bool, yes: bool| {
-                focus_ring(m, input, button(m, label, kind, ButtonSize::L, None).flex_basis(0.0).grow(1.0), on)
-                    .on_mouse_enter(move |a| {
-                        if let Some(Dialog::Confirm { on_confirm, .. }) = &mut a.dialog {
-                            *on_confirm = yes;
-                        }
-                    })
-                    .on_press(move |a: &mut EncoreApp| finish(a, yes))
+                focus_ring(
+                    m,
+                    input,
+                    button(m, label, kind, ButtonSize::L, None)
+                        .flex_basis(0.0)
+                        .grow(1.0),
+                    on,
+                )
+                .on_mouse_enter(move |a| {
+                    if let Some(Dialog::Confirm { on_confirm, .. }) = &mut a.dialog {
+                        *on_confirm = yes;
+                    }
+                })
+                .on_press(move |a: &mut EncoreApp| finish(a, yes))
             };
-            let main = if *danger { ButtonKind::Danger } else { ButtonKind::Primary };
+            let main = if *danger {
+                ButtonKind::Danger
+            } else {
+                ButtonKind::Primary
+            };
             let mut p = col()
                 .w(m.px(680.0))
                 .padding(m.px(40.0))
                 .gap(m.px(28.0))
                 .radius(m.px(R_CARD))
                 .fill(tokens::raised())
-                .child(text(message).w(m.px(600.0)).wrap().font(lh(display_tracked(m.px(30.0), 700.0, -0.02), 1.2)).color(tokens::ivory()));
-            if let Some(n) = note {
-                p = p.child(text(*n).w(m.px(600.0)).wrap().mt(m.px(-12.0)).font(lh(body(m.px(20.0), 400.0), 1.5)).color(tokens::text_2()));
-            }
-            p
                 .child(
-                    row()
-                        .w_full()
-                        .gap(m.px(14.0))
-                        .child(b(confirm_label, main, *on_confirm, true))
-                        .child(b(cancel_label, ButtonKind::Secondary, !*on_confirm, false)),
-                )
+                    text(message)
+                        .w(m.px(600.0))
+                        .wrap()
+                        .font(lh(display_tracked(m.px(30.0), 700.0, -0.02), 1.2))
+                        .color(tokens::ivory()),
+                );
+            if let Some(n) = note {
+                p = p.child(
+                    text(*n)
+                        .w(m.px(600.0))
+                        .wrap()
+                        .mt(m.px(-12.0))
+                        .font(lh(body(m.px(20.0), 400.0), 1.5))
+                        .color(tokens::text_2()),
+                );
+            }
+            p.child(
+                row()
+                    .w_full()
+                    .gap(m.px(14.0))
+                    .child(b(confirm_label, main, *on_confirm, true))
+                    .child(b(cancel_label, ButtonKind::Secondary, !*on_confirm, false)),
+            )
         }
-        Dialog::Prompt { title, placeholder, edit, entry, at, .. } => {
+        Dialog::Prompt {
+            title,
+            placeholder,
+            edit,
+            entry,
+            at,
+            ..
+        } => {
             let pad = input.glyph_device == InputDevice::Pad && entry.is_none();
             let secret = entry.as_ref().is_some_and(|e| e.secret);
-            let empty = if secret { app_secret.is_empty() } else { edit.text.is_empty() };
+            let empty = if secret {
+                app_secret.is_empty()
+            } else {
+                edit.text.is_empty()
+            };
             let font = display_tracked(m.px(40.0), 800.0, -0.02);
-            let ghost = || text(placeholder).font(font).color(tokens::text_off()).nowrap();
-            let mut field = row().w_full().h(m.px(84.0)).px(m.px(28.0)).radius(m.px(R_L)).fill(tokens::raised()).center_y();
+            let ghost = || {
+                text(placeholder)
+                    .font(font)
+                    .color(tokens::text_off())
+                    .nowrap()
+            };
+            let mut field = row()
+                .w_full()
+                .h(m.px(84.0))
+                .px(m.px(28.0))
+                .radius(m.px(R_L))
+                .fill(tokens::raised())
+                .center_y();
             if pad {
                 field = field
                     .child(text(&edit.text).font(font).color(tokens::ivory()).nowrap())
@@ -284,16 +438,16 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, d: &Dialo
                     )
                 } else {
                     field.child(
-                    rune::text_input(edit, font)
-                        .key(FIELD)
-                        .single_line()
-                        .grow(1.0)
-                        .color(tokens::ivory())
-                        .on_edit(|s: &mut EncoreApp| match &mut s.dialog {
-                            Some(Dialog::Prompt { edit, .. }) => edit,
-                            _ => &mut s.spare_edit,
-                        })
-                        .on_submit(|s: &mut EncoreApp, _tx| finish(s, true)),
+                        rune::text_input(edit, font)
+                            .key(FIELD)
+                            .single_line()
+                            .grow(1.0)
+                            .color(tokens::ivory())
+                            .on_edit(|s: &mut EncoreApp| match &mut s.dialog {
+                                Some(Dialog::Prompt { edit, .. }) => edit,
+                                _ => &mut s.spare_edit,
+                            })
+                            .on_submit(|s: &mut EncoreApp, _tx| finish(s, true)),
                     )
                 };
             }
@@ -314,7 +468,10 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, d: &Dialo
                     .child(hint_el(m, input, &["menu"], "Done", false))
                     .child(hint_el(m, input, &["back"], "Cancel", false))
             } else {
-                row().gap(m.px(28.0)).child(hint_el(m, input, &[], "Enter Done", false)).child(hint_el(m, input, &["back"], "Cancel", false))
+                row()
+                    .gap(m.px(28.0))
+                    .child(hint_el(m, input, &[], "Enter Done", false))
+                    .child(hint_el(m, input, &["back"], "Cancel", false))
             };
             p.child(hints)
         }
@@ -323,7 +480,12 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, d: &Dialo
 }
 
 /// `OnScreenKeyboard`: A–Z in rows of seven, then Space, Delete and Done.
-pub fn letter_grid(m: StageMetrics, input: &InputState, at: usize, press: fn(&mut EncoreApp, usize)) -> El {
+pub fn letter_grid(
+    m: StageMetrics,
+    input: &InputState,
+    at: usize,
+    press: fn(&mut EncoreApp, usize),
+) -> El {
     let key = |k: usize, wide: bool| {
         let on = k == at;
         let fg = if on { tokens::ink() } else { tokens::ivory() };
@@ -334,16 +496,28 @@ pub fn letter_grid(m: StageMetrics, input: &InputState, at: usize, press: fn(&mu
             .radius(m.px(14.0))
             .gap(m.px(10.0))
             .center()
-            .fill(if on { tokens::ivory() } else { tokens::raised() })
+            .fill(if on {
+                tokens::ivory()
+            } else {
+                tokens::raised()
+            })
             .cursor(Cursor::Pointer)
             .on_press(move |a: &mut EncoreApp| press(a, k));
         if wide {
             let act = ["search", "secondary", "menu"][k - LETTERS];
             c = c
                 .child(glyph_el(m, input, &[act], GlyphKind::Ring, on, fg))
-                .child(text(WIDE[k - LETTERS]).font(body(m.px(17.0), 600.0)).color(fg));
+                .child(
+                    text(WIDE[k - LETTERS])
+                        .font(body(m.px(17.0), 600.0))
+                        .color(fg),
+                );
         } else {
-            c = c.child(text(((b'A' + k as u8) as char).to_string()).font(display_tracked(m.px(26.0), 800.0, 0.0)).color(fg));
+            c = c.child(
+                text(((b'A' + k as u8) as char).to_string())
+                    .font(display_tracked(m.px(26.0), 800.0, 0.0))
+                    .color(fg),
+            );
         }
         c
     };
@@ -352,7 +526,11 @@ pub fn letter_grid(m: StageMetrics, input: &InputState, at: usize, press: fn(&mu
         let mut line = row().w_full().gap(m.px(10.0));
         for c in 0..COLS {
             let k = r * COLS + c;
-            line = line.child(if k < LETTERS { key(k, false) } else { el().flex_basis(0.0).grow(1.0) });
+            line = line.child(if k < LETTERS {
+                key(k, false)
+            } else {
+                el().flex_basis(0.0).grow(1.0)
+            });
         }
         grid = grid.child(line);
     }

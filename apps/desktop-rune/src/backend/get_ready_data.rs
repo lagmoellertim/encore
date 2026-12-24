@@ -46,11 +46,18 @@ impl AppBackend {
                 .enumerate()
                 .map(|(i, p)| GetReadyPart {
                     part_index: i,
-                    name_from_file: if p.is_name_from_file { Some(p.name.clone()) } else { None },
+                    name_from_file: if p.is_name_from_file {
+                        Some(p.name.clone())
+                    } else {
+                        None
+                    },
                     voice_label: None,
                 })
                 .collect();
-            return GetReadyData { parts, ..Default::default() };
+            return GetReadyData {
+                parts,
+                ..Default::default()
+            };
         };
         // get_ready_setup measures the video's bars on the Tokio runtime
         let _guard = self.runtime.as_ref().map(|rt| rt.enter());
@@ -70,9 +77,25 @@ impl AppBackend {
         };
         let (parts, slots, key) = match setup {
             Some(s) => (s.parts, s.slots, s.key),
-            None => (vec![GetReadyPart { part_index: 0, name_from_file: None, voice_label: None }], Vec::new(), 0),
+            None => (
+                vec![GetReadyPart {
+                    part_index: 0,
+                    name_from_file: None,
+                    voice_label: None,
+                }],
+                Vec::new(),
+                0,
+            ),
         };
-        GetReadyData { parts, slots, key, mics, names, emojis, has_vocal_track }
+        GetReadyData {
+            parts,
+            slots,
+            key,
+            mics,
+            names,
+            emojis,
+            has_vocal_track,
+        }
     }
 
     pub fn get_ready_save(&self, slots: &[GetReadySlot]) {
@@ -83,11 +106,17 @@ impl AppBackend {
 
     /// The saved names, the most recently used first.
     pub fn names(&self) -> Vec<String> {
-        self.app_state.as_ref().and_then(|st| commands::get_ready::names_list(st).ok()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .and_then(|st| commands::get_ready::names_list(st).ok())
+            .unwrap_or_default()
     }
 
     pub fn name_emojis(&self) -> HashMap<String, String> {
-        self.app_state.as_ref().and_then(|st| commands::get_ready::names_emojis(st).ok()).unwrap_or_default()
+        self.app_state
+            .as_ref()
+            .and_then(|st| commands::get_ready::names_emojis(st).ok())
+            .unwrap_or_default()
     }
 
     pub fn name_removed(&self, name: &str) {
@@ -105,7 +134,8 @@ impl AppBackend {
     /// A name given on Results counts the round for that singer in its event.
     pub fn round_named(&self, round: &str, mic: u32, name: &str) {
         if let Some(st) = &self.app_state {
-            let _ = commands::events::event_name_singer(st, round.to_string(), mic, name.to_string());
+            let _ =
+                commands::events::event_name_singer(st, round.to_string(), mic, name.to_string());
         }
     }
 

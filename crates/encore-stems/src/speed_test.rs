@@ -248,7 +248,8 @@ pub fn best_of(measured: &[(Provider, f64)]) -> Option<(Provider, f64)> {
         .copied()
         .reduce(|best, cur| if cur.1 > best.1 { cur } else { best })?;
     let card = measured.iter().copied().find(|m| m.0 == Provider::WebGpu);
-    let lighter = card.filter(|c| fastest.0 == Provider::Cpu && c.1 >= 1.0 && c.1 * 2.0 >= fastest.1);
+    let lighter =
+        card.filter(|c| fastest.0 == Provider::Cpu && c.1 >= 1.0 && c.1 * 2.0 >= fastest.1);
     Some(lighter.unwrap_or(fastest))
 }
 
@@ -310,9 +311,17 @@ mod tests {
 
     #[test]
     fn the_graphics_card_goes_before_a_faster_processor_while_it_keeps_up() {
-        let best = |cpu, card| best_of(&[(Provider::Cpu, cpu), (Provider::WebGpu, card)]).unwrap().0;
+        let best = |cpu, card| {
+            best_of(&[(Provider::Cpu, cpu), (Provider::WebGpu, card)])
+                .unwrap()
+                .0
+        };
         assert_eq!(best(1.62, 1.19), Provider::WebGpu);
-        assert_eq!(best(1.2, 0.9), Provider::Cpu, "too slow to split while singing");
+        assert_eq!(
+            best(1.2, 0.9),
+            Provider::Cpu,
+            "too slow to split while singing"
+        );
         assert_eq!(best(4.0, 1.5), Provider::Cpu, "less than half as fast");
         assert_eq!(best_of(&[]), None);
     }

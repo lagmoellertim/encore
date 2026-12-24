@@ -2,19 +2,21 @@
 //! `SingLyrics.tsx`, `SingHud.tsx`, `SingPause.tsx`, `VideoBackdrop.tsx`) and `sing.css`, px at 1920×1080.
 //! The video is FFmpeg NV12 frames on a `NativeSurface`, presented on the song clock.
 
-use crate::design::kit::MouseEnter;
-use crate::design::motion;
-use crate::screens::finale::{self, Particle};
-use crate::screens::moves;
 use crate::app::EncoreApp;
 use crate::backend::get_ready_data::{mic_color_name, GetReadyData};
 use crate::backend::video::FfmpegVideoStream;
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
+use crate::design::kit::MouseEnter;
 use crate::design::kit::{emoji, glyph_el, hint_el, stage_shell, GlyphKind};
-use crate::design::stage::{StageMetrics, stage_h, stage_w};
-use crate::design::tokens::{self, body, display_tracked, format_minutes, hex, hexa, lh, mic_color, R_L, R_PILL, R_XL};
+use crate::design::motion;
+use crate::design::stage::{stage_h, stage_w, StageMetrics};
+use crate::design::tokens::{
+    self, body, display_tracked, format_minutes, hex, hexa, lh, mic_color, R_L, R_PILL, R_XL,
+};
 use crate::input::{Direction, InputState, SemanticAction};
+use crate::screens::finale::{self, Particle};
+use crate::screens::moves;
 use crate::shell::{ShellAction, ShellTransition};
 use encore_core::ultrastar::{Line, NoteType, Song};
 use encore_core::{compute_timeline, GapKind, TimelineGap};
@@ -102,7 +104,12 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
     let top = OV_Y + OV_H + GAP_OVERVIEW_LANES;
     let half = (w - GAP) / 2.0;
     let part_mics = |p: usize| -> Vec<usize> {
-        singers.iter().enumerate().filter(|(_, s)| s.part.min(n - 1) == p).map(|(i, _)| i).collect()
+        singers
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.part.min(n - 1) == p)
+            .map(|(i, _)| i)
+            .collect()
     };
     let lane_count: usize = (0..n)
         .map(|p| {
@@ -140,7 +147,15 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
                 mics: pm,
                 first_in_part: true,
             });
-            lyrics.push(LyricBox { part: p, x: gx, y: cell_top + cell_h - lyr_h, w: half, h: lyr_h, cur, nxt });
+            lyrics.push(LyricBox {
+                part: p,
+                x: gx,
+                y: cell_top + cell_h - lyr_h,
+                w: half,
+                h: lyr_h,
+                cur,
+                nxt,
+            });
         }
     } else if lane_count >= 3 {
         let (cur, nxt, lyr_h) = match n {
@@ -150,12 +165,20 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
         };
         let lane_rows: usize = (0..n).map(|p| part_mics(p).len().div_ceil(2).max(1)).sum();
         let nf = n as f32;
-        let avail = bottom - top - GAP * (nf - 1.0) - nf * (lyr_h + GAP) - LANE_GAP * (lane_rows as f32 - nf);
+        let avail = bottom
+            - top
+            - GAP * (nf - 1.0)
+            - nf * (lyr_h + GAP)
+            - LANE_GAP * (lane_rows as f32 - nf);
         let lane_h = avail / lane_rows as f32;
         let mut y = top;
         for p in 0..n {
             let pm = part_mics(p);
-            let groups: Vec<Vec<usize>> = if pm.is_empty() { vec![vec![]] } else { pm.iter().map(|&i| vec![i]).collect() };
+            let groups: Vec<Vec<usize>> = if pm.is_empty() {
+                vec![vec![]]
+            } else {
+                pm.iter().map(|&i| vec![i]).collect()
+            };
             let rows_n = groups.len().div_ceil(2) as f32;
             for (i, g) in groups.iter().enumerate() {
                 let colm = (i % 2) as f32;
@@ -176,11 +199,23 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
                 });
             }
             y += rows_n * lane_h + (rows_n - 1.0) * LANE_GAP + GAP;
-            lyrics.push(LyricBox { part: p, x: x0, y, w, h: lyr_h, cur, nxt });
+            lyrics.push(LyricBox {
+                part: p,
+                x: x0,
+                y,
+                w,
+                h: lyr_h,
+                cur,
+                nxt,
+            });
             y += lyr_h + GAP;
         }
     } else {
-        let (cur, nxt, lyr_h) = if lane_count >= 2 { (60.0, 32.0, 144.0) } else { (72.0, 40.0, 268.0) };
+        let (cur, nxt, lyr_h) = if lane_count >= 2 {
+            (60.0, 32.0, 144.0)
+        } else {
+            (72.0, 40.0, 268.0)
+        };
         let nf = n as f32;
         let lc = lane_count.max(1) as f32;
         let avail = bottom - top - GAP * (nf - 1.0) - nf * (lyr_h + GAP) - LANE_GAP * (lc - nf);
@@ -188,7 +223,11 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
         let mut y = top;
         for p in 0..n {
             let pm = part_mics(p);
-            let groups: Vec<Vec<usize>> = if by_mic && !pm.is_empty() { pm.iter().map(|&i| vec![i]).collect() } else { vec![pm] };
+            let groups: Vec<Vec<usize>> = if by_mic && !pm.is_empty() {
+                pm.iter().map(|&i| vec![i]).collect()
+            } else {
+                vec![pm]
+            };
             let gn = groups.len();
             for (i, g) in groups.into_iter().enumerate() {
                 lanes.push(LaneBox {
@@ -206,7 +245,15 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
                 });
                 y += lane_h + if i < gn - 1 { LANE_GAP } else { GAP };
             }
-            lyrics.push(LyricBox { part: p, x: x0, y, w, h: lyr_h, cur, nxt });
+            lyrics.push(LyricBox {
+                part: p,
+                x: x0,
+                y,
+                w,
+                h: lyr_h,
+                cur,
+                nxt,
+            });
             y += lyr_h + GAP;
         }
     }
@@ -219,10 +266,18 @@ fn compute_layout(n_parts: usize, singers: &[SingSinger], by_mic: bool) -> SingL
         .map(|i| {
             let gap_before = last.is_some_and(|l| l != singers[i].part);
             last = Some(singers[i].part);
-            CardBox { singer: i, narrow: singers.len() >= 5, gap_before }
+            CardBox {
+                singer: i,
+                narrow: singers.len() >= 5,
+                gap_before,
+            }
         })
         .collect();
-    SingLayout { lanes, lyrics, cards }
+    SingLayout {
+        lanes,
+        lyrics,
+        cards,
+    }
 }
 
 /* ---------------- State ---------------- */
@@ -548,7 +603,10 @@ impl SingRuntimeState {
     pub fn tick_clock(&mut self, t: f64) {
         self.now = t;
         #[cfg(target_os = "macos")]
-        if self.mouse_is_idle() && self.put_away_for != self.mouse_at && crate::backend::window::hide_still_cursor() {
+        if self.mouse_is_idle()
+            && self.put_away_for != self.mouse_at
+            && crate::backend::window::hide_still_cursor()
+        {
             self.put_away_for = self.mouse_at;
         }
         if self.playing && !self.paused_menu {
@@ -580,7 +638,14 @@ impl SingRuntimeState {
         for (mic, f) in &self.frames {
             if f.hit && self.rand.next() < if f.gold { 0.5 } else { 0.1 } {
                 let (a, b) = (self.rand.next(), self.rand.next());
-                self.particles.push(Particle { mic: *mic, at: t, pitch: f.pitch, gold: f.gold, vx: 30.0 + a * 120.0, vy: (b - 0.5) * 180.0 });
+                self.particles.push(Particle {
+                    mic: *mic,
+                    at: t,
+                    pitch: f.pitch,
+                    gold: f.gold,
+                    vx: 30.0 + a * 120.0,
+                    vy: (b - 0.5) * 180.0,
+                });
             }
         }
     }
@@ -601,7 +666,10 @@ impl SingRuntimeState {
 
     pub fn set_score(&mut self, mic: u32, score: u32, combo: u32) {
         self.scores.insert(mic, score);
-        self.progress.entry(mic).or_default().push((self.song_ms, score));
+        self.progress
+            .entry(mic)
+            .or_default()
+            .push((self.song_ms, score));
         let first = self.card_mics();
         if first.first() == Some(&mic) || first.is_empty() {
             self.score_p1 = score;
@@ -624,7 +692,15 @@ impl SingRuntimeState {
     /// One `SingFrameEvent`: the mic's marker, its trail, and what it earned on its note (`noteFills.ts`, spans
     /// under 20 ms apart merged).
     pub fn line_end(&mut self, ev: &crate::singing::SingLineEndEvent) {
-        self.ratings.insert(ev.mic_number, RatingShow { rating: ev.rating, at: self.now, silent: ev.silent, golden: ev.golden });
+        self.ratings.insert(
+            ev.mic_number,
+            RatingShow {
+                rating: ev.rating,
+                at: self.now,
+                silent: ev.silent,
+                golden: ev.golden,
+            },
+        );
     }
 
     pub fn push_frame(&mut self, ev: &crate::singing::SingFrameEvent) {
@@ -635,20 +711,26 @@ impl SingRuntimeState {
                 r.silent = false;
             }
         }
-        let gold = f.active_note.as_ref().is_some_and(|n| matches!(n.note_type, NoteType::Golden | NoteType::RapGolden));
+        let gold = f
+            .active_note
+            .as_ref()
+            .is_some_and(|n| matches!(n.note_type, NoteType::Golden | NoteType::RapGolden));
         let mut shown = MicFrame {
-                gold,
-                pitch: f.display_pitch,
-                voicing: f.is_voicing,
-                hit: f.is_hit,
-                lag_ms: (f.song_ms - f.mic_local_ms).max(0.0),
+            gold,
+            pitch: f.display_pitch,
+            voicing: f.is_voicing,
+            hit: f.is_hit,
+            lag_ms: (f.song_ms - f.mic_local_ms).max(0.0),
         };
         // A pitch lost for up to 80 ms keeps the marker as it was, so it doesn't flicker (markerHold.ts)
         if f.is_voicing {
             self.voiced.insert(mic, (f.song_ms, shown));
         } else if let Some((at, v)) = self.voiced.get(&mic) {
             if (0.0..=MARKER_HOLD_MS).contains(&(f.song_ms - at)) {
-                shown = MicFrame { lag_ms: shown.lag_ms, ..*v };
+                shown = MicFrame {
+                    lag_ms: shown.lag_ms,
+                    ..*v
+                };
             }
         }
         self.frames.insert(mic, shown);
@@ -664,7 +746,12 @@ impl SingRuntimeState {
         if let Some(credit) = &ev.credit {
             if credit.to_ms > credit.from_ms {
                 let part = f.active_note.as_ref().map(|a| a.part_index).unwrap_or(0);
-                let spans = self.credits.entry(mic).or_default().entry((part, credit.line_index, credit.note_index)).or_default();
+                let spans = self
+                    .credits
+                    .entry(mic)
+                    .or_default()
+                    .entry((part, credit.line_index, credit.note_index))
+                    .or_default();
                 if let Some(last) = spans.last_mut() {
                     if credit.from_ms - last.1 < 20.0 && credit.to_ms >= last.0 {
                         last.0 = last.0.min(credit.from_ms);
@@ -684,22 +771,36 @@ impl SingRuntimeState {
         if !gaps.iter().any(|g| g.kind == GapKind::Outro) {
             if let Some(end) = self.last_note_end {
                 if self.duration_ms - end >= 5000.0 {
-                    gaps.push(TimelineGap { kind: GapKind::Outro, start_ms: end, end_ms: self.duration_ms, landing_ms: None });
+                    gaps.push(TimelineGap {
+                        kind: GapKind::Outro,
+                        start_ms: end,
+                        end_ms: self.duration_ms,
+                        landing_ms: None,
+                    });
                 }
             }
         }
-        gaps.into_iter()
-            .find(|g| pos >= g.start_ms && pos < g.end_ms && (g.kind == GapKind::Outro || g.end_ms - pos > 4000.0))
+        gaps.into_iter().find(|g| {
+            pos >= g.start_ms
+                && pos < g.end_ms
+                && (g.kind == GapKind::Outro || g.end_ms - pos > 4000.0)
+        })
     }
 
     fn gap_at(&self, pos: f64) -> Option<&TimelineGap> {
-        self.gaps.iter().find(|g| pos >= g.start_ms && pos < g.end_ms)
+        self.gaps
+            .iter()
+            .find(|g| pos >= g.start_ms && pos < g.end_ms)
     }
 
     /// The pause menu's focus on End song.
     #[cfg(test)]
     pub fn focus_end_song(&mut self) {
-        self.pause_idx = self.pause_items().iter().position(|i| *i == PauseItem::End).unwrap_or(0);
+        self.pause_idx = self
+            .pause_items()
+            .iter()
+            .position(|i| *i == PauseItem::End)
+            .unwrap_or(0);
     }
 
     fn pause_items(&self) -> Vec<PauseItem> {
@@ -751,7 +852,8 @@ pub fn begin(app: &mut EncoreApp) {
     app.sing.setup(&app.get_ready.data, &app.chart);
     let key = app.get_ready.key_shift;
     let duet = app.sing.duet;
-    app.sing.reset_for_song(key, duet, song.video_path.as_deref());
+    app.sing
+        .reset_for_song(key, duet, song.video_path.as_deref());
     app.sing.pos_at = app.last_t;
 }
 
@@ -956,8 +1058,12 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
         return;
     }
     match action {
-        SemanticAction::Move(Direction::Up) => app.sing.pause_idx = app.sing.pause_idx.saturating_sub(1),
-        SemanticAction::Move(Direction::Down) => app.sing.pause_idx = (app.sing.pause_idx + 1).min(items.len() - 1),
+        SemanticAction::Move(Direction::Up) => {
+            app.sing.pause_idx = app.sing.pause_idx.saturating_sub(1)
+        }
+        SemanticAction::Move(Direction::Down) => {
+            app.sing.pause_idx = (app.sing.pause_idx + 1).min(items.len() - 1)
+        }
         SemanticAction::Confirm => {
             if let Some(&it) = items.get(app.sing.pause_idx) {
                 pick(app, it);
@@ -971,7 +1077,9 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 app.sing.pause_idx = 0;
             }
         }
-        SemanticAction::Menu | SemanticAction::Pause if app.sing.pause_mode == PauseMode::Pause => resume(app),
+        SemanticAction::Menu | SemanticAction::Pause if app.sing.pause_mode == PauseMode::Pause => {
+            resume(app)
+        }
         _ => {}
     }
 }
@@ -1019,10 +1127,24 @@ fn display_line(line: &Line) -> Vec<String> {
 }
 
 /// The backdrop: the video (or the blurred cover), an 8 % scrim and the warm veil (`.encs-backdrop`, `.encs-veil`).
-fn backdrop(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, st: &SingRuntimeState) -> El {
+fn backdrop(
+    m: StageMetrics,
+    assets: &AssetBank,
+    song: &LibrarySongItem,
+    st: &SingRuntimeState,
+) -> El {
     let (sw, sh) = (m.px(stage_w()), m.px(stage_h()));
-    let mut b = el().key("encs_backdrop").size(sw, sh).absolute(0.0, 0.0).fill(hex("#07051A")).clip_rounded(0.0);
-    let video = st.video_on.then_some(()).and(st.video_stream.as_ref()).filter(|v| !v.gave_up_waiting());
+    let mut b = el()
+        .key("encs_backdrop")
+        .size(sw, sh)
+        .absolute(0.0, 0.0)
+        .fill(hex("#07051A"))
+        .clip_rounded(0.0);
+    let video = st
+        .video_on
+        .then_some(())
+        .and(st.video_stream.as_ref())
+        .filter(|v| !v.gave_up_waiting());
     if let Some(vs) = video {
         // A picture of about the screen's shape fills it; any other is whole, with its own soft blur in the room left
         // free, and fades into it over 28 px
@@ -1030,12 +1152,28 @@ fn backdrop(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, st: &Si
         let mut picture = el().key("encs_video").size(sw, sh).absolute(0.0, 0.0);
         if let Some(f) = fit {
             let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
-            b = b.child(el().key("encs_video_soft").size(cw, ch).absolute((sw - cw) / 2.0, (sh - ch) / 2.0).native_surface(vs.soft_surface(), SurfaceFit::Fill));
-            picture = el().key("encs_video").size(m.px(f.w), m.px(f.h)).absolute(m.px(f.x), m.px(f.y));
-            picture = if f.x >= 0.5 { picture.mask_fade_x(28.0 / f.w, 28.0 / f.w) } else { picture.mask_fade_y(28.0 / f.h, 28.0 / f.h) };
+            b = b.child(
+                el().key("encs_video_soft")
+                    .size(cw, ch)
+                    .absolute((sw - cw) / 2.0, (sh - ch) / 2.0)
+                    .native_surface(vs.soft_surface(), SurfaceFit::Fill),
+            );
+            picture = el()
+                .key("encs_video")
+                .size(m.px(f.w), m.px(f.h))
+                .absolute(m.px(f.x), m.px(f.y));
+            picture = if f.x >= 0.5 {
+                picture.mask_fade_x(28.0 / f.w, 28.0 / f.w)
+            } else {
+                picture.mask_fade_y(28.0 / f.h, 28.0 / f.h)
+            };
         }
         b = b.child(picture.native_surface(vs.surface(), SurfaceFit::Fill));
-    } else if let Some(cover) = song.cover_path.as_deref().and_then(|p| assets.load_cover(p)) {
+    } else if let Some(cover) = song
+        .cover_path
+        .as_deref()
+        .and_then(|p| assets.load_cover(p))
+    {
         let (cw, ch) = ((sw + m.px(80.0)) * 1.08, (sh + m.px(80.0)) * 1.08);
         b = b.child(
             el().key("encs_cover_bg")
@@ -1047,18 +1185,24 @@ fn backdrop(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, st: &Si
                 .saturate(1.2),
         );
     } else {
-        b = b.child(
-            el().size(sw, sh)
-                .absolute(0.0, 0.0)
-                .linear_gradient(std::f32::consts::PI, [(0.0, hex("#1C1924")), (1.0, hex("#0A0814"))]),
-        );
-    }
-    b.child(el().size(sw, sh).absolute(0.0, 0.0).fill(hexa("#000000", 0.08))).child(
-        el().size(sw, sh).absolute(0.0, 0.0).linear_gradient(
+        b = b.child(el().size(sw, sh).absolute(0.0, 0.0).linear_gradient(
             std::f32::consts::PI,
-            [(0.0, hexa("#14110F", 0.22)), (0.35, hexa("#14110F", 0.04)), (1.0, hexa("#14110F", 0.3))],
-        ),
+            [(0.0, hex("#1C1924")), (1.0, hex("#0A0814"))],
+        ));
+    }
+    b.child(
+        el().size(sw, sh)
+            .absolute(0.0, 0.0)
+            .fill(hexa("#000000", 0.08)),
     )
+    .child(el().size(sw, sh).absolute(0.0, 0.0).linear_gradient(
+        std::f32::consts::PI,
+        [
+            (0.0, hexa("#14110F", 0.22)),
+            (0.35, hexa("#14110F", 0.04)),
+            (1.0, hexa("#14110F", 0.3)),
+        ],
+    ))
 }
 
 struct PitchWindow {
@@ -1083,12 +1227,22 @@ fn pitch_window(song: &Song, part: usize, key_shift: i32) -> PitchWindow {
         lo = 58.0;
         hi = 58.0;
     }
-    PitchWindow { center: (lo + hi) / 2.0 + key_shift as f32, span: (hi - lo + 2.0).max(WINDOW_SEMITONES) }
+    PitchWindow {
+        center: (lo + hi) / 2.0 + key_shift as f32,
+        span: (hi - lo + 2.0).max(WINDOW_SEMITONES),
+    }
 }
 
 /// One lane of the highway (HighwayCanvas): its ground, the now-line, the notes with what each singer earned, the
 /// trails and the markers. Coordinates are stage px, local to the lane.
-fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeState, lane: &LaneBox, multi_part: bool) -> El {
+fn lane_el(
+    m: StageMetrics,
+    assets: &AssetBank,
+    song: &Song,
+    st: &SingRuntimeState,
+    lane: &LaneBox,
+    multi_part: bool,
+) -> El {
     let (w, h) = (lane.w, lane.h);
     let r = if h < 120.0 { 16.0 } else { 24.0 };
     let pos = st.song_ms;
@@ -1106,21 +1260,56 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
         .radius(m.px(r))
         .fill(hexa("#1B1714", 0.3))
         .clip_rounded(m.px(r))
-        .child(el().size(m.px(now), m.px(h)).absolute(0.0, 0.0).fill(hexa("#14110F", 0.14)))
-        .child(el().size(m.px(3.0), m.px(h)).absolute(m.px(now - 1.5), 0.0).fill(hexa("#F4EFE6", 0.85)));
+        .child(
+            el().size(m.px(now), m.px(h))
+                .absolute(0.0, 0.0)
+                .fill(hexa("#14110F", 0.14)),
+        )
+        .child(
+            el().size(m.px(3.0), m.px(h))
+                .absolute(m.px(now - 1.5), 0.0)
+                .fill(hexa("#F4EFE6", 0.85)),
+        );
 
     // With the finale the panel lights up: a warm light, tinted with the singer's colour when all share one
-    let lit = st.finale_at.filter(|_| !lane.dim).map_or(0.0, |t0| finale::glow(st.now - t0));
+    let lit = st
+        .finale_at
+        .filter(|_| !lane.dim)
+        .map_or(0.0, |t0| finale::glow(st.now - t0));
     if lit > 0.0 {
-        l = l.child(el().size(m.px(w), m.px(h)).absolute(0.0, 0.0).fill(tokens::with_alpha(tokens::ivory(), lit * 0.38)));
-        if let Some(c) = st.singers.first().map(|s| s.color).filter(|c| st.singers.iter().all(|s| s.color == *c)) {
-            l = l.child(el().size(m.px(w), m.px(h)).absolute(0.0, 0.0).fill(tokens::with_alpha(c, lit * 0.22)));
+        l = l.child(
+            el().size(m.px(w), m.px(h))
+                .absolute(0.0, 0.0)
+                .fill(tokens::with_alpha(tokens::ivory(), lit * 0.38)),
+        );
+        if let Some(c) = st
+            .singers
+            .first()
+            .map(|s| s.color)
+            .filter(|c| st.singers.iter().all(|s| s.color == *c))
+        {
+            l = l.child(
+                el().size(m.px(w), m.px(h))
+                    .absolute(0.0, 0.0)
+                    .fill(tokens::with_alpha(c, lit * 0.22)),
+            );
         }
     }
 
-    let lines = song.parts.get(lane.part).or(song.parts.first()).map(|p| p.lines.as_slice()).unwrap_or(&[]);
+    let lines = song
+        .parts
+        .get(lane.part)
+        .or(song.parts.first())
+        .map(|p| p.lines.as_slice())
+        .unwrap_or(&[]);
     let nh = (h * 0.14).clamp(30.0, 38.0);
-    let font_px = if nh >= 36.0 { 24.0 } else if nh >= 32.0 { 22.0 } else { 20.0 };
+    let font_px = if nh >= 36.0 {
+        24.0
+    } else if nh >= 32.0 {
+        22.0
+    } else {
+        20.0
+    };
     let mut notes = el().size(m.px(w), m.px(h)).absolute(0.0, 0.0);
     let mut over = Shape::new().view_box(m.px(w), m.px(h));
     let mut has_over = false;
@@ -1145,19 +1334,30 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
                 .size(m.px(ew), m.px(nh))
                 .absolute(m.px(nx), m.px(ny - nh / 2.0))
                 .radius(R_PILL)
-                .fill(if gold { hexa("#5A400A", 0.7) } else { hexa("#2E2925", 0.92) })
+                .fill(if gold {
+                    hexa("#5A400A", 0.7)
+                } else {
+                    hexa("#2E2925", 0.92)
+                })
                 .clip_rounded(m.px(nh / 2.0));
             let band = nh / lane.mics.len().max(1) as f32;
             for (row_i, &si) in lane.mics.iter().enumerate() {
                 let s = &st.singers[si];
-                if let Some(spans) = st.credits.get(&s.mic).and_then(|c| c.get(&(lane.part, li, ni))) {
+                if let Some(spans) = st
+                    .credits
+                    .get(&s.mic)
+                    .and_then(|c| c.get(&(lane.part, li, ni)))
+                {
                     for &(a, b) in spans {
-                        let fx = |ms: f64| (((ms / 1000.0 - s0) / (s1 - s0).max(0.001)) as f32) * ew;
+                        let fx =
+                            |ms: f64| (((ms / 1000.0 - s0) / (s1 - s0).max(0.001)) as f32) * ew;
                         let (ax, bx) = (fx(a), fx(b.min(pos)));
                         if bx > ax {
                             any_hit = true;
                             cap = cap.child(
-                                el().size(m.px(bx - ax), m.px(band)).absolute(m.px(ax), m.px(row_i as f32 * band)).fill(s.color),
+                                el().size(m.px(bx - ax), m.px(band))
+                                    .absolute(m.px(ax), m.px(row_i as f32 * band))
+                                    .fill(s.color),
                             );
                         }
                     }
@@ -1181,18 +1381,26 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
             let word = word.trim();
             if !word.is_empty() {
                 notes = notes.child(
-                    el().size(m.px(ew), m.px(nh)).absolute(m.px(nx), m.px(ny - nh / 2.0)).center().child(
-                        text(word)
-                            .font(lh(body(m.px(font_px), 700.0), 1.0))
-                            .color(tokens::ivory())
-                            .text_stroke(m.px(2.0), hexa("#14110F", 0.95))
-                            .nowrap(),
-                    ),
+                    el().size(m.px(ew), m.px(nh))
+                        .absolute(m.px(nx), m.px(ny - nh / 2.0))
+                        .center()
+                        .child(
+                            text(word)
+                                .font(lh(body(m.px(font_px), 700.0), 1.0))
+                                .color(tokens::ivory())
+                                .text_stroke(m.px(2.0), hexa("#14110F", 0.95))
+                                .nowrap(),
+                        ),
                 );
             }
             if gold {
                 let d = star_d(m.px(nx + ew - 2.0), m.px(ny - nh / 2.0 - 12.0), m.px(11.0));
-                over = over.fill_svg(&d, tokens::gold()).stroke_svg(&d, m.px(2.0), LineCap::Round, tokens::ink());
+                over = over.fill_svg(&d, tokens::gold()).stroke_svg(
+                    &d,
+                    m.px(2.0),
+                    LineCap::Round,
+                    tokens::ink(),
+                );
                 has_over = true;
             }
         }
@@ -1206,7 +1414,9 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
     if !lane.dim {
         for &si in &lane.mics {
             let s = &st.singers[si];
-            let Some(trail) = st.trails.get(&s.mic) else { continue };
+            let Some(trail) = st.trails.get(&s.mic) else {
+                continue;
+            };
             let lag = st.frames.get(&s.mic).map(|f| f.lag_ms).unwrap_or(0.0);
             let head = now - (lag / 1000.0) as f32 * lane.pps;
             let width = if h < 200.0 { 5.0 } else { 7.0 };
@@ -1218,23 +1428,52 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
                 let x0 = head + ((t0 - pos) / 1000.0) as f32 * lane.pps;
                 let x1 = head + ((t1 - pos) / 1000.0) as f32 * lane.pps;
                 let a = (1.0 - ((pos - t1) / TRAIL_MS) as f32).clamp(0.0, 1.0) * 0.75;
-                over = over.line([m.px(x0), m.px(y_of(p0))], [m.px(x1), m.px(y_of(p1))], m.px(width), LineCap::Round, tokens::with_alpha(s.color, a));
+                over = over.line(
+                    [m.px(x0), m.px(y_of(p0))],
+                    [m.px(x1), m.px(y_of(p1))],
+                    m.px(width),
+                    LineCap::Round,
+                    tokens::with_alpha(s.color, a),
+                );
                 has_over = true;
             }
         }
     }
     // Dots thrown from the markers on a hit
     if !lane.dim {
-        let rr = if h < 200.0 { 13.0 } else if h < 320.0 { 15.0 } else { 18.0 };
-        for p in st.particles.iter().filter(|p| lane.mics.iter().any(|&i| st.singers[i].mic == p.mic)) {
+        let rr = if h < 200.0 {
+            13.0
+        } else if h < 320.0 {
+            15.0
+        } else {
+            18.0
+        };
+        for p in st
+            .particles
+            .iter()
+            .filter(|p| lane.mics.iter().any(|&i| st.singers[i].mic == p.mic))
+        {
             let age = (st.now - p.at) as f32;
             let lag = st.frames.get(&p.mic).map_or(0.0, |f| f.lag_ms);
             let x = (now - (lag / 1000.0) as f32 * lane.pps).max(rr * 2.0) + 22.0 + p.vx * age;
             let y = y_of(p.pitch).clamp(rr + 5.0, h - rr - 5.0) + p.vy * age;
             let o = (1.0 - age / finale::PARTICLE_S as f32).clamp(0.0, 1.0);
-            let c = tokens::with_alpha(if p.gold { tokens::gold() } else { tokens::ivory() }, o);
+            let c = tokens::with_alpha(
+                if p.gold {
+                    tokens::gold()
+                } else {
+                    tokens::ivory()
+                },
+                o,
+            );
             // A round line of no length is a dot
-            over = over.line([m.px(x), m.px(y)], [m.px(x + 0.01), m.px(y)], m.px(7.0), LineCap::Round, c);
+            over = over.line(
+                [m.px(x), m.px(y)],
+                [m.px(x + 0.01), m.px(y)],
+                m.px(7.0),
+                LineCap::Round,
+                c,
+            );
             has_over = true;
         }
     }
@@ -1244,7 +1483,13 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
 
     // Markers on the now-line, nudged left when two sit on the same pitch
     if !lane.dim {
-        let rr = if h < 200.0 { 13.0 } else if h < 320.0 { 15.0 } else { 18.0 };
+        let rr = if h < 200.0 {
+            13.0
+        } else if h < 320.0 {
+            15.0
+        } else {
+            18.0
+        };
         // Markers at about the same height fan out to the left, highest first, gliding there (HighwayCanvas)
         let height = |mic: u32| y_of(st.frames.get(&mic).map_or(60.0, |f| f.pitch));
         let mut order: Vec<u32> = lane.mics.iter().map(|si| st.singers[*si].mic).collect();
@@ -1252,13 +1497,21 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
         let (mut cluster, mut last) = (0.0f32, -999.0f32);
         for mic in order {
             let y = height(mic);
-            cluster = if y - last < rr * 1.5 { cluster + 1.0 } else { 0.0 };
+            cluster = if y - last < rr * 1.5 {
+                cluster + 1.0
+            } else {
+                0.0
+            };
             last = y;
             let want = (cluster * rr * 1.7).min(now - rr * 2.0);
             let mut all = st.marker_x.borrow_mut();
             let (x, at) = all.entry(mic).or_insert((0.0, st.now - 1.0 / 60.0));
             let dt = (st.now - *at).max(0.0) as f32;
-            *x = if st.still { want } else { *x + (want - *x) * (dt * 10.0).min(1.0) };
+            *x = if st.still {
+                want
+            } else {
+                *x + (want - *x) * (dt * 10.0).min(1.0)
+            };
             *at = st.now;
         }
         for &si in &lane.mics {
@@ -1272,20 +1525,41 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
             let lit = f.is_some_and(|f| f.hit);
             let idle = !f.is_some_and(|f| f.voicing);
             if lit {
-                l = l.child(el().size(m.px(2.0 * (rr + 7.0)), m.px(2.0 * (rr + 7.0))).absolute(m.px(x - rr - 7.0), m.px(y - rr - 7.0)).radius(R_PILL).fill(hexa("#F4EFE6", 0.22)));
+                l = l.child(
+                    el().size(m.px(2.0 * (rr + 7.0)), m.px(2.0 * (rr + 7.0)))
+                        .absolute(m.px(x - rr - 7.0), m.px(y - rr - 7.0))
+                        .radius(R_PILL)
+                        .fill(hexa("#F4EFE6", 0.22)),
+                );
             }
             let d = 2.0 * rr + 4.0;
-            let mut dot = el().size(m.px(d), m.px(d)).absolute(m.px(x - d / 2.0), m.px(y - d / 2.0)).radius(R_PILL).fill(s.color).border(m.px(4.0), tokens::ink()).center();
+            let mut dot = el()
+                .size(m.px(d), m.px(d))
+                .absolute(m.px(x - d / 2.0), m.px(y - d / 2.0))
+                .radius(R_PILL)
+                .fill(s.color)
+                .border(m.px(4.0), tokens::ink())
+                .center();
             if let Some(px) = s.emoji.as_deref().and_then(|e| assets.emoji_pixels(e)) {
                 dot = dot.child(emoji(&px, m.px(rr * 1.5)).opacity(if idle { 0.55 } else { 1.0 }));
             }
             if idle {
-                dot = dot.child(el().size(m.px(d), m.px(d)).absolute(0.0, 0.0).radius(R_PILL).fill(hexa("#14110F", 0.55)));
+                dot = dot.child(
+                    el().size(m.px(d), m.px(d))
+                        .absolute(0.0, 0.0)
+                        .radius(R_PILL)
+                        .fill(hexa("#14110F", 0.55)),
+                );
             }
             l = l.child(dot);
             if lit {
                 let rd = 2.0 * (rr + 2.0) + 2.5;
-                l = l.child(el().size(m.px(rd), m.px(rd)).absolute(m.px(x - rd / 2.0), m.px(y - rd / 2.0)).radius(R_PILL).border(m.px(2.5), tokens::ivory()));
+                l = l.child(
+                    el().size(m.px(rd), m.px(rd))
+                        .absolute(m.px(x - rd / 2.0), m.px(y - rd / 2.0))
+                        .radius(R_PILL)
+                        .border(m.px(2.5), tokens::ivory()),
+                );
             }
         }
     }
@@ -1302,18 +1576,37 @@ fn lane_el(m: StageMetrics, assets: &AssetBank, song: &Song, st: &SingRuntimeSta
             .center_y()
             .radius(R_PILL)
             .fill(hexa("#211D1A", 0.92))
-            .absolute(m.px(14.0), m.px(((h - badge_h) / 2.0).round().clamp(6.0, 10.0)))
-            .child(text(&lane.label).font(lh(body(m.px(fs), 700.0), 1.0)).color(hex("#CFC7BC")).nowrap());
+            .absolute(
+                m.px(14.0),
+                m.px(((h - badge_h) / 2.0).round().clamp(6.0, 10.0)),
+            )
+            .child(
+                text(&lane.label)
+                    .font(lh(body(m.px(fs), 700.0), 1.0))
+                    .color(hex("#CFC7BC"))
+                    .nowrap(),
+            );
         if !lane.mics.is_empty() {
             let mut chips = row().gap(m.px(4.0));
             for &si in &lane.mics {
                 let s = &st.singers[si];
-                let mut c = el().size(m.px(chip_r * 2.0), m.px(chip_r * 2.0)).radius(R_PILL).fill(s.color).center();
+                let mut c = el()
+                    .size(m.px(chip_r * 2.0), m.px(chip_r * 2.0))
+                    .radius(R_PILL)
+                    .fill(s.color)
+                    .center();
                 c = match s.emoji.as_deref().and_then(|e| assets.emoji_pixels(e)) {
                     Some(px) => c.child(emoji(&px, m.px(chip_r * 1.3))),
                     None => c.child(
                         text(s.mic.to_string())
-                            .font(lh(display_tracked(m.px((chip_r * 1.15).round().clamp(11.0, 14.0)), 800.0, 0.0), 1.0))
+                            .font(lh(
+                                display_tracked(
+                                    m.px((chip_r * 1.15).round().clamp(11.0, 14.0)),
+                                    800.0,
+                                    0.0,
+                                ),
+                                1.0,
+                            ))
                             .color(tokens::ink()),
                     ),
                 };
@@ -1337,15 +1630,30 @@ struct LyricNow {
 
 fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) -> LyricNow {
     let pos = st.song_ms;
-    let lines = song.parts.get(part).or(song.parts.first()).map(|p| p.lines.as_slice()).unwrap_or(&[]);
+    let lines = song
+        .parts
+        .get(part)
+        .or(song.parts.first())
+        .map(|p| p.lines.as_slice())
+        .unwrap_or(&[]);
     let text_of = |l: &Line| display_line(l).concat();
-    let act = lines.iter().position(|l| pos >= l.start_ms && pos <= l.end_ms);
+    let act = lines
+        .iter()
+        .position(|l| pos >= l.start_ms && pos <= l.end_ms);
     let nx = lines.iter().position(|l| l.start_ms > pos);
     let prev = lines.iter().rposition(|l| l.end_ms <= pos);
     let gap = st.gap_at(pos);
-    let mut out = LyricNow { syllables: Vec::new(), next: String::new(), lead_in: 0, has_lead_in: false };
+    let mut out = LyricNow {
+        syllables: Vec::new(),
+        next: String::new(),
+        lead_in: 0,
+        has_lead_in: false,
+    };
     let upcoming = |o: &mut LyricNow, i: usize| {
-        o.syllables = display_line(&lines[i]).into_iter().map(|t| (t, 0.0)).collect();
+        o.syllables = display_line(&lines[i])
+            .into_iter()
+            .map(|t| (t, 0.0))
+            .collect();
         o.next = lines.get(i + 1).map(text_of).unwrap_or_default();
     };
     if let Some(i) = act {
@@ -1353,7 +1661,12 @@ fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) ->
         out.syllables = display_line(l)
             .into_iter()
             .zip(&l.notes)
-            .map(|(t, n)| (t, (((pos - n.start_ms) / n.duration_ms.max(1.0)) as f32).clamp(0.0, 1.0)))
+            .map(|(t, n)| {
+                (
+                    t,
+                    (((pos - n.start_ms) / n.duration_ms.max(1.0)) as f32).clamp(0.0, 1.0),
+                )
+            })
             .collect();
         out.next = nx.map(|j| text_of(&lines[j])).unwrap_or_default();
     } else if gap.is_some_and(|g| g.kind == GapKind::Outro) {
@@ -1401,15 +1714,30 @@ impl<A, B> IntoBoth<A, B> for (Option<A>, Option<B>) {
 
 const LEAD_IN_EM: f32 = 3.0 * 0.22 + 2.0 * 0.18 + 0.4;
 
-fn lyric_block(m: StageMetrics, song: &Song, st: &SingRuntimeState, b: &LyricBox, title_up: bool) -> El {
+fn lyric_block(
+    m: StageMetrics,
+    song: &Song,
+    st: &SingRuntimeState,
+    b: &LyricBox,
+    title_up: bool,
+) -> El {
     let now = lyric_now(song, st, b.part, title_up);
     let pad_x = if b.w < 1728.0 { 24.0 } else { 56.0 };
     let room = b.w - 2.0 * pad_x;
     // FitLine: the line shrinks to fit its room (Bricolage 800 runs about 0.45 em a character)
     let chars: usize = now.syllables.iter().map(|(t, _)| t.chars().count()).sum();
     let natural = chars as f32 * 0.45 * b.cur;
-    let need = natural + if now.has_lead_in { 2.0 * LEAD_IN_EM * b.cur } else { 0.0 };
-    let size = if need > room && need > 0.0 { (b.cur * room / need).max(b.cur * 0.4) } else { b.cur };
+    let need = natural
+        + if now.has_lead_in {
+            2.0 * LEAD_IN_EM * b.cur
+        } else {
+            0.0
+        };
+    let size = if need > room && need > 0.0 {
+        (b.cur * room / need).max(b.cur * 0.4)
+    } else {
+        b.cur
+    };
     let line_font = lh(display_tracked(m.px(size), 800.0, -0.02), 1.15);
     let stroke = hexa("#14110F", 0.5);
     let mut words = row().items_baseline();
@@ -1421,18 +1749,27 @@ fn lyric_block(m: StageMetrics, song: &Song, st: &SingRuntimeState, b: &LyricBox
             .font(line_font.clone())
             .color(tokens::ivory())
             .text_stroke(m.px(size * 0.05), stroke)
-            .text_shadow(0.0, m.px(size * 0.04), m.px(size * 0.4), hexa("#14110F", 0.4))
+            .text_shadow(
+                0.0,
+                m.px(size * 0.04),
+                m.px(size * 0.4),
+                hexa("#14110F", 0.4),
+            )
             .nowrap();
         let mut syl = el().child(base);
         if *wipe > 0.0 {
             syl = syl.child(
-                el().absolute(0.0, 0.0).w_frac(*wipe).h_full().clip_x().child(
-                    text(t.as_str())
-                        .font(line_font.clone())
-                        .color(tokens::lyric_sung())
-                        .text_stroke(m.px(size * 0.05), stroke)
-                        .nowrap(),
-                ),
+                el().absolute(0.0, 0.0)
+                    .w_frac(*wipe)
+                    .h_full()
+                    .clip_x()
+                    .child(
+                        text(t.as_str())
+                            .font(line_font.clone())
+                            .color(tokens::lyric_sung())
+                            .text_stroke(m.px(size * 0.05), stroke)
+                            .nowrap(),
+                    ),
             );
         }
         words = words.child(syl);
@@ -1442,7 +1779,15 @@ fn lyric_block(m: StageMetrics, song: &Song, st: &SingRuntimeState, b: &LyricBox
         let dot = m.px(size * 0.22);
         let mut dots = row().gap(m.px(size * 0.18)).mr(m.px(size * 0.4)).center_y();
         for n in [3u32, 2, 1] {
-            dots = dots.child(el().size(dot, dot).radius(R_PILL).fill(if n <= now.lead_in { tokens::lyric_sung() } else { tokens::raised_2() }));
+            dots = dots.child(
+                el().size(dot, dot)
+                    .radius(R_PILL)
+                    .fill(if n <= now.lead_in {
+                        tokens::lyric_sung()
+                    } else {
+                        tokens::raised_2()
+                    }),
+            );
         }
         // The dots hang off the line's left edge, so the line stays centred
         let dw = 3.0 * dot + 2.0 * m.px(size * 0.18) + m.px(size * 0.4);
@@ -1454,7 +1799,12 @@ fn lyric_block(m: StageMetrics, song: &Song, st: &SingRuntimeState, b: &LyricBox
         .font(lh(body(m.px(b.nxt), 600.0), 1.25))
         .color(tokens::text_2())
         .text_stroke(m.px(b.nxt * 0.04), hexa("#14110F", 0.5))
-        .text_shadow(0.0, m.px(b.nxt * 0.06), m.px(b.nxt * 0.45), hexa("#14110F", 0.6))
+        .text_shadow(
+            0.0,
+            m.px(b.nxt * 0.06),
+            m.px(b.nxt * 0.45),
+            hexa("#14110F", 0.6),
+        )
         .nowrap()
         .truncate();
     col()
@@ -1464,13 +1814,22 @@ fn lyric_block(m: StageMetrics, song: &Song, st: &SingRuntimeState, b: &LyricBox
         .center()
         .gap(m.px(6.0))
         .child(line)
-        .child(el().min_h(m.px(b.nxt * 1.25)).max_w_frac(1.0).center().child(next))
+        .child(
+            el().min_h(m.px(b.nxt * 1.25))
+                .max_w_frac(1.0)
+                .center()
+                .child(next),
+        )
 }
 
 /// The song overview under the score bar (SongOverview): every phrase on a thin track, sung ones ivory.
 fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
     let w = stage_w() - 2.0 * SAFE_X;
-    let total = if st.duration_ms > 0.0 { st.duration_ms } else { song.total_duration_ms.max(1.0) };
+    let total = if st.duration_ms > 0.0 {
+        st.duration_ms
+    } else {
+        song.total_duration_ms.max(1.0)
+    };
     let mut iv: Vec<(f64, f64)> = Vec::new();
     let mut gold: Vec<(f64, f64)> = Vec::new();
     for p in &song.parts {
@@ -1495,7 +1854,12 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
     }
     let at = (st.song_ms / total).clamp(0.0, 1.0);
     let at_ms = at * total;
-    let mut track = el().size(m.px(w), m.px(OV_H)).absolute(m.px(SAFE_X), m.px(OV_Y)).radius(R_PILL).fill(hexa("#211D1A", 0.86)).clip_rounded(m.px(OV_H / 2.0));
+    let mut track = el()
+        .size(m.px(w), m.px(OV_H))
+        .absolute(m.px(SAFE_X), m.px(OV_Y))
+        .radius(R_PILL)
+        .fill(hexa("#211D1A", 0.86))
+        .clip_rounded(m.px(OV_H / 2.0));
     let mut bar = |a: f64, b: f64, min_pct: f64, is_gold: bool| {
         let x = (a / total) as f32 * w;
         let bw = (((b - a) / total).max(min_pct / 100.0)) as f32 * w;
@@ -1507,9 +1871,18 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
         } else {
             (tokens::ivory(), hex("#5E5750"))
         };
-        let mut seg = el().size(m.px(bw), m.px(OV_H - 8.0)).absolute(m.px(x), m.px(4.0)).radius(r).fill(coming).clip_rounded(if is_gold { m.px(2.0) } else { m.px(3.0) });
+        let mut seg = el()
+            .size(m.px(bw), m.px(OV_H - 8.0))
+            .absolute(m.px(x), m.px(4.0))
+            .radius(r)
+            .fill(coming)
+            .clip_rounded(if is_gold { m.px(2.0) } else { m.px(3.0) });
         if cut > x {
-            seg = seg.child(el().size(m.px(cut - x), m.px(OV_H - 8.0)).absolute(0.0, 0.0).fill(sung));
+            seg = seg.child(
+                el().size(m.px(cut - x), m.px(OV_H - 8.0))
+                    .absolute(0.0, 0.0)
+                    .fill(sung),
+            );
         }
         track = std::mem::replace(&mut track, el()).child(seg);
     };
@@ -1535,108 +1908,173 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
 /// The score bar (ScoreBar): one card per singer, and the time.
 /// One singer's score pill (`.encs-card`).
 fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &CardBox) -> El {
-        let s = &st.singers[c.singer];
-        let (chip, gap, pl, pr, score_px) = if c.narrow { (40.0, 12.0, 12.0, 16.0, 26.0) } else { (52.0, 16.0, 14.0, 24.0, 32.0) };
-        let mut ch = el().size(m.px(chip), m.px(chip)).radius(R_PILL).fill(s.color).center();
-        ch = match s.emoji.as_deref().and_then(|e| assets.emoji_pixels(e)) {
-            Some(px) => ch.child(emoji(&px, m.px(chip * 0.58))),
-            None => ch.child(
-                text(s.mic.to_string())
-                    .font(lh(display_tracked(m.px(if c.narrow { 19.0 } else { 24.0 }), 800.0, -0.02), 1.0))
-                    .color(tokens::ink()),
-            ),
+    let s = &st.singers[c.singer];
+    let (chip, gap, pl, pr, score_px) = if c.narrow {
+        (40.0, 12.0, 12.0, 16.0, 26.0)
+    } else {
+        (52.0, 16.0, 14.0, 24.0, 32.0)
+    };
+    let mut ch = el()
+        .size(m.px(chip), m.px(chip))
+        .radius(R_PILL)
+        .fill(s.color)
+        .center();
+    ch = match s.emoji.as_deref().and_then(|e| assets.emoji_pixels(e)) {
+        Some(px) => ch.child(emoji(&px, m.px(chip * 0.58))),
+        None => ch.child(
+            text(s.mic.to_string())
+                .font(lh(
+                    display_tracked(m.px(if c.narrow { 19.0 } else { 24.0 }), 800.0, -0.02),
+                    1.0,
+                ))
+                .color(tokens::ink()),
+        ),
+    };
+    let score = st.scores.get(&s.mic).copied().unwrap_or(0);
+    let rs = st.ratings.get(&s.mic).copied();
+    let age = rs.map(|r| st.now - r.at).unwrap_or(f64::INFINITY);
+    let dim = rs.is_some_and(|r| r.silent);
+    // The line rating after the name for 1.6 s (encs-pop: 0.5 s scale 0.7 → 1.12 → 1).
+    let shown = rs
+        .filter(|_| st.show_ratings && age < 1.6)
+        .and_then(|r| r.rating);
+    let mut line = row().min_w(0.0).gap(m.px(8.0)).items_baseline().child(
+        text(&s.name)
+            .font(body(m.px(16.0), 600.0))
+            .color(tokens::text_3())
+            .nowrap()
+            .truncate()
+            .shrink(),
+    );
+    if let Some(r) = shown {
+        use encore_core::scoring::LineRating as L;
+        let (label, color) = match r {
+            L::Perfect => ("Perfect!", s.color),
+            L::Great => ("Great!", s.color),
+            L::Good => ("Good", tokens::text_2()),
         };
-        let score = st.scores.get(&s.mic).copied().unwrap_or(0);
-        let rs = st.ratings.get(&s.mic).copied();
-        let age = rs.map(|r| st.now - r.at).unwrap_or(f64::INFINITY);
-        let dim = rs.is_some_and(|r| r.silent);
-        // The line rating after the name for 1.6 s (encs-pop: 0.5 s scale 0.7 → 1.12 → 1).
-        let shown = rs.filter(|_| st.show_ratings && age < 1.6).and_then(|r| r.rating);
-        let mut line = row().min_w(0.0).gap(m.px(8.0)).items_baseline().child(
-            text(&s.name).font(body(m.px(16.0), 600.0)).color(tokens::text_3()).nowrap().truncate().shrink(),
-        );
-        if let Some(r) = shown {
-            use encore_core::scoring::LineRating as L;
-            let (label, color) = match r {
-                L::Perfect => ("Perfect!", s.color),
-                L::Great => ("Great!", s.color),
-                L::Good => ("Good", tokens::text_2()),
-            };
-            let k = (age / 0.5).clamp(0.0, 1.0) as f32;
-            let (sc, op) = if k < 0.6 { (0.7 + (1.12 - 0.7) * k / 0.6, k / 0.6) } else { (1.12 - 0.12 * (k - 0.6) / 0.4, 1.0) };
-            line = line.child(
-                text(label).font(body(m.px(16.0), 800.0)).color(color).nowrap().origin(0.0, 0.5).scale(sc).opacity(op),
-            );
-        }
-        let score_el = if dim {
-            text(format_thousands(score)).font(tokens::tnum(lh(body(m.px(17.0), 600.0), 1.0))).color(tokens::text_3()).nowrap()
+        let k = (age / 0.5).clamp(0.0, 1.0) as f32;
+        let (sc, op) = if k < 0.6 {
+            (0.7 + (1.12 - 0.7) * k / 0.6, k / 0.6)
         } else {
-            text(format_thousands(score))
-                .font(tokens::tnum(lh(display_tracked(m.px(score_px), 800.0, -0.02), 1.0)))
-                .color(tokens::ivory())
-                .nowrap()
+            (1.12 - 0.12 * (k - 0.6) / 0.4, 1.0)
         };
-        // A Perfect line flashes the card in the mic's colour (gold, 900 ms, when its golden notes were all sung through).
-        let perfect = rs.filter(|r| r.rating == Some(encore_core::scoring::LineRating::Perfect) && !r.silent);
-        let flash = perfect.and_then(|r| {
-            let dur = if r.golden { 0.9 } else { 0.6 };
-            let k = age / dur;
-            if k >= 1.0 {
-                return None;
-            }
-            let o = if k < 0.15 { k / 0.15 } else { 1.0 - (k - 0.15) / 0.85 };
-            let c = if r.golden { hex("#FFC23D") } else { s.color };
-            Some(
-                el().absolute(0.0, 0.0)
-                    .w_frac(1.0)
-                    .h_frac(1.0)
-                    .radius(m.px(R_XL))
-                    .fill(tokens::with_alpha(c, if r.golden { 0.48 } else { 0.42 }))
-                    .outline(m.px(2.0), 0.0, c)
-                    .shadow(0.0, m.px(if r.golden { 36.0 } else { 28.0 }), tokens::with_alpha(c, if r.golden { 0.8 } else { 0.7 }))
-                    .opacity(o as f32),
-            )
-        });
-        let pop = perfect.filter(|_| !st.still).map(|r| {
-            let k = (age / 0.38).clamp(0.0, 1.0) as f32;
-            let peak = if r.golden { 1.07 } else { 1.045 };
-            if k < 0.3 { 1.0 + (peak - 1.0) * k / 0.3 } else { peak - (peak - 1.0) * (1.0 - (1.0 - (k - 0.3) / 0.7).powi(2)) }
-        });
-        let mut card = row()
-            .flex_basis(m.px(if c.narrow { 200.0 } else { 300.0 }))
-            .shrink()
-            .min_w(0.0)
-            .h_full()
-            .pl(m.px(pl))
-            .pr(m.px(pr))
-            .gap(m.px(gap))
-            .center_y()
-            .radius(m.px(R_XL))
-            .fill(hexa("#211D1A", 0.86))
-            .backdrop_blur(m.px(12.0));
-        // Behind the chip and text, like `.encs-card-flash { z-index: -1 }`.
-        if let Some(f) = flash {
-            card = card.child(f);
+        line = line.child(
+            text(label)
+                .font(body(m.px(16.0), 800.0))
+                .color(color)
+                .nowrap()
+                .origin(0.0, 0.5)
+                .scale(sc)
+                .opacity(op),
+        );
+    }
+    let score_el = if dim {
+        text(format_thousands(score))
+            .font(tokens::tnum(lh(body(m.px(17.0), 600.0), 1.0)))
+            .color(tokens::text_3())
+            .nowrap()
+    } else {
+        text(format_thousands(score))
+            .font(tokens::tnum(lh(
+                display_tracked(m.px(score_px), 800.0, -0.02),
+                1.0,
+            )))
+            .color(tokens::ivory())
+            .nowrap()
+    };
+    // A Perfect line flashes the card in the mic's colour (gold, 900 ms, when its golden notes were all sung through).
+    let perfect =
+        rs.filter(|r| r.rating == Some(encore_core::scoring::LineRating::Perfect) && !r.silent);
+    let flash = perfect.and_then(|r| {
+        let dur = if r.golden { 0.9 } else { 0.6 };
+        let k = age / dur;
+        if k >= 1.0 {
+            return None;
         }
-        card = card.child(ch).child(col().min_w(0.0).gap(m.px(2.0)).child(line).child(score_el));
-        if let Some(r) = perfect.filter(|r| r.golden && !st.still && age < finale::CARD_S) {
-            if let Some(b) = st.card_rects.get(&s.mic) {
-                card = card.child(finale::card_sparkles(m, b[2], b[3], age, (r.at * 1000.0) as u32 ^ s.mic.wrapping_mul(0x9E37)));
-            }
+        let o = if k < 0.15 {
+            k / 0.15
+        } else {
+            1.0 - (k - 0.15) / 0.85
+        };
+        let c = if r.golden { hex("#FFC23D") } else { s.color };
+        Some(
+            el().absolute(0.0, 0.0)
+                .w_frac(1.0)
+                .h_frac(1.0)
+                .radius(m.px(R_XL))
+                .fill(tokens::with_alpha(c, if r.golden { 0.48 } else { 0.42 }))
+                .outline(m.px(2.0), 0.0, c)
+                .shadow(
+                    0.0,
+                    m.px(if r.golden { 36.0 } else { 28.0 }),
+                    tokens::with_alpha(c, if r.golden { 0.8 } else { 0.7 }),
+                )
+                .opacity(o as f32),
+        )
+    });
+    let pop = perfect.filter(|_| !st.still).map(|r| {
+        let k = (age / 0.38).clamp(0.0, 1.0) as f32;
+        let peak = if r.golden { 1.07 } else { 1.045 };
+        if k < 0.3 {
+            1.0 + (peak - 1.0) * k / 0.3
+        } else {
+            peak - (peak - 1.0) * (1.0 - (1.0 - (k - 0.3) / 0.7).powi(2))
         }
-        if let Some(k) = pop {
-            card = card.scale(k);
+    });
+    let mut card = row()
+        .flex_basis(m.px(if c.narrow { 200.0 } else { 300.0 }))
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .pl(m.px(pl))
+        .pr(m.px(pr))
+        .gap(m.px(gap))
+        .center_y()
+        .radius(m.px(R_XL))
+        .fill(hexa("#211D1A", 0.86))
+        .backdrop_blur(m.px(12.0));
+    // Behind the chip and text, like `.encs-card-flash { z-index: -1 }`.
+    if let Some(f) = flash {
+        card = card.child(f);
+    }
+    card = card
+        .child(ch)
+        .child(col().min_w(0.0).gap(m.px(2.0)).child(line).child(score_el));
+    if let Some(r) = perfect.filter(|r| r.golden && !st.still && age < finale::CARD_S) {
+        if let Some(b) = st.card_rects.get(&s.mic) {
+            card = card.child(finale::card_sparkles(
+                m,
+                b[2],
+                b[3],
+                age,
+                (r.at * 1000.0) as u32 ^ s.mic.wrapping_mul(0x9E37),
+            ));
         }
-        if dim {
-            card = card.opacity(0.45);
-        }
-        card
+    }
+    if let Some(k) = pop {
+        card = card.scale(k);
+    }
+    if dim {
+        card = card.opacity(0.45);
+    }
+    card
 }
 
 /// The score pill of a mic, for the flight out of Get Ready.
-pub fn pill(m: StageMetrics, assets: &AssetBank, chart: &Song, st: &SingRuntimeState, mic: u32) -> Option<El> {
+pub fn pill(
+    m: StageMetrics,
+    assets: &AssetBank,
+    chart: &Song,
+    st: &SingRuntimeState,
+    mic: u32,
+) -> Option<El> {
     let layout = compute_layout(chart.parts.len(), &st.singers, false);
-    layout.cards.iter().find(|c| st.singers[c.singer].mic == mic).map(|c| score_card(m, assets, st, c))
+    layout
+        .cards
+        .iter()
+        .find(|c| st.singers[c.singer].mic == mic)
+        .map(|c| score_card(m, assets, st, c))
 }
 
 /// A ring with a gap that turns (`.encs-wait-spin`, `.enck-time-pill-spin`): once round in 0.9 s.
@@ -1646,8 +2084,18 @@ pub fn spinner(size: f32, stroke: f32, color: Color, now: f64, still: bool) -> E
     // The transparent right border leaves the quarter from -45 to 45 degrees open
     let k = r * std::f32::consts::FRAC_1_SQRT_2;
     let d = format!("M{} {}A{r} {r} 0 1 1 {} {}", c + k, c + k, c + k, c - k);
-    let turn = if still { std::f32::consts::FRAC_PI_2 } else { ((now / 0.9) % 1.0) as f32 * std::f32::consts::TAU };
-    canvas(Shape::new().view_box(size, size).stroke_svg(&d, stroke, LineCap::Butt, color)).size(size, size).rotate(turn)
+    let turn = if still {
+        std::f32::consts::FRAC_PI_2
+    } else {
+        ((now / 0.9) % 1.0) as f32 * std::f32::consts::TAU
+    };
+    canvas(
+        Shape::new()
+            .view_box(size, size)
+            .stroke_svg(&d, stroke, LineCap::Butt, color),
+    )
+    .size(size, size)
+    .rotate(turn)
 }
 
 /// Waiting for the live vocal split after a seek (`.encs-wait`).
@@ -1663,7 +2111,14 @@ fn split_wait(m: StageMetrics, st: &SingRuntimeState, t0: f64) -> El {
             col()
                 .items_center()
                 .gap(m.px(28.0))
-                .child(spinner(m.px(84.0), m.px(8.0), tokens::ivory(), st.now, st.still).drop_shadow(0.0, m.px(6.0), m.px(30.0), hexa("#14110F", 0.7)))
+                .child(
+                    spinner(m.px(84.0), m.px(8.0), tokens::ivory(), st.now, st.still).drop_shadow(
+                        0.0,
+                        m.px(6.0),
+                        m.px(30.0),
+                        hexa("#14110F", 0.7),
+                    ),
+                )
                 .child(
                     text("Separating vocals…")
                         .font(display_tracked(m.px(34.0), 700.0, -0.01))
@@ -1675,7 +2130,13 @@ fn split_wait(m: StageMetrics, st: &SingRuntimeState, t0: f64) -> El {
 }
 
 /// `fly`: seconds into the flight out of Get Ready; a pill shows once its singer has landed in it.
-fn score_bar(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, layout: &SingLayout, fly: Option<(f32, &[u32])>) -> El {
+fn score_bar(
+    m: StageMetrics,
+    assets: &AssetBank,
+    st: &SingRuntimeState,
+    layout: &SingLayout,
+    fly: Option<(f32, &[u32])>,
+) -> El {
     let mut cards = row().grow(1.0).min_w(0.0).gap(m.px(10.0));
     for c in &layout.cards {
         let mic = st.singers[c.singer].mic;
@@ -1683,7 +2144,11 @@ fn score_bar(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, layout:
             a.sing.card_rects.insert(mic, r);
         });
         if let Some((t, order)) = fly {
-            if order.iter().position(|x| *x == mic).is_some_and(|i| moves::row_flight(t, i).0 < 1.0) {
+            if order
+                .iter()
+                .position(|x| *x == mic)
+                .is_some_and(|i| moves::row_flight(t, i).0 < 1.0)
+            {
                 card = card.opacity(0.0);
             }
         }
@@ -1692,7 +2157,11 @@ fn score_bar(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, layout:
         }
         cards = cards.child(card);
     }
-    let total = if st.duration_ms > 0.0 { st.duration_ms } else { 0.0 };
+    let total = if st.duration_ms > 0.0 {
+        st.duration_ms
+    } else {
+        0.0
+    };
     let time = col()
         .w(m.px(158.0))
         .h_full()
@@ -1703,11 +2172,19 @@ fn score_bar(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, layout:
         .gap(m.px(2.0))
         .child(
             text(format_minutes(st.song_ms))
-                .font(tokens::tnum(lh(display_tracked(m.px(30.0), 800.0, -0.02), 1.0)))
+                .font(tokens::tnum(lh(
+                    display_tracked(m.px(30.0), 800.0, -0.02),
+                    1.0,
+                )))
                 .color(tokens::ivory())
                 .nowrap(),
         )
-        .child(text(format!("/ {}", format_minutes(total))).font(tokens::tnum(body(m.px(15.0), 600.0))).color(tokens::text_3()).nowrap());
+        .child(
+            text(format!("/ {}", format_minutes(total)))
+                .font(tokens::tnum(body(m.px(15.0), 600.0)))
+                .color(tokens::text_3())
+                .nowrap(),
+        );
     row()
         .size(m.px(stage_w() - 2.0 * SAFE_X), m.px(SCORE_BAR_H))
         .absolute(m.px(SAFE_X), m.px(SAFE_TOP))
@@ -1726,11 +2203,25 @@ fn risen(m: StageMetrics, e: El, fly: Option<f32>) -> El {
 
 /// The title, lower left, for the first seconds (SongTitle).
 fn song_title(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, fly: Option<f32>) -> El {
-    let mut r = row().gap(m.px(24.0)).center_y().pin(Some(m.px(96.0)), None, None, Some(m.px(56.0)));
-    if let Some(px) = song.cover_path.as_deref().and_then(|p| assets.load_cover(p)) {
+    let mut r =
+        row()
+            .gap(m.px(24.0))
+            .center_y()
+            .pin(Some(m.px(96.0)), None, None, Some(m.px(56.0)));
+    if let Some(px) = song
+        .cover_path
+        .as_deref()
+        .and_then(|p| assets.load_cover(p))
+    {
         // The flying cover lands here
         let here = fly.is_none_or(|t| moves::card_flight(t).0 >= 1.0);
-        r = r.child(el().size(m.px(112.0), m.px(112.0)).radius(m.px(R_L)).clip_rounded(m.px(R_L)).pixels_fit(&px, SurfaceFit::Fill).opacity(if here { 1.0 } else { 0.0 }));
+        r = r.child(
+            el().size(m.px(112.0), m.px(112.0))
+                .radius(m.px(R_L))
+                .clip_rounded(m.px(R_L))
+                .pixels_fit(&px, SurfaceFit::Fill)
+                .opacity(if here { 1.0 } else { 0.0 }),
+        );
     }
     let (words, left) = fly.map_or((1.0, 0.0), moves::title_words);
     r.child(
@@ -1738,8 +2229,19 @@ fn song_title(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem, fly: 
             .opacity(words)
             .offset(m.px(left), 0.0)
             .drop_shadow(0.0, m.px(2.0), m.px(16.0), hexa("#14110F", 0.7))
-            .child(text(&song.title).font(lh(display_tracked(m.px(64.0), 800.0, -0.035), 1.0)).color(tokens::ivory()).nowrap())
-            .child(text(&song.artist).font(display_tracked(m.px(30.0), 500.0, 0.0)).color(tokens::text_2()).nowrap().mt(m.px(8.0))),
+            .child(
+                text(&song.title)
+                    .font(lh(display_tracked(m.px(64.0), 800.0, -0.035), 1.0))
+                    .color(tokens::ivory())
+                    .nowrap(),
+            )
+            .child(
+                text(&song.artist)
+                    .font(display_tracked(m.px(30.0), 500.0, 0.0))
+                    .color(tokens::text_2())
+                    .nowrap()
+                    .mt(m.px(8.0)),
+            ),
     )
 }
 
@@ -1763,8 +2265,20 @@ fn skip_offer(m: StageMetrics, input: &InputState, gap: &TimelineGap) -> El {
         .pin(None, None, Some(m.px(96.0)), Some(m.px(48.0)))
         .cursor(Cursor::Pointer)
         .on_press(|a: &mut EncoreApp| handle(a, SemanticAction::Confirm))
-        .child(glyph_el(m, input, &["confirm"], GlyphKind::Filled, false, tokens::ivory()))
-        .child(text(label).font(body(m.px(22.0), 700.0)).color(tokens::ivory()).nowrap());
+        .child(glyph_el(
+            m,
+            input,
+            &["confirm"],
+            GlyphKind::Filled,
+            false,
+            tokens::ivory(),
+        ))
+        .child(
+            text(label)
+                .font(body(m.px(22.0), 700.0))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
     motion::enter(m, offer, (0.0, 10.0), 0.4, motion::EASE_OUT)
 }
 
@@ -1775,7 +2289,11 @@ fn step(m: StageMetrics, label: &str, enabled: bool, adjusting: bool) -> El {
         .radius(R_PILL)
         .border(m.px(2.0), if on { tokens::ivory() } else { tokens::line() })
         .center()
-        .child(text(label).font(lh(body(m.px(20.0), 600.0), 1.0)).color(if on { tokens::ink() } else { tokens::text_2() }));
+        .child(
+            text(label)
+                .font(lh(body(m.px(20.0), 600.0), 1.0))
+                .color(if on { tokens::ink() } else { tokens::text_2() }),
+        );
     let b = if on { b.fill(tokens::ivory()) } else { b };
     if enabled {
         b
@@ -1786,10 +2304,20 @@ fn step(m: StageMetrics, label: &str, enabled: bool, adjusting: bool) -> El {
 
 fn value_el(m: StageMetrics, v: &str, min_w: f32, sub: Option<&str>) -> El {
     let mut c = col().min_w(m.px(min_w)).items_center().child(
-        text(v).font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02))).color(tokens::ivory()).nowrap(),
+        text(v)
+            .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
+            .color(tokens::ivory())
+            .nowrap(),
     );
     if let Some(s) = sub {
-        c = c.child(text(s).font(lh(body(m.px(12.0), 600.0), 1.0)).color(tokens::text_3()).opacity(0.8).mt(m.px(2.0)).nowrap());
+        c = c.child(
+            text(s)
+                .font(lh(body(m.px(12.0), 600.0), 1.0))
+                .color(tokens::text_3())
+                .opacity(0.8)
+                .mt(m.px(2.0))
+                .nowrap(),
+        );
     }
     c
 }
@@ -1818,34 +2346,75 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
             a.sing.pause_idx = idx;
             pick(a, item);
         })
-        .child(text(item.label()).font(body(m.px(21.0), 600.0)).color(tokens::ivory()).nowrap().grow(1.0));
+        .child(
+            text(item.label())
+                .font(body(m.px(21.0), 600.0))
+                .color(tokens::ivory())
+                .nowrap()
+                .grow(1.0),
+        );
     if item.is_value() {
         let v = pause_value(st, item);
         let control = match item {
             PauseItem::Key => {
-                let shown = if v > 0 { format!("+{v}") } else if v < 0 { format!("−{}", v.abs()) } else { "0".into() };
+                let shown = if v > 0 {
+                    format!("+{v}")
+                } else if v < 0 {
+                    format!("−{}", v.abs())
+                } else {
+                    "0".into()
+                };
                 let sub = (v != st.key_shift).then_some("on resume");
-                row().gap(m.px(10.0)).center_y()
+                row()
+                    .gap(m.px(10.0))
+                    .center_y()
                     .child(step(m, "−", v > -6, adjusting))
                     .child(value_el(m, &shown, 96.0, sub))
                     .child(step(m, "+", v < 6, adjusting))
             }
             _ => {
-                let shown = if item == PauseItem::Singers && v == 0 { "Off".to_string() } else { format!("{v}%") };
+                let shown = if item == PauseItem::Singers && v == 0 {
+                    "Off".to_string()
+                } else {
+                    format!("{v}%")
+                };
                 let fill = 220.0 * v as f32 / 100.0;
                 let track = el()
                     .size(m.px(220.0), m.px(28.0))
-                    .child(el().size(m.px(220.0), m.px(6.0)).absolute(0.0, m.px(11.0)).radius(m.px(3.0)).fill(tokens::raised_2()))
-                    .child(el().size(m.px(fill), m.px(6.0)).absolute(0.0, m.px(11.0)).radius(m.px(3.0)).fill(tokens::ivory()))
-                    .child(el().size(m.px(18.0), m.px(18.0)).absolute(m.px(fill - 9.0), m.px(5.0)).radius(R_PILL).fill(tokens::ivory()));
-                row().gap(m.px(10.0)).center_y()
+                    .child(
+                        el().size(m.px(220.0), m.px(6.0))
+                            .absolute(0.0, m.px(11.0))
+                            .radius(m.px(3.0))
+                            .fill(tokens::raised_2()),
+                    )
+                    .child(
+                        el().size(m.px(fill), m.px(6.0))
+                            .absolute(0.0, m.px(11.0))
+                            .radius(m.px(3.0))
+                            .fill(tokens::ivory()),
+                    )
+                    .child(
+                        el().size(m.px(18.0), m.px(18.0))
+                            .absolute(m.px(fill - 9.0), m.px(5.0))
+                            .radius(R_PILL)
+                            .fill(tokens::ivory()),
+                    );
+                row()
+                    .gap(m.px(10.0))
+                    .center_y()
                     .child(step(m, "−", v > 0, adjusting))
                     .child(track)
                     .child(step(m, "+", v < 100, adjusting))
                     .child(value_el(m, &shown, 76.0, None))
             }
         };
-        let control = if adjusting { control.radius(R_PILL).outline(m.px(3.0), m.px(6.0), tokens::ivory()) } else { control };
+        let control = if adjusting {
+            control
+                .radius(R_PILL)
+                .outline(m.px(3.0), m.px(6.0), tokens::ivory())
+        } else {
+            control
+        };
         r = r.child(control);
     }
     if adjusting {
@@ -1858,17 +2427,36 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
 }
 
 /// The pause menu (SingPause): the song dims under a warm veil, a column of rows, the hints.
-fn pause_menu(m: StageMetrics, input: &InputState, song: &LibrarySongItem, st: &SingRuntimeState) -> El {
+fn pause_menu(
+    m: StageMetrics,
+    input: &InputState,
+    song: &LibrarySongItem,
+    st: &SingRuntimeState,
+) -> El {
     let (title, sub) = match st.pause_mode {
         PauseMode::ConfirmQuit => ("Quit without saving scores?".to_string(), None),
-        PauseMode::ConfirmRestart => ("Restart the song?".to_string(), Some("Scores so far are lost.".to_string())),
-        PauseMode::Pause => ("Paused".to_string(), Some(format!("{} · {}", song.title, song.artist))),
+        PauseMode::ConfirmRestart => (
+            "Restart the song?".to_string(),
+            Some("Scores so far are lost.".to_string()),
+        ),
+        PauseMode::Pause => (
+            "Paused".to_string(),
+            Some(format!("{} · {}", song.title, song.artist)),
+        ),
     };
     let mut header = col().gap(m.px(8.0)).items_center().child(
-        text(title).font(lh(display_tracked(m.px(56.0), 800.0, -0.035), 1.05)).color(tokens::ivory()).nowrap(),
+        text(title)
+            .font(lh(display_tracked(m.px(56.0), 800.0, -0.035), 1.05))
+            .color(tokens::ivory())
+            .nowrap(),
     );
     if let Some(s) = sub {
-        header = header.child(text(s).font(body(m.px(19.0), 500.0)).color(tokens::text_3()).nowrap());
+        header = header.child(
+            text(s)
+                .font(body(m.px(19.0), 500.0))
+                .color(tokens::text_3())
+                .nowrap(),
+        );
     }
     let items = st.pause_items();
     let mut rows = col().w_full().gap(m.px(10.0));
@@ -1885,10 +2473,16 @@ fn pause_menu(m: StageMetrics, input: &InputState, song: &LibrarySongItem, st: &
             hint_el(m, input, &["back"], "Cancel", false),
         ]
     } else if cur.is_some_and(|c| c.is_value()) {
-        vec![hint_el(m, input, &["confirm"], "Adjust", false), hint_el(m, input, &["back"], back_label, false)]
+        vec![
+            hint_el(m, input, &["confirm"], "Adjust", false),
+            hint_el(m, input, &["back"], back_label, false),
+        ]
     } else {
         // SingPause renders its hints without `main`, so none is filled
-        vec![hint_el(m, input, &["confirm"], "Select", false), hint_el(m, input, &["back"], back_label, false)]
+        vec![
+            hint_el(m, input, &["confirm"], "Select", false),
+            hint_el(m, input, &["back"], back_label, false),
+        ]
     };
     let mut hint_row = row().gap(m.px(28.0)).center_y();
     for h in hints {
@@ -1900,12 +2494,20 @@ fn pause_menu(m: StageMetrics, input: &InputState, song: &LibrarySongItem, st: &
         .fill(hexa("#14110F", 0.8))
         .backdrop_blur(m.px(20.0))
         .child(
-            col().w(m.px(680.0)).gap(m.px(32.0)).absolute(m.px((stage_w() - 680.0) / 2.0), 0.0).h_full().justify_center()
+            col()
+                .w(m.px(680.0))
+                .gap(m.px(32.0))
+                .absolute(m.px((stage_w() - 680.0) / 2.0), 0.0)
+                .h_full()
+                .justify_center()
                 .child(header)
                 .child(rows),
         )
         .child(
-            row().h(m.px(30.0)).justify_end().center_y()
+            row()
+                .h(m.px(30.0))
+                .justify_end()
+                .center_y()
                 .pin(Some(m.px(96.0)), None, Some(m.px(96.0)), Some(m.px(44.0)))
                 .child(hint_row),
         )
@@ -1924,16 +2526,28 @@ pub fn render(
     let layout = compute_layout(chart.parts.len(), &st.singers, false);
     let multi_part = chart.parts.len() > 1;
     let pos = st.song_ms;
-    let title_up = fly.is_some() || (pos < 4000.0 && st.first_line_ms.is_none_or(|f| f - pos > 1000.0));
+    let title_up =
+        fly.is_some() || (pos < 4000.0 && st.first_line_ms.is_none_or(|f| f - pos > 1000.0));
 
-    let mut root = el().key("encs_root").w_full().h_full().fill(tokens::stage()).child(backdrop(m, assets, song, st));
+    let mut root = el()
+        .key("encs_root")
+        .w_full()
+        .h_full()
+        .fill(tokens::stage())
+        .child(backdrop(m, assets, song, st));
     for lane in &layout.lanes {
-        root = root.child(risen(m, lane_el(m, assets, chart, st, lane, multi_part), fly_t));
+        root = root.child(risen(
+            m,
+            lane_el(m, assets, chart, st, lane, multi_part),
+            fly_t,
+        ));
     }
     for b in &layout.lyrics {
         root = root.child(risen(m, lyric_block(m, chart, st, b, title_up), fly_t));
     }
-    root = root.child(risen(m, overview(m, chart, st), fly_t)).child(score_bar(m, assets, st, &layout, fly));
+    root = root
+        .child(risen(m, overview(m, chart, st), fly_t))
+        .child(score_bar(m, assets, st, &layout, fly));
     if fly.is_some() {
         root = root.child(song_title(m, assets, song, fly_t));
     } else {
@@ -1941,23 +2555,59 @@ pub fn render(
         let last = st.title_seen.get();
         if last.is_none_or(|(up, _)| up != title_up) {
             // Coming out of the flight it is up already
-            let at = if last.is_none() { f64::NEG_INFINITY } else { st.now };
+            let at = if last.is_none() {
+                f64::NEG_INFINITY
+            } else {
+                st.now
+            };
             st.title_seen.set(Some((title_up, at)));
         }
-        let since = st.title_seen.get().map_or(f64::INFINITY, |(_, at)| st.now - at);
+        let since = st
+            .title_seen
+            .get()
+            .map_or(f64::INFINITY, |(_, at)| st.now - at);
         let gone = |k: f32| if title_up { 1.0 - k } else { k };
-        let p = if st.still { 1.0 } else { (since / 0.6).clamp(0.0, 1.0) as f32 };
+        let p = if st.still {
+            1.0
+        } else {
+            (since / 0.6).clamp(0.0, 1.0) as f32
+        };
         let o = 1.0 - gone(motion::EASE.eval(p));
         if o > 0.0 {
             let t = song_title(m, assets, song, None);
-            root = root.child(if o < 1.0 { t.opacity(o).offset(0.0, m.px(12.0 * gone(motion::EASE_OUT.eval(p)))) } else { t });
+            root = root.child(if o < 1.0 {
+                t.opacity(o)
+                    .offset(0.0, m.px(12.0 * gone(motion::EASE_OUT.eval(p))))
+            } else {
+                t
+            });
         }
     }
-    if let Some(s) = st.finale_at.map(|t0| st.now - t0).filter(|s| *s < finale::FINALE_S) {
-        let lanes: Vec<finale::Lane> =
-            layout.lanes.iter().filter(|l| !l.dim).map(|l| finale::Lane { x: l.x, y: l.y, w: l.w, h: l.h, now_x: l.now_x }).collect();
+    if let Some(s) = st
+        .finale_at
+        .map(|t0| st.now - t0)
+        .filter(|s| *s < finale::FINALE_S)
+    {
+        let lanes: Vec<finale::Lane> = layout
+            .lanes
+            .iter()
+            .filter(|l| !l.dim)
+            .map(|l| finale::Lane {
+                x: l.x,
+                y: l.y,
+                w: l.w,
+                h: l.h,
+                now_x: l.now_x,
+            })
+            .collect();
         let colors: Vec<Color> = st.singers.iter().map(|s| s.color).collect();
-        root = root.child(finale::sparkles(m, &lanes, &colors, s, st.finale_n.wrapping_mul(0x9E37_79B9)));
+        root = root.child(finale::sparkles(
+            m,
+            &lanes,
+            &colors,
+            s,
+            st.finale_n.wrapping_mul(0x9E37_79B9),
+        ));
     }
     if !st.paused_menu && fly.is_none() && st.waiting_for_split.is_none() {
         if let Some(g) = st.active_gap() {
@@ -1967,14 +2617,23 @@ pub fn render(
     if let Some(c) = st.count_until.filter(|_| !st.paused_menu) {
         let n = ((c - st.song_ms) / 1000.0).ceil().clamp(0.0, 3.0) as u32;
         if n > 0 {
-            let top = layout.lanes.first().map(|l| (l.y + (l.h - 220.0) / 2.0).max(160.0)).unwrap_or(160.0);
+            let top = layout
+                .lanes
+                .first()
+                .map(|l| (l.y + (l.h - 220.0) / 2.0).max(160.0))
+                .unwrap_or(160.0);
             root = root.child(
                 row()
                     .absolute(0.0, m.px(top))
                     .w_full()
                     .justify_center()
                     .drop_shadow(0.0, m.px(6.0), m.px(40.0), hexa("#14110F", 0.75))
-                    .child(text(n.to_string()).font(lh(display_tracked(m.px(220.0), 800.0, -0.04), 1.0)).color(tokens::ivory()).nowrap()),
+                    .child(
+                        text(n.to_string())
+                            .font(lh(display_tracked(m.px(220.0), 800.0, -0.04), 1.0))
+                            .color(tokens::ivory())
+                            .nowrap(),
+                    ),
             );
         }
     }

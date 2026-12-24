@@ -39,7 +39,11 @@ pub struct Move {
 /// The progress of a CSS animation of `dur` seconds after `delay`, eased.
 pub fn at(t: f32, delay: f32, dur: f32, curve: [f32; 4]) -> f32 {
     let x = ((t - delay) / dur).clamp(0.0, 1.0);
-    if x <= 0.0 || x >= 1.0 { x } else { bezier(x, curve) }
+    if x <= 0.0 || x >= 1.0 {
+        x
+    } else {
+        bezier(x, curve)
+    }
 }
 
 fn kind(from: &ScreenRoute, to: &ScreenRoute) -> Option<MoveKind> {
@@ -76,18 +80,25 @@ pub fn poll(app: &mut EncoreApp, t: f64) -> bool {
         let still = app.backend.settings.reduce_motion
             || app.backend.app_state.is_none()
             || (crate::screens::main_menu::frozen_for_tests() && held().is_none());
-        app.route_move = kind(&from, &app.shell.route).filter(|_| !still).map(|kind| {
-            let len = match kind {
-                MoveKind::FromMenu | MoveKind::ToMenu => 0.44,
-                MoveKind::Arrive => 0.34,
-                MoveKind::Glide => GLIDE_S as f64,
-                MoveKind::Flight => {
-                    let n = app.get_ready.data.slots.len().max(1) as f64;
-                    (0.76 + 0.16f64).max(0.08 + (n - 1.0) * 0.045 + 0.72) + 0.12
+        app.route_move = kind(&from, &app.shell.route)
+            .filter(|_| !still)
+            .map(|kind| {
+                let len = match kind {
+                    MoveKind::FromMenu | MoveKind::ToMenu => 0.44,
+                    MoveKind::Arrive => 0.34,
+                    MoveKind::Glide => GLIDE_S as f64,
+                    MoveKind::Flight => {
+                        let n = app.get_ready.data.slots.len().max(1) as f64;
+                        (0.76 + 0.16f64).max(0.08 + (n - 1.0) * 0.045 + 0.72) + 0.12
+                    }
+                };
+                Move {
+                    kind,
+                    from,
+                    t0: t,
+                    len,
                 }
-            };
-            Move { kind, from, t0: t, len }
-        });
+            });
         if app.route_move.is_none() {
             return false;
         }
@@ -122,8 +133,24 @@ pub struct Parts {
 }
 
 impl Parts {
-    pub const REST: Parts = Parts { ground: true, bands: 1.0, body: 1.0, body_x: 0.0, card: 1.0, card_x: 0.0, rows_away: false };
-    const NONE: Parts = Parts { ground: false, bands: 0.0, body: 0.0, body_x: 0.0, card: 0.0, card_x: 0.0, rows_away: false };
+    pub const REST: Parts = Parts {
+        ground: true,
+        bands: 1.0,
+        body: 1.0,
+        body_x: 0.0,
+        card: 1.0,
+        card_x: 0.0,
+        rows_away: false,
+    };
+    const NONE: Parts = Parts {
+        ground: false,
+        bands: 0.0,
+        body: 0.0,
+        body_x: 0.0,
+        card: 0.0,
+        card_x: 0.0,
+        rows_away: false,
+    };
 }
 
 /// The card's travel: from the right (Library) to the left (Get Ready).
@@ -142,9 +169,17 @@ pub struct Glide {
 
 pub fn glide(t: f32, to_library: bool) -> Glide {
     let cam = at(t, 0.0, GLIDE_S, CAMERA);
-    let (out_drift, in_drift) = if to_library { (GR_DRIFT, LIB_DRIFT) } else { (LIB_DRIFT, GR_DRIFT) };
+    let (out_drift, in_drift) = if to_library {
+        (GR_DRIFT, LIB_DRIFT)
+    } else {
+        (LIB_DRIFT, GR_DRIFT)
+    };
     // Where the card is, seen from the resting place of the leaving and of the arriving screen's card
-    let (out_card, in_card) = if to_library { (CARD_TRAVEL, -CARD_TRAVEL) } else { (-CARD_TRAVEL, CARD_TRAVEL) };
+    let (out_card, in_card) = if to_library {
+        (CARD_TRAVEL, -CARD_TRAVEL)
+    } else {
+        (-CARD_TRAVEL, CARD_TRAVEL)
+    };
     Glide {
         leaving: Parts {
             ground: true,
@@ -159,15 +194,29 @@ pub fn glide(t: f32, to_library: bool) -> Glide {
             body_x: in_drift * (1.0 - cam),
             ..Parts::NONE
         },
-        leaving_card: Parts { card: 1.0, card_x: out_card * cam, ..Parts::NONE },
-        arriving_card: Parts { card: at(t, 0.2, 0.22, EASE), card_x: in_card * (1.0 - cam), ..Parts::NONE },
+        leaving_card: Parts {
+            card: 1.0,
+            card_x: out_card * cam,
+            ..Parts::NONE
+        },
+        arriving_card: Parts {
+            card: at(t, 0.2, 0.22, EASE),
+            card_x: in_card * (1.0 - cam),
+            ..Parts::NONE
+        },
     }
 }
 
 /// Get Ready under the flight: its ground stays, its content fades, the card and the rows are in the flight.
 pub fn under_flight(t: f32) -> Parts {
     let o = 1.0 - at(t, 0.0, 0.26, EASE);
-    Parts { ground: true, bands: o, body: o, rows_away: true, ..Parts::NONE }
+    Parts {
+        ground: true,
+        bands: o,
+        body: o,
+        rows_away: true,
+        ..Parts::NONE
+    }
 }
 
 /// Sing coming up during the flight: the stage's opacity, then the pieces that rise (opacity, px down).
@@ -179,7 +228,11 @@ pub struct Rise {
 
 pub fn rise(t: f32) -> Rise {
     let k = at(t, 0.25, 0.7, CAMERA);
-    Rise { stage: at(t, 0.15, 0.6, EASE), piece: k, down: 28.0 * (1.0 - k) }
+    Rise {
+        stage: at(t, 0.15, 0.6, EASE),
+        piece: k,
+        down: 28.0 * (1.0 - k),
+    }
 }
 
 /// The main menu's own parts during a move.
@@ -195,7 +248,14 @@ pub struct MenuParts {
 }
 
 impl MenuParts {
-    pub const REST: MenuParts = MenuParts { wall_scale: 1.45, wall: 1.0, logo: 1.0, row: 1.0, veil: 1.0, dark: 0.0 };
+    pub const REST: MenuParts = MenuParts {
+        wall_scale: 1.45,
+        wall: 1.0,
+        logo: 1.0,
+        row: 1.0,
+        veil: 1.0,
+        dark: 0.0,
+    };
 
     fn wall(k: f32) -> (f32, f32) {
         (2.3 - (2.3 - 1.45) * k, 0.2 + 0.8 * k)
@@ -203,7 +263,13 @@ impl MenuParts {
 
     pub fn leaving(t: f32) -> Self {
         let (wall_scale, wall) = Self::wall(1.0 - at(t, 0.0, 0.44, LEAVE));
-        Self { wall_scale, wall, logo: 1.0 - at(t, 0.0, 0.34, LEAVE), row: 1.0 - at(t, 0.0, 0.3, LEAVE), ..Self::REST }
+        Self {
+            wall_scale,
+            wall,
+            logo: 1.0 - at(t, 0.0, 0.34, LEAVE),
+            row: 1.0 - at(t, 0.0, 0.3, LEAVE),
+            ..Self::REST
+        }
     }
 
     pub fn arriving(t: f32) -> Self {
@@ -222,7 +288,14 @@ impl MenuParts {
         const IN: [f32; 4] = [0.42, 0.0, 1.0, 1.0];
         let (wall_scale, wall) = Self::wall(1.0 - at(t, 0.0, 0.32, LEAVE));
         let gone = 1.0 - at(t, 0.0, 0.26, IN);
-        Self { wall_scale, wall, logo: gone, row: gone, veil: 1.0, dark: at(t, 0.0, 0.32, IN) }
+        Self {
+            wall_scale,
+            wall,
+            logo: gone,
+            row: gone,
+            veil: 1.0,
+            dark: at(t, 0.0, 0.32, IN),
+        }
     }
 }
 
@@ -262,7 +335,12 @@ pub type Rect = [f32; 4];
 /// A colour `k` of the way from `a` to `b`.
 pub fn mix(a: rune::Color, b: rune::Color, k: f32) -> rune::Color {
     let f = |a: f32, b: f32| a + (b - a) * k;
-    rune::Color { r: f(a.r, b.r), g: f(a.g, b.g), b: f(a.b, b.b), a: f(a.a, b.a) }
+    rune::Color {
+        r: f(a.r, b.r),
+        g: f(a.g, b.g),
+        b: f(a.b, b.b),
+        a: f(a.a, b.a),
+    }
 }
 
 pub fn between(a: Rect, b: Rect, k: f32) -> Rect {
@@ -287,7 +365,16 @@ pub fn card_flight(t: f32) -> (f32, f32) {
 pub fn card_rects(m: StageMetrics) -> (Rect, Rect, Rect) {
     let r = |x: f32, y: f32, w: f32, h: f32| [m.px(x), m.px(y), m.px(w), m.px(h)];
     let h = crate::design::stage::stage_h() - 48.0 - 64.0 - 36.0 - 36.0 - 30.0 - 44.0;
-    (r(96.0, 148.0, 440.0, h), r(96.0 + 24.0, 148.0 + 24.0, 392.0, 392.0), r(96.0, crate::design::stage::stage_h() - 56.0 - 112.0, 112.0, 112.0))
+    (
+        r(96.0, 148.0, 440.0, h),
+        r(96.0 + 24.0, 148.0 + 24.0, 392.0, 392.0),
+        r(
+            96.0,
+            crate::design::stage::stage_h() - 56.0 - 112.0,
+            112.0,
+            112.0,
+        ),
+    )
 }
 
 /// The title's words slide in as the cover lands: opacity, px to the left.
@@ -305,9 +392,19 @@ mod tests {
     fn the_right_move_plays_between_two_screens() {
         let lib = ScreenRoute::Library { shelf: None };
         let set = ScreenRoute::Settings { section: None };
-        let gr = ScreenRoute::GetReady { song_id: "a".into(), from: GetReadyFrom::Library };
-        let sing = ScreenRoute::Sing { song_id: "a".into(), key_shift: 0, duet: false };
-        let res = ScreenRoute::Results { result_id: "r".into(), song_id: "a".into() };
+        let gr = ScreenRoute::GetReady {
+            song_id: "a".into(),
+            from: GetReadyFrom::Library,
+        };
+        let sing = ScreenRoute::Sing {
+            song_id: "a".into(),
+            key_shift: 0,
+            duet: false,
+        };
+        let res = ScreenRoute::Results {
+            result_id: "r".into(),
+            song_id: "a".into(),
+        };
         assert_eq!(kind(&ScreenRoute::MainMenu, &lib), Some(MoveKind::FromMenu));
         assert_eq!(kind(&set, &ScreenRoute::MainMenu), Some(MoveKind::ToMenu));
         assert_eq!(kind(&lib, &gr), Some(MoveKind::Glide));
@@ -315,17 +412,31 @@ mod tests {
         assert_eq!(kind(&sing, &res), Some(MoveKind::Arrive));
         // The song stage moves among its screens itself; quitting a song simply shows the Library
         assert_eq!(kind(&sing, &lib), None);
-        assert_eq!(kind(&set, &ScreenRoute::Settings { section: Some("audio".into()) }), None);
+        assert_eq!(
+            kind(
+                &set,
+                &ScreenRoute::Settings {
+                    section: Some("audio".into())
+                }
+            ),
+            None
+        );
     }
 
     #[test]
     fn a_glide_starts_and_ends_where_the_screens_rest() {
         let a = glide(0.0, false);
-        assert_eq!((a.leaving.body, a.leaving.body_x, a.leaving_card.card_x), (1.0, 0.0, 0.0));
+        assert_eq!(
+            (a.leaving.body, a.leaving.body_x, a.leaving_card.card_x),
+            (1.0, 0.0, 0.0)
+        );
         assert_eq!((a.arriving.body, a.arriving_card.card), (0.0, 0.0));
         assert_eq!(a.arriving_card.card_x, CARD_TRAVEL);
         let b = glide(GLIDE_S, false);
-        assert_eq!((b.arriving.body, b.arriving.bands, b.arriving.body_x), (1.0, 1.0, 0.0));
+        assert_eq!(
+            (b.arriving.body, b.arriving.bands, b.arriving.body_x),
+            (1.0, 1.0, 0.0)
+        );
         assert_eq!((b.arriving_card.card, b.arriving_card.card_x), (1.0, 0.0));
         assert_eq!(b.leaving.body, 0.0);
     }
@@ -335,6 +446,9 @@ mod tests {
         assert_eq!(row_flight(0.0, 0), (0.0, 1.0, 0.0));
         assert_eq!(row_flight(2.0, 3), (1.0, 0.0, 1.0));
         assert_eq!(card_flight(2.0), (1.0, 0.0));
-        assert_eq!(between([0.0; 4], [10.0, 20.0, 30.0, 40.0], 0.5), [5.0, 10.0, 15.0, 20.0]);
+        assert_eq!(
+            between([0.0; 4], [10.0, 20.0, 30.0, 40.0], 0.5),
+            [5.0, 10.0, 15.0, 20.0]
+        );
     }
 }

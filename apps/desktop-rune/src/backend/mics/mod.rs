@@ -1,3 +1,5 @@
+use crate::backend::events::AppHandle;
+use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use encore_audio::{AudioDeviceInfo, MicPitchStream, SampleTapCallback};
 use encore_core::PitchResult;
@@ -6,8 +8,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
 
 /// A mic's colour. The twelve base colours come first (new mics take them in this order), then a light and a dark
 /// shade of each, so mics that share a body colour can still be told apart.

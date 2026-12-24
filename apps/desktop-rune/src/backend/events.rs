@@ -5,8 +5,7 @@ use rune::Waker;
 use std::sync::{Arc, Mutex};
 
 use crate::calibration::{
-    LatencyCalibrationClickEvent, LatencyCalibrationClickPlayedEvent,
-    LatencyCalibrationResultEvent,
+    LatencyCalibrationClickEvent, LatencyCalibrationClickPlayedEvent, LatencyCalibrationResultEvent,
 };
 use crate::commands::library::LibraryScanProgressEvent;
 use crate::commands::plugins::PluginsChangedEvent;
@@ -61,12 +60,17 @@ pub enum AppEvent {
         failed: bool,
     },
     /// The sample of the source song with this key plays.
-    StorePreview { key: String },
+    StorePreview {
+        key: String,
+    },
     CalibrationResult(String),
     VideoFrameReady,
     /// Work done off the UI thread hands its result back.
     Then(Then),
-    Toast { message: String, kind: ToastKind },
+    Toast {
+        message: String,
+        kind: ToastKind,
+    },
 }
 
 /// What to do on the UI thread once, with a result worked out elsewhere (`AppEvents::then`).
@@ -206,7 +210,9 @@ impl AppEvents {
 
     /// Runs `act` on the UI thread at its next turn.
     pub fn then(&self, act: impl FnOnce(&mut crate::app::EncoreApp) + Send + 'static) {
-        self.emit(AppEvent::Then(Then(Arc::new(Mutex::new(Some(Box::new(act)))))));
+        self.emit(AppEvent::Then(Then(Arc::new(Mutex::new(Some(Box::new(
+            act,
+        )))))));
     }
 
     pub fn drain(&self) -> Vec<AppEvent> {

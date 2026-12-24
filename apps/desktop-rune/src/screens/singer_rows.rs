@@ -1,8 +1,8 @@
 //! How the singer rows of Get Ready move (GetReadyView.tsx): a row that changes its place glides there, a picked up row
 //! is raised, and the mouse drags a row by a copy under the pointer while a gap shows where it lands.
-use encore_core::GetReadySlot;
-use crate::screens::results::bezier;
 use crate::design::stage::stage_w;
+use crate::screens::results::bezier;
+use encore_core::GetReadySlot;
 use std::collections::HashMap;
 
 /// Stage px (1080p), as the board lays the rows out.
@@ -78,7 +78,10 @@ fn part_x(part: usize, parts: usize) -> f32 {
 }
 
 fn spot((part, i): (usize, usize), parts: usize) -> (f32, f32) {
-    (part_x(part, parts) + PAD, PARTS_Y + FIRST_ROW + i as f32 * ROW_STEP)
+    (
+        part_x(part, parts) + PAD,
+        PARTS_Y + FIRST_ROW + i as f32 * ROW_STEP,
+    )
 }
 
 fn places(slots: &[GetReadySlot]) -> HashMap<u32, (usize, usize)> {
@@ -100,7 +103,10 @@ fn progress(now: f64, since: Since, dur: f64) -> f32 {
 impl RowMotion {
     /// Another song: the rows are simply there.
     pub fn reset(&mut self) {
-        *self = Self { now: self.now, ..Self::default() };
+        *self = Self {
+            now: self.now,
+            ..Self::default()
+        };
     }
 
     /// Rows that changed hands in place (Change mic) don't glide.
@@ -113,8 +119,20 @@ impl RowMotion {
         let new = places(slots);
         for (mic, at) in &new {
             if let Some(was) = self.places.get(mic).filter(|w| *w != at) {
-                if !still && !self.glides.get(mic).is_some_and(|g| g.dropped && g.since.is_none()) {
-                    self.glides.insert(*mic, Glide { from: spot(*was, parts), since: None, dropped: false });
+                if !still
+                    && !self
+                        .glides
+                        .get(mic)
+                        .is_some_and(|g| g.dropped && g.since.is_none())
+                {
+                    self.glides.insert(
+                        *mic,
+                        Glide {
+                            from: spot(*was, parts),
+                            since: None,
+                            dropped: false,
+                        },
+                    );
                 }
             }
         }
@@ -123,7 +141,10 @@ impl RowMotion {
         if self.held != held {
             // The mouse's copy is up at once, and comes down with its glide
             if self.drag.is_none() && !still {
-                if let Some(m) = self.held.filter(|m| !self.glides.get(m).is_some_and(|g| g.dropped)) {
+                if let Some(m) = self
+                    .held
+                    .filter(|m| !self.glides.get(m).is_some_and(|g| g.dropped))
+                {
                     self.lifts.insert(m, (false, None));
                 }
                 if let Some(m) = held {
@@ -137,13 +158,19 @@ impl RowMotion {
     /// The clock moves on. True while something moves.
     pub fn tick(&mut self, now: f64) -> bool {
         self.now = now;
-        self.glides.retain(|_, g| now - *g.since.get_or_insert(now) < if g.dropped { DROP_S } else { GLIDE_S });
-        self.lifts.retain(|_, l| now - *l.1.get_or_insert(now) < LIFT_S);
+        self.glides.retain(|_, g| {
+            now - *g.since.get_or_insert(now) < if g.dropped { DROP_S } else { GLIDE_S }
+        });
+        self.lifts
+            .retain(|_, l| now - *l.1.get_or_insert(now) < LIFT_S);
         !self.glides.is_empty() || !self.lifts.is_empty()
     }
 
     pub fn pose(&self, mic: u32, parts: usize) -> Pose {
-        let mut p = Pose { lift: if self.held == Some(mic) { 1.0 } else { 0.0 }, ..Pose::default() };
+        let mut p = Pose {
+            lift: if self.held == Some(mic) { 1.0 } else { 0.0 },
+            ..Pose::default()
+        };
         if let Some((up, since)) = self.lifts.get(&mic) {
             let k = bezier(progress(self.now, *since, LIFT_S), [0.2, 0.8, 0.2, 1.0]);
             p.lift = if *up { k } else { 1.0 - k };
@@ -167,13 +194,22 @@ impl RowMotion {
     pub fn press(&mut self, mic: u32, grab: (f32, f32), parts: usize) {
         self.skip_press = false;
         if let (None, Some(at)) = (self.held, self.places.get(&mic)) {
-            self.drag = Some(Drag { mic, home: at.0, start: spot(*at, parts), grab, by: (0.0, 0.0), active: false });
+            self.drag = Some(Drag {
+                mic,
+                home: at.0,
+                start: spot(*at, parts),
+                grab,
+                by: (0.0, 0.0),
+                active: false,
+            });
         }
     }
 
     /// The pointer moved by `by` since the press. True when this makes it a drag.
     pub fn drag_by(&mut self, by: (f32, f32)) -> bool {
-        let Some(d) = &mut self.drag else { return false };
+        let Some(d) = &mut self.drag else {
+            return false;
+        };
         d.by = by;
         let begins = !d.active && by.0.hypot(by.1) >= DRAG_FROM;
         d.active |= begins;
@@ -182,11 +218,20 @@ impl RowMotion {
 
     /// The mouse lets go: the row comes from where the copy was. False when it never moved.
     pub fn let_go(&mut self, still: bool) -> bool {
-        let Some(d) = self.drag.take().filter(|d| d.active) else { return false };
+        let Some(d) = self.drag.take().filter(|d| d.active) else {
+            return false;
+        };
         self.skip_press = true;
         if !still {
             let from = (d.start.0 + d.by.0, d.start.1 + d.by.1);
-            self.glides.insert(d.mic, Glide { from, since: None, dropped: true });
+            self.glides.insert(
+                d.mic,
+                Glide {
+                    from,
+                    since: None,
+                    dropped: true,
+                },
+            );
         }
         true
     }
@@ -194,14 +239,22 @@ impl RowMotion {
     /// Where the copy lies within its part's box.
     pub fn copy_at(&self, parts: usize) -> Option<(u32, usize, f32, f32)> {
         let d = self.drag.as_ref().filter(|d| d.active)?;
-        Some((d.mic, d.home, d.start.0 + d.by.0 - part_x(d.home, parts), d.start.1 + d.by.1 - PARTS_Y))
+        Some((
+            d.mic,
+            d.home,
+            d.start.0 + d.by.0 - part_x(d.home, parts),
+            d.start.1 + d.by.1 - PARTS_Y,
+        ))
     }
 
     /// The slots with the dragged row where the pointer is (`placeAt`), if that changes them.
     pub fn placed(&self, slots: &[GetReadySlot], parts: usize) -> Option<Vec<GetReadySlot>> {
         let d = self.drag.as_ref().filter(|d| d.active)?;
         let (x, y) = (d.start.0 + d.grab.0 + d.by.0, d.start.1 + d.grab.1 + d.by.1);
-        let part = (0..parts.max(1)).rev().find(|p| x >= part_x(*p, parts) - GAP / 2.0).unwrap_or(0);
+        let part = (0..parts.max(1))
+            .rev()
+            .find(|p| x >= part_x(*p, parts) - GAP / 2.0)
+            .unwrap_or(0);
         let moving = slots.iter().find(|s| s.mic_number == d.mic)?;
         // Before the first other row whose middle is below the pointer, else after the part's last
         let before = slots
@@ -210,13 +263,29 @@ impl RowMotion {
             .enumerate()
             .find(|(i, s)| s.mic_number != d.mic && y < spot((part, *i), parts).1 + ROW_H / 2.0)
             .map(|(_, s)| s.mic_number);
-        let mut next: Vec<GetReadySlot> = slots.iter().filter(|s| s.mic_number != d.mic).cloned().collect();
+        let mut next: Vec<GetReadySlot> = slots
+            .iter()
+            .filter(|s| s.mic_number != d.mic)
+            .cloned()
+            .collect();
         let at = match before {
             Some(m) => next.iter().position(|s| s.mic_number == m)?,
-            None => next.iter().rposition(|s| s.part_index == part).map_or(next.len(), |i| i + 1),
+            None => next
+                .iter()
+                .rposition(|s| s.part_index == part)
+                .map_or(next.len(), |i| i + 1),
         };
-        next.insert(at, GetReadySlot { part_index: part, ..moving.clone() });
-        let changed = next.iter().zip(slots).any(|(a, b)| (a.mic_number, a.part_index) != (b.mic_number, b.part_index));
+        next.insert(
+            at,
+            GetReadySlot {
+                part_index: part,
+                ..moving.clone()
+            },
+        );
+        let changed = next
+            .iter()
+            .zip(slots)
+            .any(|(a, b)| (a.mic_number, a.part_index) != (b.mic_number, b.part_index));
         changed.then_some(next)
     }
 }
@@ -228,7 +297,12 @@ mod tests {
 
     fn slots(of: &[(u32, usize)]) -> Vec<GetReadySlot> {
         of.iter()
-            .map(|(mic, part)| GetReadySlot { mic_number: *mic, part_index: *part, singer: None, difficulty: Difficulty::Normal })
+            .map(|(mic, part)| GetReadySlot {
+                mic_number: *mic,
+                part_index: *part,
+                singer: None,
+                difficulty: Difficulty::Normal,
+            })
             .collect()
     }
     fn order(s: &[GetReadySlot]) -> Vec<(u32, usize)> {
@@ -241,7 +315,10 @@ mod tests {
         r.settle(&slots(&[(1, 0), (2, 0)]), 2, None, false);
         assert!(!r.tick(1.0));
         r.settle(&slots(&[(2, 0), (1, 0)]), 2, None, false);
-        assert_eq!((r.pose(1, 2).y.round(), r.pose(2, 2).y.round()), (-78.0, 78.0));
+        assert_eq!(
+            (r.pose(1, 2).y.round(), r.pose(2, 2).y.round()),
+            (-78.0, 78.0)
+        );
         assert!(r.tick(5.0) && r.tick(5.1));
         assert!(r.pose(1, 2).y > -40.0);
         assert!(!r.tick(5.3));

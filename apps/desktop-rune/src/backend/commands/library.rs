@@ -92,7 +92,6 @@ pub fn execute_library_scan(
 }
 
 pub async fn run_background_scan(app: crate::backend::events::AppHandle) {
-    
     let state = app.state();
     tracing::info!("Starting background library scan...");
     match execute_library_scan(&app, &state, None) {
@@ -162,10 +161,7 @@ pub fn library_random_song(
         .library_random_song(&shelf, current_song_id.as_deref())
         .map_err(|e| AppError::internal(e.to_string()))
 }
-pub fn library_song(
-    state: &AppState,
-    id: String,
-) -> Result<Option<SongDetail>, AppError> {
+pub fn library_song(state: &AppState, id: String) -> Result<Option<SongDetail>, AppError> {
     state
         .store
         .library_song(&id)
@@ -303,7 +299,6 @@ pub fn add_library_folder(
     state: &AppState,
     folder_path: String,
 ) -> Result<Vec<SongSummary>, AppError> {
-    
     let path = PathBuf::from(&folder_path);
     if !path.exists() {
         return Err(AppError::not_found(format!(
@@ -354,7 +349,6 @@ pub fn remove_library_folder(
     state: &AppState,
     folder_path: String,
 ) -> Result<Vec<SongSummary>, AppError> {
-    
     let path = PathBuf::from(&folder_path);
     state
         .store

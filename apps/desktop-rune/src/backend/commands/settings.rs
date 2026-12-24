@@ -1,8 +1,8 @@
+use crate::backend::events::AppHandle;
+use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use crate::state::AppState;
 use encore_store::{Settings, SettingsPatch};
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
 pub fn settings_get(state: &AppState) -> Result<Settings, AppError> {
     state
         .store

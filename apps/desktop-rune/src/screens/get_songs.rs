@@ -24,7 +24,11 @@ pub fn render(
     selected_idx: usize,
     search_edit: &rune::TextEdit,
 ) -> El {
-    let idx = if store_songs.is_empty() { 0 } else { selected_idx.min(store_songs.len() - 1) };
+    let idx = if store_songs.is_empty() {
+        0
+    } else {
+        selected_idx.min(store_songs.len() - 1)
+    };
     let focused = store_songs.get(idx);
 
     let back_btn = el()
@@ -44,7 +48,11 @@ pub fn render(
                 .gap(m.px(8.0))
                 .center_y()
                 .child(icon("back", m.px(18.0), tokens::text_2()))
-                .child(text("Library").font(body(m.px(17.0), 600.0)).color(tokens::ivory())),
+                .child(
+                    text("Library")
+                        .font(body(m.px(17.0), 600.0))
+                        .color(tokens::ivory()),
+                ),
         );
 
     let track = row()
@@ -57,7 +65,11 @@ pub fn render(
                 .h(m.px(46.0))
                 .px(m.px(22.0))
                 .radius(R_PILL)
-                .fill(if tab == GetSongsTab::Discover { tokens::ivory() } else { tokens::TRANSPARENT })
+                .fill(if tab == GetSongsTab::Discover {
+                    tokens::ivory()
+                } else {
+                    tokens::TRANSPARENT
+                })
                 .cursor(Cursor::Pointer)
                 .center()
                 .on_press(|s: &mut EncoreApp| {
@@ -69,18 +81,24 @@ pub fn render(
                         event_id: None,
                     }));
                 })
-                .child(
-                    text("Discover")
-                        .font(body(m.px(17.0), 600.0))
-                        .color(if tab == GetSongsTab::Discover { tokens::ink() } else { tokens::text_3() }),
-                ),
+                .child(text("Discover").font(body(m.px(17.0), 600.0)).color(
+                    if tab == GetSongsTab::Discover {
+                        tokens::ink()
+                    } else {
+                        tokens::text_3()
+                    },
+                )),
         )
         .child(
             el().key("gs_tab_dl")
                 .h(m.px(46.0))
                 .px(m.px(22.0))
                 .radius(R_PILL)
-                .fill(if tab == GetSongsTab::Downloads { tokens::ivory() } else { tokens::TRANSPARENT })
+                .fill(if tab == GetSongsTab::Downloads {
+                    tokens::ivory()
+                } else {
+                    tokens::TRANSPARENT
+                })
                 .cursor(Cursor::Pointer)
                 .center()
                 .on_press(|s: &mut EncoreApp| {
@@ -95,7 +113,11 @@ pub fn render(
                 .child(
                     text(format!("Downloads ({})", downloads.len()))
                         .font(body(m.px(17.0), 600.0))
-                        .color(if tab == GetSongsTab::Downloads { tokens::ink() } else { tokens::text_3() }),
+                        .color(if tab == GetSongsTab::Downloads {
+                            tokens::ink()
+                        } else {
+                            tokens::text_3()
+                        }),
                 ),
         );
 
@@ -113,7 +135,11 @@ pub fn render(
             let mut tile_row = row().gap(m.px(20.0));
             for (i, item) in store_songs.iter().take(6).enumerate() {
                 let sel = i == idx;
-                let ring = if sel { tokens::ivory() } else { tokens::TRANSPARENT };
+                let ring = if sel {
+                    tokens::ivory()
+                } else {
+                    tokens::TRANSPARENT
+                };
                 tile_row = tile_row.child(
                     col()
                         .key(format!("gs_tile_{i}"))
@@ -135,8 +161,16 @@ pub fn render(
                             col()
                                 .gap(m.px(2.0))
                                 .px(m.px(4.0))
-                                .child(text(&item.title).font(body(m.px(17.0), 700.0)).color(tokens::ivory()))
-                                .child(text(&item.artist).font(body(m.px(15.0), 400.0)).color(tokens::text_4())),
+                                .child(
+                                    text(&item.title)
+                                        .font(body(m.px(17.0), 700.0))
+                                        .color(tokens::ivory()),
+                                )
+                                .child(
+                                    text(&item.artist)
+                                        .font(body(m.px(15.0), 400.0))
+                                        .color(tokens::text_4()),
+                                ),
                         ),
                 );
             }
@@ -176,7 +210,12 @@ pub fn render(
                                 .font(display_tracked(m.px(30.0), 800.0, -0.02))
                                 .color(tokens::ivory()),
                         )
-                        .child(badge(m, "PLUGIN SOURCE", tokens::raised_2(), tokens::text_2()))
+                        .child(badge(
+                            m,
+                            "PLUGIN SOURCE",
+                            tokens::raised_2(),
+                            tokens::text_2(),
+                        ))
                         .child(
                             text(format!("{} songs", store_songs.len()))
                                 .font(body(m.px(17.0), 500.0))
@@ -197,7 +236,11 @@ pub fn render(
                     .child(
                         col()
                             .gap(m.px(4.0))
-                            .child(text(s.source.to_uppercase()).font(overline(m.px(13.0))).color(tokens::ink()))
+                            .child(
+                                text(s.source.to_uppercase())
+                                    .font(overline(m.px(13.0)))
+                                    .color(tokens::ink()),
+                            )
                             .child(
                                 text(&s.title)
                                     .font(display_tracked(m.px(40.0), 800.0, -0.03))
@@ -230,7 +273,12 @@ pub fn render(
                 col().w(m.px(440.0))
             };
 
-            row().w_full().grow(1.0).gap(m.px(56.0)).child(left).child(card)
+            row()
+                .w_full()
+                .grow(1.0)
+                .gap(m.px(56.0))
+                .child(left)
+                .child(card)
         }
         GetSongsTab::Downloads => {
             let mut list = col().w_full().gap(m.px(12.0));
@@ -254,7 +302,11 @@ pub fn render(
                             s.backend.clear_finished_downloads_live();
                             s.downloads = s.backend.load_downloads();
                         })
-                        .child(text("Clear finished").font(body(m.px(16.0), 700.0)).color(tokens::ivory())),
+                        .child(
+                            text("Clear finished")
+                                .font(body(m.px(16.0), 700.0))
+                                .color(tokens::ivory()),
+                        ),
                 );
             list = list.child(header);
             if downloads.is_empty() {
@@ -263,7 +315,11 @@ pub fn render(
                         .padding(m.px(40.0))
                         .radius(m.px(R_XL))
                         .fill(tokens::raised())
-                        .child(text("No active downloads").font(body(m.px(20.0), 500.0)).color(tokens::text_3())),
+                        .child(
+                            text("No active downloads")
+                                .font(body(m.px(20.0), 500.0))
+                                .color(tokens::text_3()),
+                        ),
                 );
             } else {
                 for dl in downloads {
@@ -283,14 +339,26 @@ pub fn render(
                                 col()
                                     .grow(1.0)
                                     .gap(m.px(4.0))
-                                    .child(text(&dl.title).font(display_tracked(m.px(22.0), 800.0, -0.02)).color(tokens::ivory()))
-                                    .child(text(format!("{} · {}", dl.artist, dl.status)).font(body(m.px(15.0), 500.0)).color(tokens::text_3())),
+                                    .child(
+                                        text(&dl.title)
+                                            .font(display_tracked(m.px(22.0), 800.0, -0.02))
+                                            .color(tokens::ivory()),
+                                    )
+                                    .child(
+                                        text(format!("{} · {}", dl.artist, dl.status))
+                                            .font(body(m.px(15.0), 500.0))
+                                            .color(tokens::text_3()),
+                                    ),
                             )
                             .child(
                                 el().size(bar_w, m.px(8.0))
                                     .radius(R_PILL)
                                     .fill(tokens::raised_2())
-                                    .child(el().size(fill_w, m.px(8.0)).radius(R_PILL).fill(tokens::ivory())),
+                                    .child(
+                                        el().size(fill_w, m.px(8.0))
+                                            .radius(R_PILL)
+                                            .fill(tokens::ivory()),
+                                    ),
                             )
                             .child(
                                 el().size(m.px(40.0), m.px(40.0))
@@ -324,7 +392,12 @@ pub fn render(
         .w_full()
         .h_full()
         .child(el().w_full().grow(1.0).child(body_col))
-        .child(hint_bar(m, input, &[("confirm", "Get"), ("back", "Library")], None));
+        .child(hint_bar(
+            m,
+            input,
+            &[("confirm", "Get"), ("back", "Library")],
+            None,
+        ));
 
     let _ = hexa(tokens::INK_HEX, 0.0);
     stage_shell(assets, true, root)

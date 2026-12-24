@@ -10,10 +10,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
-use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -172,9 +172,7 @@ pub struct StemsOverview {
     pub test_result: Option<VocalSplittingTestResult>,
 }
 
-#[derive(
-    Debug, Clone, PartialEq, Eq, Serialize, Deserialize,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StemsSongChangedEvent {
     pub song_id: String,
@@ -825,11 +823,25 @@ impl StemsController {
     /// (the processor): *Best* would keep splitting there, slower and with far more memory.
     pub fn finish_old_test(&self) {
         let store = self.stems_service.store();
-        let Some(id) = store.get_settings().unwrap_or_default().stems_model else { return };
-        let Some(record) = store.get_stem_model(&id).ok().flatten().filter(|r| r.provider_speeds.is_empty()) else {
+        let Some(id) = store.get_settings().unwrap_or_default().stems_model else {
             return;
         };
-        let Some(known) = record.tested_on.as_deref().and_then(Provider::parse).zip(record.speed) else { return };
+        let Some(record) = store
+            .get_stem_model(&id)
+            .ok()
+            .flatten()
+            .filter(|r| r.provider_speeds.is_empty())
+        else {
+            return;
+        };
+        let Some(known) = record
+            .tested_on
+            .as_deref()
+            .and_then(Provider::parse)
+            .zip(record.speed)
+        else {
+            return;
+        };
         let models = self.stems_service.models();
         let more = |model| self.runner.providers(model).iter().any(|&p| p != known.0);
         if !models.is_downloaded(&id) || !models.catalog().get(&id).is_some_and(more) {
@@ -881,24 +893,16 @@ pub fn stems_use_model(id: String, state: &AppState) -> Result<(), AppError> {
 pub async fn stems_test_speed(id: String, state: &AppState) -> Result<(), AppError> {
     state.stems_controller.test_speed(&id).await
 }
-pub fn stems_split_song(
-    song_id: String,
-    state: &AppState,
-) -> Result<SongStemsState, AppError> {
+pub fn stems_split_song(song_id: String, state: &AppState) -> Result<SongStemsState, AppError> {
     Ok(state.stems_service.hold(&song_id))
 }
-pub fn stems_song_state(
-    song_id: String,
-    state: &AppState,
-) -> Result<SongStemsState, AppError> {
+pub fn stems_song_state(song_id: String, state: &AppState) -> Result<SongStemsState, AppError> {
     Ok(state.stems_service.song_state(&song_id))
 }
 pub fn stems_resplit(state: &AppState) -> Result<u32, AppError> {
     Ok(state.stems_service.resplit() as u32)
 }
-pub fn stems_remove_generated(
-    state: &AppState,
-) -> Result<RemoveGeneratedResult, AppError> {
+pub fn stems_remove_generated(state: &AppState) -> Result<RemoveGeneratedResult, AppError> {
     state
         .stems_service
         .remove_generated()

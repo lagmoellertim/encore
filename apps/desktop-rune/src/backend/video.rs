@@ -61,7 +61,10 @@ fn parse_video(description: &str) -> Option<(u32, u32, f64)> {
     let line = description.lines().find(|l| l.contains("Video:"))?;
     let size = line.split([' ', ',']).find_map(|t| {
         let (w, h) = t.split_once('x')?;
-        Some((w.parse::<u32>().ok().filter(|w| *w > 15)?, h.parse::<u32>().ok().filter(|h| *h > 15)?))
+        Some((
+            w.parse::<u32>().ok().filter(|w| *w > 15)?,
+            h.parse::<u32>().ok().filter(|h| *h > 15)?,
+        ))
     })?;
     let at = line.find(" fps")?;
     let fps: f64 = line[..at].rsplit([' ', ',']).next()?.parse().ok()?;
@@ -71,8 +74,14 @@ fn parse_video(description: &str) -> Option<(u32, u32, f64)> {
 /// The picture without its baked-in black bars, and its size on the way to the screen: its own, at most Full HD.
 fn crop_and_size(w: u32, h: u32, bars: Option<(f64, f64)>) -> ([u32; 4], (u32, u32)) {
     let (bx, by) = bars.unwrap_or_default();
-    let (bx, by) = (if bx < BAR_MIN { 0.0 } else { bx }, if by < BAR_MIN { 0.0 } else { by });
-    let (x, y) = ((w as f64 * bx.clamp(0.0, 0.4)).round() as u32 & !1, (h as f64 * by.clamp(0.0, 0.4)).round() as u32 & !1);
+    let (bx, by) = (
+        if bx < BAR_MIN { 0.0 } else { bx },
+        if by < BAR_MIN { 0.0 } else { by },
+    );
+    let (x, y) = (
+        (w as f64 * bx.clamp(0.0, 0.4)).round() as u32 & !1,
+        (h as f64 * by.clamp(0.0, 0.4)).round() as u32 & !1,
+    );
     let (cw, ch) = ((w - 2 * x) & !1, (h - 2 * y) & !1);
     let k = (1920.0 / cw as f64).min(1080.0 / ch as f64).min(1.0);
     let even = |v: u32| (((v as f64 * k) / 2.0).round() as u32 * 2).max(2);
@@ -145,12 +154,15 @@ impl FfmpegVideoStream {
     pub fn start(source_path: &str, videogap_ms: f64, start_ms: f64) -> Result<Self, String> {
         let ffmpeg = ffmpeg_path().ok_or_else(|| "FFmpeg not found on system PATH".to_string())?;
         let source = source_path.to_string();
-        let queue = Arc::new(Mutex::new(VecDeque::<QueuedNv12Frame>::with_capacity(QUEUED)));
+        let queue = Arc::new(Mutex::new(VecDeque::<QueuedNv12Frame>::with_capacity(
+            QUEUED,
+        )));
         let stop = Arc::new(AtomicBool::new(false));
         let child = Arc::new(Mutex::new(None));
         let pool = Arc::new(Nv12Pool::default());
         let worker = {
-            let (queue, stop, child, pool) = (queue.clone(), stop.clone(), child.clone(), pool.clone());
+            let (queue, stop, child, pool) =
+                (queue.clone(), stop.clone(), child.clone(), pool.clone());
             thread::Builder::new()
                 .name("encore-ffmpeg-nv12".into())
                 .spawn(move || {
@@ -160,7 +172,19 @@ impl FfmpegVideoStream {
                     }
                     // Where the graphics chip can't decode it, the processor does
                     for hw in [os_hwaccel_name(), None] {
-                        if decode(&ffmpeg, &source, bars, videogap_ms, start_ms, hw, &queue, &stop, &child, &pool) || hw.is_none() {
+                        if decode(
+                            &ffmpeg,
+                            &source,
+                            bars,
+                            videogap_ms,
+                            start_ms,
+                            hw,
+                            &queue,
+                            &stop,
+                            &child,
+                            &pool,
+                        ) || hw.is_none()
+                        {
                             break;
                         }
                     }
@@ -229,8 +253,16 @@ impl FfmpegVideoStream {
             if !fit_video(screen, frame.size).fills() {
                 let mut soft = self.soft_blur.lock();
                 if !(still && soft.is_some()) {
-                    let small = soft.get_or_insert_with(SoftBlur::default).blend(&frame.planes, frame.size);
-                    let small = ByteFrame::new(SOFT_W as u32, SOFT_H as u32, Format::Rgbx, ColorInfo::default(), [small, Vec::new()]);
+                    let small = soft
+                        .get_or_insert_with(SoftBlur::default)
+                        .blend(&frame.planes, frame.size);
+                    let small = ByteFrame::new(
+                        SOFT_W as u32,
+                        SOFT_H as u32,
+                        Format::Rgbx,
+                        ColorInfo::default(),
+                        [small, Vec::new()],
+                    );
                     if let Err(e) = self.soft.push_bytes(small, id) {
                         tracing::warn!("the blur around the video: {e}");
                     }
@@ -252,7 +284,8 @@ impl FfmpegVideoStream {
                 )
                 .is_ok();
             if ok {
-                self.last_presented_id.store(frame.frame_id, Ordering::Relaxed);
+                self.last_presented_id
+                    .store(frame.frame_id, Ordering::Relaxed);
                 return true;
             }
         }
@@ -301,9 +334,18 @@ const FILL_TOLERANCE: f32 = 0.06;
 
 fn fit_video(screen: (f32, f32), video: (u32, u32)) -> Fitted {
     let (kx, ky) = (screen.0 / video.0 as f32, screen.1 / video.1 as f32);
-    let k = if (ky / kx - 1.0).abs() <= FILL_TOLERANCE { kx.max(ky) } else { kx.min(ky) };
+    let k = if (ky / kx - 1.0).abs() <= FILL_TOLERANCE {
+        kx.max(ky)
+    } else {
+        kx.min(ky)
+    };
     let (w, h) = ((video.0 as f32 * k).round(), (video.1 as f32 * k).round());
-    Fitted { x: (screen.0 - w) / 2.0, y: (screen.1 - h) / 2.0, w, h }
+    Fitted {
+        x: (screen.0 - w) / 2.0,
+        y: (screen.1 - h) / 2.0,
+        w,
+        h,
+    }
 }
 
 const SOFT_W: usize = 160;
@@ -329,9 +371,15 @@ impl SoftBlur {
         let (w, h) = (size.0 as usize, size.1 as usize);
         // Pixels of the frame for one small pixel, the frame filling the small picture
         let step = (w as f32 / SOFT_W as f32).min(h as f32 / SOFT_H as f32);
-        let (left, top) = ((w as f32 - step * SOFT_W as f32) / 2.0, (h as f32 - step * SOFT_H as f32) / 2.0);
+        let (left, top) = (
+            (w as f32 - step * SOFT_W as f32) / 2.0,
+            (h as f32 - step * SOFT_H as f32) / 2.0,
+        );
         for (i, px) in self.blended.iter_mut().enumerate() {
-            let (cx, cy) = (left + (i % SOFT_W) as f32 * step, top + (i / SOFT_W) as f32 * step);
+            let (cx, cy) = (
+                left + (i % SOFT_W) as f32 * step,
+                top + (i / SOFT_W) as f32 * step,
+            );
             let mut yuv = [0.0f32; 3];
             for k in 0..16 {
                 let x = ((cx + step * ((k % 4) as f32 + 0.5) / 4.0) as usize).min(w - 1);
@@ -342,7 +390,11 @@ impl SoftBlur {
                 yuv[2] += planes[1][uv + 1] as f32;
             }
             // BT.709, video range
-            let (y, u, v) = ((yuv[0] / 16.0 - 16.0) * 1.1644, yuv[1] / 16.0 - 128.0, yuv[2] / 16.0 - 128.0);
+            let (y, u, v) = (
+                (yuv[0] / 16.0 - 16.0) * 1.1644,
+                yuv[1] / 16.0 - 128.0,
+                yuv[2] / 16.0 - 128.0,
+            );
             let rgb = [y + 1.7927 * v, y - 0.2132 * u - 0.5329 * v, y + 2.1124 * u];
             for (old, new) in px.iter_mut().zip(rgb) {
                 *old += (new.clamp(0.0, 255.0) - *old) * alpha;
@@ -358,7 +410,8 @@ impl SoftBlur {
             .iter()
             .flat_map(|[r, g, b]| {
                 let grey = 0.213 * r + 0.715 * g + 0.072 * b;
-                let look = |c: &f32| (0.55 * (grey + 1.2 * (c - grey))).round().clamp(0.0, 255.0) as u8;
+                let look =
+                    |c: &f32| (0.55 * (grey + 1.2 * (c - grey))).round().clamp(0.0, 255.0) as u8;
                 [look(r), look(g), look(b), 255]
             })
             .collect()
@@ -366,7 +419,14 @@ impl SoftBlur {
 }
 
 /// One box blur (two samples to each side) along `lines` lines of `len` samples; the edges repeat.
-fn box_blur(src: &[[f32; 3]], dst: &mut [[f32; 3]], len: usize, lines: usize, step: usize, stride: usize) {
+fn box_blur(
+    src: &[[f32; 3]],
+    dst: &mut [[f32; 3]],
+    len: usize,
+    lines: usize,
+    step: usize,
+    stride: usize,
+) {
     for line in 0..lines {
         let at = |k: usize| line * stride + k * step;
         for k in 0..len {
@@ -396,8 +456,14 @@ fn decode(
     slot: &Mutex<Option<Child>>,
     pool: &Nv12Pool,
 ) -> bool {
-    let about = ffmpeg_command(ffmpeg).args(["-hide_banner", "-i", source]).stdin(Stdio::null()).output();
-    let Some((w, h, fps)) = about.ok().and_then(|o| parse_video(&String::from_utf8_lossy(&o.stderr))) else {
+    let about = ffmpeg_command(ffmpeg)
+        .args(["-hide_banner", "-i", source])
+        .stdin(Stdio::null())
+        .output();
+    let Some((w, h, fps)) = about
+        .ok()
+        .and_then(|o| parse_video(&String::from_utf8_lossy(&o.stderr)))
+    else {
         tracing::warn!("ffmpeg can't read the video {source}");
         return true;
     };
@@ -409,13 +475,20 @@ fn decode(
         cmd.args(["-hwaccel", hw]);
     }
     cmd.args(["-ss", &format!("{from_s:.3}"), "-i", source, "-an", "-vf"])
-        .arg(format!("fps={fps},crop={cw}:{ch}:{cx}:{cy},scale={}:{}", size.0, size.1))
+        .arg(format!(
+            "fps={fps},crop={cw}:{ch}:{cx}:{cy},scale={}:{}",
+            size.0, size.1
+        ))
         .args(["-f", "rawvideo", "-pix_fmt", "nv12", "pipe:1"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let Ok(mut child) = cmd.spawn() else { return true };
-    let Some(mut out) = child.stdout.take() else { return true };
+    let Ok(mut child) = cmd.spawn() else {
+        return true;
+    };
+    let Some(mut out) = child.stdout.take() else {
+        return true;
+    };
     if let Some(mut old) = slot.lock().replace(child) {
         let _ = old.wait();
     }
@@ -427,14 +500,21 @@ fn decode(
             continue;
         }
         let mut planes = pool.take(size.0, size.1);
-        let read = out.read_exact(&mut planes[0]).and_then(|_| out.read_exact(&mut planes[1]));
+        let read = out
+            .read_exact(&mut planes[0])
+            .and_then(|_| out.read_exact(&mut planes[1]));
         if read.is_err() {
             pool.recycle(planes);
             return n > 0 || stop.load(Ordering::Relaxed);
         }
         let song_ms = origin_ms + n as f64 * 1000.0 / fps;
         n += 1;
-        queue.lock().push_back(QueuedNv12Frame { size, song_ms, frame_id: n, planes });
+        queue.lock().push_back(QueuedNv12Frame {
+            size,
+            song_ms,
+            frame_id: n,
+            planes,
+        });
     }
     true
 }
@@ -447,7 +527,10 @@ mod tests {
     fn reads_size_and_rate() {
         let d = "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 4970 kb/s, 25 fps, 25 tbr";
         assert_eq!(parse_video(d), Some((1920, 1080, 25.0)));
-        assert_eq!(parse_video("Stream #0:0: Video: vp9, yuv420p, 640x344, 23.98 fps"), Some((640, 344, 23.98)));
+        assert_eq!(
+            parse_video("Stream #0:0: Video: vp9, yuv420p, 640x344, 23.98 fps"),
+            Some((640, 344, 23.98))
+        );
         assert_eq!(parse_video("Audio: aac"), None);
     }
 
@@ -457,9 +540,25 @@ mod tests {
         assert!(fit_video(screen, (1920, 1080)).fills());
         assert!(fit_video(screen, (1850, 1000)).fills());
         let four_by_three = fit_video(screen, (960, 720));
-        assert_eq!(four_by_three, Fitted { x: 240.0, y: 0.0, w: 1440.0, h: 1080.0 });
+        assert_eq!(
+            four_by_three,
+            Fitted {
+                x: 240.0,
+                y: 0.0,
+                w: 1440.0,
+                h: 1080.0
+            }
+        );
         assert!(!four_by_three.fills());
-        assert_eq!(fit_video(screen, (1920, 960)), Fitted { x: 0.0, y: 60.0, w: 1920.0, h: 960.0 });
+        assert_eq!(
+            fit_video(screen, (1920, 960)),
+            Fitted {
+                x: 0.0,
+                y: 60.0,
+                w: 1920.0,
+                h: 960.0
+            }
+        );
     }
 
     #[test]
@@ -468,14 +567,29 @@ mod tests {
         let planes = [vec![126u8; 320 * 240], vec![128u8; 320 * 120]];
         let small = SoftBlur::default().blend(&planes, (320, 240));
         assert_eq!(small.len(), SOFT_W * SOFT_H * 4);
-        assert!(small.chunks(4).all(|p| p[..3].iter().all(|c| (69..=72).contains(c))), "{:?}", &small[..4]);
+        assert!(
+            small
+                .chunks(4)
+                .all(|p| p[..3].iter().all(|c| (69..=72).contains(c))),
+            "{:?}",
+            &small[..4]
+        );
     }
 
     #[test]
     fn cuts_bars_and_fits_full_hd() {
-        assert_eq!(crop_and_size(1920, 1080, None), ([1920, 1080, 0, 0], (1920, 1080)));
-        assert_eq!(crop_and_size(1280, 720, Some((0.0, 0.125))), ([1280, 540, 0, 90], (1280, 540)));
-        assert_eq!(crop_and_size(1280, 720, Some((0.004, 0.0))).0, [1280, 720, 0, 0]);
+        assert_eq!(
+            crop_and_size(1920, 1080, None),
+            ([1920, 1080, 0, 0], (1920, 1080))
+        );
+        assert_eq!(
+            crop_and_size(1280, 720, Some((0.0, 0.125))),
+            ([1280, 540, 0, 90], (1280, 540))
+        );
+        assert_eq!(
+            crop_and_size(1280, 720, Some((0.004, 0.0))).0,
+            [1280, 720, 0, 0]
+        );
         assert_eq!(crop_and_size(3840, 2160, None).1, (1920, 1080));
     }
 }

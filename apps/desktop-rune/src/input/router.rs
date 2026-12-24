@@ -217,7 +217,8 @@ impl InputState {
     /// Tells whether the device changed.
     pub fn pointer_at(&mut self, x: f32, y: f32) -> bool {
         let prev = self.last_pointer.replace((x, y));
-        let moved = prev.is_some_and(|(px, py)| (x - px).abs() + (y - py).abs() >= MOUSE_MOVE_THRESHOLD_PX);
+        let moved =
+            prev.is_some_and(|(px, py)| (x - px).abs() + (y - py).abs() >= MOUSE_MOVE_THRESHOLD_PX);
         if moved && self.device != InputDevice::Mouse {
             self.device = InputDevice::Mouse;
             return true;
@@ -330,8 +331,12 @@ impl InputState {
             PadButton::Rt => SemanticAction::JumpNext,
             PadButton::View => SemanticAction::Options,
             PadButton::Menu => SemanticAction::Menu,
-            PadButton::RStickUp => SemanticAction::Scroll(-(((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1)),
-            PadButton::RStickDown => SemanticAction::Scroll((((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1)),
+            PadButton::RStickUp => {
+                SemanticAction::Scroll(-(((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1))
+            }
+            PadButton::RStickDown => {
+                SemanticAction::Scroll((((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1))
+            }
         })
     }
 
@@ -379,7 +384,10 @@ mod tests {
             key: Key::Right,
             mods: Default::default(),
         };
-        assert_eq!(s.translate_key(&ev), Some(SemanticAction::Move(Direction::Right)));
+        assert_eq!(
+            s.translate_key(&ev),
+            Some(SemanticAction::Move(Direction::Right))
+        );
         assert!(s.show_focus_ring());
     }
 
@@ -392,7 +400,12 @@ mod tests {
             confirm_button: ConfirmButton::Auto,
             last_pointer: None,
         };
-        let south = PadInputEvent { button: PadButton::South, pressed: true, value: 1.0, family: PadFamily::Nintendo };
+        let south = PadInputEvent {
+            button: PadButton::South,
+            pressed: true,
+            value: 1.0,
+            family: PadFamily::Nintendo,
+        };
         assert_eq!(s.translate_pad(&south), Some(SemanticAction::Back));
         assert_eq!(s.glyph_name(GlyphAction::Confirm), "A");
         assert_eq!(s.glyph_name(GlyphAction::Search), "X");
