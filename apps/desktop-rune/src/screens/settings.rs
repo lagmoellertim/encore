@@ -9,8 +9,8 @@ use crate::backend::mics::{Mic, MicColor, MicStatus};
 use crate::backend::window::Placing;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{hint_el, icon, icon_stroke, screen_frame, stage_shell};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::stage::{stage_w, StageMetrics};
 use crate::design::tokens::{
@@ -1128,7 +1128,7 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
 /// The focus ring (`outline: 3px solid ivory; outline-offset: 3px`), only while the pad or keys are in use.
 fn ring(m: StageMetrics, e: El, on: bool, input: &InputState, color: rune::Color) -> El {
     if on && input.show_focus_ring() {
-        e.outline(m.px(3.0), m.px(3.0), color)
+        e.focus_outline(m.px(3.0), m.px(3.0), color)
     } else {
         e
     }

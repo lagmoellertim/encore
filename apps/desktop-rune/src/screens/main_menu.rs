@@ -3,8 +3,8 @@
 
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{hint_bar_el, hint_text, icon, screen_frame, stage_shell};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{self, display_tracked, hexa, lh, R_PILL};
 use crate::input::{InputDevice, InputState};
@@ -433,18 +433,13 @@ fn menu_button(m: StageMetrics, entry: MainMenuEntry, focused: bool, show_ring: 
     } else {
         (tokens::raised_2(), tokens::ivory())
     };
-    let ring = if focused && show_ring {
-        tokens::ivory()
-    } else {
-        tokens::TRANSPARENT
-    };
-    el().key(format!("mm_btn_{}", entry.index()))
+    let button = el()
+        .key(format!("mm_btn_{}", entry.index()))
         .h(m.px(h))
         .pl(m.px(pl))
         .pr(m.px(pr))
         .radius(R_PILL)
         .fill(bg)
-        .outline(m.px(5.0), m.px(8.0), ring)
         .cursor(Cursor::Pointer)
         .center_y()
         .on_mouse_enter(move |s: &mut crate::app::EncoreApp| {
@@ -462,7 +457,12 @@ fn menu_button(m: StageMetrics, entry: MainMenuEntry, focused: bool, show_ring: 
                         .color(fg)
                         .nowrap(),
                 ),
-        )
+        );
+    if focused && show_ring {
+        button.focus_outline(m.px(5.0), m.px(8.0), tokens::ivory())
+    } else {
+        button
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

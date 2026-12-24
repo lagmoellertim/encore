@@ -8,8 +8,8 @@ use crate::backend::LibrarySongItem;
 use crate::commands::stems;
 use crate::design::assets::AssetBank;
 use crate::design::emojis;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, stage_shell, GlyphKind};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
 use crate::design::stage::StageMetrics;
@@ -1082,9 +1082,9 @@ fn setting_row(
         )
         .child(control);
     if focus && !adjusting {
-        r = r.outline(m.px(3.0), m.px(3.0), tokens::ink());
+        r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::ink());
     } else if adjusting {
-        r = r.outline(m.px(3.0), m.px(3.0), tokens::on_song_faint());
+        r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::on_song_faint());
     }
     r
 }
@@ -1333,7 +1333,7 @@ fn card(
             .nowrap(),
     );
     if focused == Some(GrFocus::Preview) {
-        preview = preview.outline(m.px(3.0), m.px(3.0), ink);
+        preview = preview.focus_outline(m.px(3.0), m.px(3.0), ink);
     }
 
     col()
@@ -1658,7 +1658,7 @@ pub fn singer_row(
             )
             .scale(1.0 + 0.015 * pose.lift);
     } else if focus {
-        r = r.outline(m.px(3.0), m.px(2.0), tokens::ivory());
+        r = r.focus_outline(m.px(3.0), m.px(2.0), tokens::ivory());
     }
     if pose != Default::default() {
         r = r.offset(m.px(pose.x), m.px(pose.y - 4.0 * pose.lift));
@@ -1882,7 +1882,7 @@ fn singers(
                 .on_press(move |a: &mut EncoreApp| add_singer(a, p));
         }
         if add_focus && can_add {
-            add = add.outline(m.px(3.0), m.px(2.0), tokens::ivory());
+            add = add.focus_outline(m.px(3.0), m.px(2.0), tokens::ivory());
         }
         box_ = box_.child(add);
         parts_row = parts_row.child(box_);
@@ -1972,7 +1972,7 @@ fn singers(
             .nowrap(),
         );
     if focused == Some(GrFocus::Start) {
-        start_btn = start_btn.outline(m.px(4.0), m.px(4.0), tokens::ivory());
+        start_btn = start_btn.focus_outline(m.px(4.0), m.px(4.0), tokens::ivory());
     }
     bench = bench.child(start_btn);
 

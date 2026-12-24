@@ -7,8 +7,8 @@ use crate::backend::get_ready_data::{mic_color_name, GetReadyData};
 use crate::backend::video::FfmpegVideoStream;
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{emoji, glyph_el, hint_el, stage_shell, GlyphKind};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{
@@ -2418,9 +2418,9 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
         r = r.child(control);
     }
     if adjusting {
-        r.outline(m.px(3.0), m.px(3.0), tokens::text_3())
+        r.focus_outline(m.px(3.0), m.px(3.0), tokens::text_3())
     } else if focused {
-        r.outline(m.px(3.0), m.px(3.0), tokens::ivory())
+        r.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
     } else {
         r
     }

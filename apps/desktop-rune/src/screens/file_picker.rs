@@ -7,8 +7,8 @@ use crate::backend::commands::picker::{
 };
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{hint_el, icon};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display_tracked, hexa, lh, ls, tnum, R_M, R_XL};
 use crate::input::{Direction, InputState, SemanticAction};
@@ -528,7 +528,7 @@ fn place_row(
         .child(icon(name, m.px(24.0), tokens::ivory()))
         .child(label);
     if st.zone == Zone::Places && st.place_idx == i && input.show_focus_ring() {
-        r = r.outline(m.px(3.0), m.px(3.0), tokens::ivory());
+        r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
     }
     r
 }
@@ -648,7 +648,7 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
             r.opacity(0.5)
         };
         if st.zone == Zone::List && at == Some(i) && input.show_focus_ring() {
-            r = r.outline(m.px(3.0), m.px(3.0), tokens::ivory());
+            r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
         }
         l = l.child(r.absolute(m.px(PAD), m.px(top)));
     }

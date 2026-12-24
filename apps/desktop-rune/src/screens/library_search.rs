@@ -3,7 +3,7 @@
 
 use crate::app::EncoreApp;
 use crate::backend::{AppBackend, LibrarySongItem};
-use crate::design::kit::{glyph_el, icon, GlyphKind};
+use crate::design::kit::{glyph_el, icon, FocusRing, GlyphKind};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
     self, body, card_color, display_tracked, ls, tnum, R_L, R_PILL, R_S, R_XL,
@@ -654,7 +654,7 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
         )
         .child(close);
     if in_field {
-        field = field.outline(m.px(3.0), 0.0, tokens::ivory());
+        field = field.focus_outline(m.px(3.0), 0.0, tokens::ivory());
     }
 
     // The list: only the pieces in view are drawn
@@ -928,7 +928,7 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
         )
         .child(right);
     if on {
-        r = r.outline(m.px(3.0), m.px(2.0), card_color(Some(color)));
+        r = r.focus_outline(m.px(3.0), m.px(2.0), card_color(Some(color)));
     }
     Some(r)
 }

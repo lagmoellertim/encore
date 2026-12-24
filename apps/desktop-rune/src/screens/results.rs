@@ -7,7 +7,7 @@ use crate::backend::singing::{SingSessionResult, SingSlotResult, Singer};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
 use crate::design::emojis::round_emojis;
-use crate::design::kit::{emoji, hint_el, mic_glyph, stage_shell, star};
+use crate::design::kit::{emoji, hint_el, mic_glyph, stage_shell, star, FocusRing};
 use crate::design::pickers::{self, NameEvent};
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{
@@ -1520,7 +1520,7 @@ fn singer_row(
         row_el = row_el.scale(1.0 + 0.02 * (std::f64::consts::PI * since_done / 0.5).sin() as f32);
     }
     if focused {
-        row_el = row_el.outline(m.px(3.0), m.px(3.0), tokens::ivory());
+        row_el = row_el.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
     }
     row_el
 }
@@ -1555,7 +1555,7 @@ fn button(
                 .nowrap(),
         );
     if focused {
-        b.outline(m.px(3.0), m.px(3.0), tokens::ivory())
+        b.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
     } else {
         b
     }

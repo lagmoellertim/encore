@@ -9,8 +9,8 @@ use crate::backend::mics::{
 };
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{button, focus_ring, hint_el, icon, ButtonKind, ButtonSize};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
     self, body, display_tracked, hex, hexa, lh, tnum, R_CARD, R_L, R_PILL,
@@ -880,7 +880,7 @@ fn iface_row(m: StageMetrics, input: &InputState, c: &Chooser) -> El {
         })
         .child(picker);
     if adjusting && input.show_focus_ring() {
-        r.outline(m.px(3.0), m.px(3.0), tokens::text_3())
+        r.focus_outline(m.px(3.0), m.px(3.0), tokens::text_3())
     } else {
         focus_ring(m, input, r, c.zone == Zone::Iface)
     }

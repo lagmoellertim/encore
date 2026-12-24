@@ -6,7 +6,7 @@ use crate::backend::commands;
 use crate::backend::commands::picker::PickerPlaceKind;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
-use crate::design::kit::icon;
+use crate::design::kit::{icon, FocusRing};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
     self, body, display_tracked, hex, lh, overline, tnum, R_L, R_M, R_PILL,
@@ -749,7 +749,7 @@ fn chips(
         }
         c = c.child(text(label).font(body(m.px(18.0), 700.0)).color(fg).nowrap());
         if at == Some(i) && input.show_focus_ring() {
-            c = c.outline(m.px(2.0), m.px(2.0), tokens::ivory());
+            c = c.focus_outline(m.px(2.0), m.px(2.0), tokens::ivory());
         }
         let spec = o.clone();
         c = c

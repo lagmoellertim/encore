@@ -5,8 +5,8 @@ use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::dialog::{self, letter_grid, move_letters, type_letter};
 use crate::design::emojis;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, GlyphKind};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
@@ -1227,7 +1227,7 @@ fn emoji_grid(
             })
             .on_press(move |s: &mut EncoreApp| choose_emoji(s, k));
         if on && !mouse {
-            t = t.outline(m.px(3.0), m.px(3.0), tokens::ivory());
+            t = t.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
         }
         if if none {
             p.current.is_none()

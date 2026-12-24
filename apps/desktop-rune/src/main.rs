@@ -15,6 +15,8 @@ mod gpu_times;
 mod input;
 mod screens;
 mod shell;
+#[cfg(test)]
+mod tests;
 
 pub use backend::{
     about, calibration, commands, error, gamepad, library, loudness, mics, paths, singing, state,

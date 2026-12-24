@@ -78,10 +78,24 @@ pub fn button(
     b.child(text(label).font(body(m.px(font), 700.0)).color(fg).nowrap())
 }
 
+/// The ring around what has the focus: `width` thick, `gap` off the element. The tests find it by this name.
+pub trait FocusRing {
+    fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self;
+}
+
+impl FocusRing for El {
+    fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self {
+        let e = self.outline(width, gap, color);
+        #[cfg(test)]
+        let e = e.test_id(format!("focus-ring:{}", width + gap));
+        e
+    }
+}
+
 /// The ivory focus ring: 3 px, 3 px off the element; hidden while the mouse is in use.
 pub fn focus_ring(m: StageMetrics, input: &InputState, e: El, on: bool) -> El {
     if on && input.show_focus_ring() {
-        e.outline(m.px(3.0), m.px(3.0), tokens::ivory())
+        e.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
     } else {
         e
     }
@@ -242,6 +256,13 @@ pub fn glyph_el(
             .color(fg)
             .nowrap()
     };
+    #[cfg(test)]
+    let cap = cap.test_id(format!(
+        "glyph:{}:{}:{}:{h}",
+        if is_key { "key" } else { "pad" },
+        if filled { "filled" } else { "plain" },
+        labels.join(" ")
+    ));
     cap.child(inner)
 }
 

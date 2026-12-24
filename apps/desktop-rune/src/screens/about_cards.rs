@@ -6,8 +6,8 @@ use crate::backend::about::{self, AboutInfo, ChangeKind, Credits, Licences, Rele
 use crate::backend::commands;
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{button, focus_ring, hint_el, icon, ButtonKind, ButtonSize};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
     self, body, display_tracked, lh, overline, tnum, R_CARD, R_L, R_M, R_PILL,
@@ -1004,13 +1004,13 @@ fn licences(
             r = r.fill(tokens::raised_2());
         }
         if !reading && i == ring && input.show_focus_ring() {
-            r = r.outline(m.px(3.0), m.px(2.0), tokens::ivory());
+            r = r.focus_outline(m.px(3.0), m.px(2.0), tokens::ivory());
         }
         list = list.child(r);
     }
     let mut detail = col().w(m.px(TEXT_W)).h_full().min_h(0.0).radius(m.px(R_L));
     if reading && input.show_focus_ring() {
-        detail = detail.outline(m.px(3.0), m.px(8.0), tokens::ivory());
+        detail = detail.focus_outline(m.px(3.0), m.px(8.0), tokens::ivory());
     }
     if let Some(g) = all.groups.get(sel) {
         let n = g.components.len();

@@ -47,7 +47,6 @@ pub struct EncoreApp {
     /// The main menu's button that was moved to. `None` until then: see `menu_at`.
     pub menu_focus: Option<MainMenuEntry>,
     pub library: LibraryState,
-    pub library_query: String,
     pub search_edit: TextEdit,
     pub name_edit: TextEdit,
     pub store_search_edit: TextEdit,
@@ -134,7 +133,6 @@ impl EncoreApp {
             stems,
             menu_focus: None,
             library: LibraryState::new(),
-            library_query: String::new(),
             search_edit: TextEdit::new(""),
             name_edit: TextEdit::new(""),
             store_search_edit: TextEdit::new(""),
@@ -1300,7 +1298,6 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
             a.shell.route = ScreenRoute::Library { shelf: None };
             a.shell.overlays = vec![OverlayId::Search];
             a.search_edit = TextEdit::new("night");
-            a.library_query = "night".into();
         }),
         ("library-menu", |a| {
             a.shell.route = ScreenRoute::Library { shelf: None };
@@ -1310,7 +1307,6 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         ("library-empty", |a| {
             a.shell.route = ScreenRoute::Library { shelf: None };
             a.search_edit = TextEdit::new("zzzz-no-match");
-            a.library_query = "zzzz-no-match".into();
         }),
         ("get-ready-solo-1", |a| {
             a.shell.route = ScreenRoute::GetReady {

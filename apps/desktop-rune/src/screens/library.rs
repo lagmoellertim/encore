@@ -5,8 +5,8 @@ use crate::app::EncoreApp;
 use crate::backend::shelves::{sorts_for, CardDetail, Section, DEFAULT_SHELVES, DOWNLOADS_SHELF};
 use crate::backend::{AppBackend, LibrarySongItem};
 use crate::design::assets::AssetBank;
-use crate::design::kit::MouseEnter;
 use crate::design::kit::{glyph_el, hint_el, icon, stage_shell, GlyphKind};
+use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
 use crate::design::stage::{stage_h, stage_w};
@@ -1515,7 +1515,7 @@ fn tile(
         } else {
             card_color(Some(&s.accent_hex))
         };
-        art = art.outline(m.px(4.0), m.px(5.0), c);
+        art = art.focus_outline(m.px(4.0), m.px(5.0), c);
     }
     let under = match &job {
         Some(j) => match j.state {
