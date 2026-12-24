@@ -872,7 +872,6 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     dirty || moving
 }
 
-/// The wheel brings the mouse back too, wherever it turns.
 /// How long quitting may take. The windows are gone by then.
 pub const QUIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
 
@@ -886,6 +885,7 @@ pub fn on_quit(app: &mut EncoreApp, cleanup: rune::QuitCleanup, _: &mut Tx) {
     });
 }
 
+/// The wheel brings the mouse back too, wherever it turns.
 pub fn on_window_event(app: &mut EncoreApp, ev: &rune::WindowEvent, tx: &mut Tx) -> bool {
     if matches!(ev, rune::WindowEvent::Wheel { .. }) {
         app.last_t = app.last_t.max(tx.clock());

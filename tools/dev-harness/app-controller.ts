@@ -46,8 +46,10 @@ export class AppController {
   private onLine(raw: string) {
     const line = raw.trim();
     if (!line) return;
-    if (line.startsWith('@encore ')) {
-      const answer = JSON.parse(line.slice('@encore '.length));
+    // Libraries write to stdout too, and not always to the end of the line
+    const at = line.indexOf('@encore ');
+    if (at >= 0) {
+      const answer = JSON.parse(line.slice(at + '@encore '.length));
       const w = this.waiting.get(answer.id);
       this.waiting.delete(answer.id);
       if ('error' in answer) w?.reject(new Error(answer.error));

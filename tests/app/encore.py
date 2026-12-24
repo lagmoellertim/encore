@@ -44,13 +44,15 @@ class Encore:
             env={**os.environ, **self.env},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
             bufsize=1,
             start_new_session=not WINDOWS,
         )
-        threading.Thread(target=self._read, args=[self.process], daemon=True).start()
+        # Each on its own: sound drivers write a line in pieces, and an answer in the middle of one would be lost
+        threading.Thread(target=self._read_answers, args=[self.process], daemon=True).start()
+        threading.Thread(target=self._read_messages, args=[self.process], daemon=True).start()
         self.ask("screen", within=60)
         if self.env.get("ENCORE_HEADLESS") != "1":
             try:
@@ -60,17 +62,24 @@ class Encore:
                 self.log.append(f"not put to the front: {e}")
         return self
 
-    def _read(self, process: subprocess.Popen[str]) -> None:
+    def _read_answers(self, process: subprocess.Popen[str]) -> None:
         assert process.stdout
         for line in process.stdout:
-            if line.startswith("@encore "):
-                answer = json.loads(line.removeprefix("@encore "))
+            # Libraries write here too, and not always to the end of the line
+            message, answers, text = line.partition("@encore ")
+            if message.strip():
+                self.log.append(message.rstrip())
+            if answers:
+                answer = json.loads(text)
                 if waiting := self._answers.pop(answer["id"], None):
                     waiting.put(answer)
-            else:
-                self.log.append(line.rstrip())
         for waiting in list(self._answers.values()):
             waiting.put({"error": "Encore ended"})
+
+    def _read_messages(self, process: subprocess.Popen[str]) -> None:
+        assert process.stderr
+        for line in process.stderr:
+            self.log.append(line.rstrip())
 
     def quit(self) -> int:
         """Encore ends when the program that drives it lets go of its stdin."""
