@@ -1,7 +1,7 @@
 use crate::ultrastar::Song;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GapKind {
     Intro,
@@ -9,7 +9,7 @@ pub enum GapKind {
     Outro,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimelineGap {
     pub kind: GapKind,
     pub start_ms: f64,
@@ -17,7 +17,7 @@ pub struct TimelineGap {
     pub landing_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SingTimeline {
     pub gaps: Vec<TimelineGap>,
 }

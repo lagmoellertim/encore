@@ -17,13 +17,8 @@ tokio-tungstenite = "0.29"
 futures-util = "0.3"
 serde = { workspace = true }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
-specta = { workspace = true }
-tauri-specta = { workspace = true }
-cute-dsp = "0.0.41"
-num-traits = "0.2"
 rustfft = "6.4"
 
 # Linux: PipeWire, PulseAudio, then ALSA, the first that works (src/host.rs). Building needs libpipewire-0.3's headers;

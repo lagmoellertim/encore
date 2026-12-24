@@ -5,7 +5,7 @@ use std::cell::RefCell;
 pub mod pipeline;
 pub use pipeline::{ActiveNoteRef, GlitchInfo, PipelineConfig, PitchPipeline, ProcessedPitchFrame};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PitchResult {
     /// Detected fundamental frequency in Hz
     pub frequency: f32,
@@ -22,7 +22,6 @@ pub struct PitchResult {
     /// Musical note name (e.g. "C4", "F#3")
     // Borrowed from a static table for MIDI notes 0..=127, so building or cloning a result does not allocate.
     #[serde(deserialize_with = "deserialize_note_name")]
-    #[specta(type = String)]
     pub note_name: Cow<'static, str>,
     /// Optional song audio timestamp in milliseconds for clock-synchronized streams (e.g. fake mics)
     #[serde(default, skip_serializing_if = "Option::is_none")]

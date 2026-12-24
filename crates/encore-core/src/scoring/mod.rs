@@ -32,7 +32,7 @@ pub const BRIDGE_MIN_RMS: f32 = 0.009;
 /// ends still fits inside the note.
 pub const FILL_ONSET_SNAP_MS: f64 = 50.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RatingGrade {
     ToneDeaf,
     Amateur,
@@ -69,7 +69,7 @@ impl RatingGrade {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LineRating {
     Good,
@@ -91,7 +91,7 @@ impl LineRating {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineEndResult {
     pub line_index: usize,
     pub hit_ratio: f32,
@@ -101,14 +101,14 @@ pub struct LineEndResult {
     pub golden: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BestLineInfo {
     pub line_index: usize,
     pub text: String,
     pub hit_ratio: f32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScoreStats {
     pub score: u32,
     pub combo: u32,
@@ -125,7 +125,7 @@ pub struct ScoreStats {
 
 /// The stretch of a note that one frame earned credit for, in song time (mic-local ms), inside the
 /// note. The highway fills exactly these spans, so what it shows is what scored.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CreditSpan {
     pub line_index: usize,
     pub note_index: usize,

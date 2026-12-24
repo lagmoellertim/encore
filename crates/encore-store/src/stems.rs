@@ -7,7 +7,7 @@ use crate::schema::SongRecord;
 use crate::settings::StemsMode;
 use crate::{Store, StoreError};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StemModelRecord {
     pub id: String,
     pub downloaded: bool,
@@ -20,7 +20,7 @@ pub struct StemModelRecord {
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StemLibraryCounts {
     /// Active songs that have a guide vocal (`has_vocals_stem != 0` or `stems_by IS NOT NULL`).
     pub with_vocals: u32,
@@ -28,7 +28,7 @@ pub struct StemLibraryCounts {
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SplitSongRecord {
     pub id: String,
     pub folder: String,
@@ -43,7 +43,7 @@ pub struct SplitSongRecord {
     pub stems_instrumental_file: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PendingStemsSummary {
     pub count: u32,
     pub total_duration_ms: f64,

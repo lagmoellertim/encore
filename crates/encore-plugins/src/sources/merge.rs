@@ -11,7 +11,7 @@ pub fn normalize_string(s: &str) -> String {
         .join(" ")
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreVersion {
     pub result_id: String,
@@ -27,7 +27,7 @@ pub struct StoreVersion {
     pub views: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreSong {
     pub key: String,

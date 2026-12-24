@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NoteType {
     /// Regular note ':'
     Regular,
@@ -49,10 +49,9 @@ impl NoteType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     pub note_type: NoteType,
-    #[specta(type = i32)]
     pub start_beat: i64,
     pub duration_beats: u32,
     pub pitch: i32,
@@ -69,12 +68,10 @@ impl Note {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Line {
     pub notes: Vec<Note>,
-    #[specta(type = i32)]
     pub start_beat: i64,
-    #[specta(type = i32)]
     pub end_beat: i64,
     pub start_ms: f64,
     pub end_ms: f64,
@@ -86,7 +83,7 @@ impl Line {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SongPart {
     pub name: String,
     #[serde(default)]
@@ -94,14 +91,13 @@ pub struct SongPart {
     pub lines: Vec<Line>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BpmChange {
-    #[specta(type = i32)]
     pub beat: i64,
     pub bpm: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SongHeader {
     pub version: Option<String>,
     pub title: String,
@@ -133,7 +129,7 @@ pub struct SongHeader {
     pub p3_name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Song {
     pub header: SongHeader,
     pub parts: Vec<SongPart>,

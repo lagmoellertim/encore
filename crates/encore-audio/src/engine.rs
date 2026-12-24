@@ -22,20 +22,19 @@ const TAB_WAV: &[u8] = include_bytes!("../assets/ui-sounds/tab.wav");
 const TOGGLE_WAV: &[u8] = include_bytes!("../assets/ui-sounds/toggle.wav");
 const START_WAV: &[u8] = include_bytes!("../assets/ui-sounds/start.wav");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioOutputStatus {
     Lost,
     Restored,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "audio_output_state")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioOutputStateEvent {
     pub state: AudioOutputStatus,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UiSoundKind {
     Navigate,
@@ -1521,14 +1520,14 @@ impl SongSession {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusGains {
     pub music: f32,
     pub preview: f32,
     pub sfx: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoiceBusState {
     /// Voice slots summed into the bus, including ones still fading out.
     pub live_slots: usize,
@@ -1542,7 +1541,7 @@ pub struct VoiceBusState {
     pub muted_reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioEngineState {
     pub active_sources: Vec<String>,
     pub bus_gains: BusGains,
@@ -2174,7 +2173,8 @@ impl EngineInner {
         last_sig: &mut String,
         interval: &mut std::time::Duration,
     ) {
-        if last_scan.elapsed() < *interval {
+        // What nobody hears of would count as told
+        if last_scan.elapsed() < *interval || self.input_device_listener.lock().is_none() {
             return;
         }
         let start = std::time::Instant::now();
@@ -4261,6 +4261,23 @@ mod tests {
                 kind
             );
         }
+    }
+
+    #[test]
+    fn input_devices_are_listed_once_someone_listens() {
+        let engine = AudioEngine::new_offline(48000, None);
+        let start = std::time::Instant::now();
+        let mut last_scan = start;
+        let mut scan = || {
+            let mut interval = std::time::Duration::ZERO;
+            engine
+                .inner
+                .scan_input_devices(&mut last_scan, &mut String::new(), &mut interval);
+            last_scan > start
+        };
+        assert!(!scan(), "the first list would be lost");
+        engine.on_input_devices_changed(|_| {});
+        assert!(scan());
     }
 
     #[test]

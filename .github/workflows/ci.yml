@@ -27,14 +27,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
             build-essential \
             curl \
             wget \
             file \
             libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
             libasound2-dev \
             libpipewire-0.3-dev \
             libclang-dev \
@@ -47,9 +44,6 @@ jobs:
       # Encore's ONNX Runtime with Dawn, which every Rust build links (.cargo/config.toml).
       - name: Setup ONNX Runtime
         run: node scripts/onnxruntime.ts
-      # Tauri's generate_context! needs frontendDist to exist; this job checks Rust only, so an empty one stands in.
-      - name: Stand-in frontend build
-        run: mkdir -p apps/desktop/dist
       - name: Check formatting
         run: just format-check-rust
       - name: Clippy

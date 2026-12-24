@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Writes apps/desktop/src-tauri/about/licences.json, the list Settings › About › Licences shows: every
+ * Writes apps/desktop/about/licences.json, the list Settings › About › Licences shows: every
  * component the app is built from, grouped by the licence it is used under, with its copyright line.
  *
  * Usage: node scripts/licences.ts [--check]
@@ -11,7 +11,6 @@
  * - Rust: `cargo metadata` from the app crate (`encore`), normal dependencies on every platform. A
  *   package's copyright line is read from its licence files in Cargo's registry (run `cargo fetch`
  *   first), else its authors.
- * - npm: the app's dependencies (apps/desktop/package.json) and what they depend on, from node_modules.
  * - The vendored, bundled and downloaded-at-build parts listed in NATIVE below.
  *
  * A dual licence ("MIT OR Apache-2.0") counts once, under the choice Encore makes: MIT and Apache 2.0
@@ -21,12 +20,13 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const ROOT = process.cwd();
-const OUT = join(ROOT, 'apps/desktop/src-tauri/about/licences.json');
-const TEXTS = join(ROOT, 'apps/desktop/src-tauri/about/licences');
+const OUT = join(ROOT, 'apps/desktop/about/licences.json');
+const TEXTS = join(ROOT, 'apps/desktop/about/licences');
+const APP = ['--manifest-path', join(ROOT, 'apps/desktop/Cargo.toml')];
 const check = process.argv.includes('--check');
 
 interface Component {
@@ -61,7 +61,7 @@ const LICENCES: Record<string, { name: string; texts: string[] }> = {
   'CDLA-Permissive-2.0': { name: 'CDLA Permissive 2.0', texts: ['CDLA-Permissive-2.0'] },
 };
 
-/** Parts that are not Rust or npm packages: vendored code, bundled programs and the fonts' copyrights. */
+/** Parts that are not Rust packages: vendored code, bundled programs, the fonts and the emojis. */
 const NATIVE: Array<Component & { licence: string }> = [
   {
     name: 'Signalsmith Stretch',
@@ -70,6 +70,16 @@ const NATIVE: Array<Component & { licence: string }> = [
   },
   { name: 'Signalsmith Linear', licence: 'MIT', copyright: 'Copyright (c) 2025 Signalsmith Audio' },
   { name: 'uv', licence: 'MIT OR Apache-2.0', copyright: 'Copyright (c) 2025 Astral Software Inc.' },
+  {
+    name: 'Bricolage Grotesque',
+    licence: 'OFL-1.1',
+    copyright: 'Copyright 2022 The Bricolage Grotesque Project Authors',
+  },
+  { name: 'Inter', licence: 'OFL-1.1', copyright: 'Copyright (c) 2016 The Inter Project Authors' },
+  // Inside Rune: its fallback font, and the mouse pointers Windows lacks
+  { name: 'IBM Plex Mono', licence: 'OFL-1.1', copyright: 'Copyright © 2017 IBM Corp.' },
+  { name: 'Chromium cursors', licence: 'BSD-3-Clause', copyright: 'Copyright The Chromium Authors' },
+  { name: 'Noto Emoji', licence: 'OFL-1.1', copyright: 'Copyright 2013 Google LLC' },
 ];
 
 /** Programs with their own licence files, each a group of its own. */
@@ -96,11 +106,6 @@ const PROGRAMS: Group[] = [
     components: [{ name: 'FFmpeg', copyright: 'Copyright (c) the FFmpeg developers' }],
   },
 ];
-
-const FONT_COPYRIGHT: Record<string, string> = {
-  '@fontsource-variable/bricolage-grotesque': 'Copyright 2022 The Bricolage Grotesque Project Authors',
-  '@fontsource-variable/inter': 'Copyright (c) 2016 The Inter Project Authors',
-};
 
 function onnxRuntimeVersion(): string | undefined {
   const p = join(ROOT, 'packaging/onnxruntime.json');
@@ -166,11 +171,12 @@ interface CargoPackage {
   version: string;
   license: string | null;
   authors: string[];
+  source: string | null;
   manifest_path: string;
 }
 
 function rustComponents(): Array<Component & { licences: string[] }> {
-  const raw = execFileSync('cargo', ['metadata', '--format-version', '1', '--locked'], {
+  const raw = execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', ...APP], {
     cwd: ROOT,
     maxBuffer: 256 * 1024 * 1024,
     encoding: 'utf8',
@@ -204,57 +210,14 @@ function rustComponents(): Array<Component & { licences: string[] }> {
     out.push({
       name: p.name,
       version: p.version,
-      copyright: copyrightIn(dirname(p.manifest_path)) ?? authors(p.authors),
+      copyright:
+        copyrightIn(dirname(p.manifest_path)) ??
+        authors(p.authors) ??
+        // A crate from a git repository: the repository's own licence, above crates/<name>
+        (p.source?.startsWith('git+') ? copyrightIn(join(dirname(p.manifest_path), '../..')) : undefined),
       licences: chooseLicences(p.license),
     });
   }
-  return out;
-}
-
-interface PackageJson {
-  version: string;
-  license: string;
-  author?: string | { name: string };
-  dependencies?: Record<string, string>;
-}
-
-const readPackage = (dir: string) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as PackageJson;
-
-function npmComponents(): Array<Component & { licences: string[] }> {
-  const appDir = join(ROOT, 'apps/desktop');
-  const deps = Object.keys(readPackage(appDir).dependencies ?? {});
-  const out: Array<Component & { licences: string[] }> = [];
-  const seen = new Set<string>();
-  const visit = (name: string, from: string) => {
-    if (seen.has(name)) return;
-    // Node's resolution: the package's own node_modules, then its parents'.
-    let dir = from;
-    let pkgDir: string | undefined;
-    for (;;) {
-      const candidate = join(dir, 'node_modules', name);
-      if (existsSync(join(candidate, 'package.json'))) {
-        // pnpm links each package to its real folder, which has its dependencies beside it.
-        pkgDir = realpathSync(candidate);
-        break;
-      }
-      const up = dirname(dir);
-      if (up === dir) break;
-      dir = up;
-    }
-    if (!pkgDir) throw new Error(`${name} is not installed: run pnpm install`);
-    seen.add(name);
-    const pkg = readPackage(pkgDir);
-    const font = FONT_COPYRIGHT[name];
-    out.push({
-      name,
-      version: pkg.version,
-      copyright: font ?? copyrightIn(pkgDir) ?? authors(typeof pkg.author === 'string' ? [pkg.author] : undefined),
-      licences: chooseLicences(font ? 'OFL-1.1' : pkg.license),
-    });
-    for (const dep of Object.keys(pkg.dependencies ?? {})) visit(dep, pkgDir);
-  };
-  // The dev harness's WebDriver plugin is in the app's dependencies but never in a release build.
-  for (const dep of deps.filter((d) => !d.startsWith('@wdio/'))) visit(dep, appDir);
   return out;
 }
 
@@ -275,7 +238,7 @@ function build(): { groups: Group[] } {
       same.copyright ??= c.copyright;
     } else g.components.push({ ...c });
   };
-  for (const { licences, ...c } of [...rustComponents(), ...npmComponents()]) {
+  for (const { licences, ...c } of rustComponents()) {
     for (const l of licences) add(l, c);
   }
   for (const { licence, ...c } of NATIVE) add(licence, c);

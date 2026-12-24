@@ -13,7 +13,7 @@ use crate::{Store, StoreError};
 /// Longest event name kept (characters).
 pub const EVENT_NAME_MAX: usize = 40;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventRecord {
     pub id: String,
     pub name: String,
@@ -28,7 +28,7 @@ pub struct EventRecord {
 }
 
 /// One mic of a round, with everything the round's result had.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventScore {
     pub mic_number: u32,
     pub part: u32,
@@ -48,7 +48,7 @@ pub struct EventScore {
     pub best_line_ratio: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventRound {
     /// The round's result id.
     pub id: String,
@@ -65,7 +65,7 @@ pub struct EventRound {
     pub scores: Vec<EventScore>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventDetail {
     pub event: EventRecord,
     /// In the order they were sung.

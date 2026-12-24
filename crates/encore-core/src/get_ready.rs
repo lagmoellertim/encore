@@ -3,7 +3,7 @@ use crate::ultrastar::{Song, SongPart};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceLabel {
     Higher,
@@ -35,7 +35,7 @@ impl VoiceLabel {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetReadySlot {
     pub mic_number: u32,
     pub part_index: usize,
@@ -43,14 +43,14 @@ pub struct GetReadySlot {
     pub difficulty: Difficulty,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetReadyPart {
     pub part_index: usize,
     pub name_from_file: Option<String>,
     pub voice_label: Option<VoiceLabel>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GetReadySetup {
     pub slots: Vec<GetReadySlot>,
     pub key: i32,

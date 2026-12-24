@@ -1,0 +1,124 @@
+[package]
+name = "encore"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "encore"
+path = "src/main.rs"
+
+[features]
+# A made-up model for vocal splitting, quick and without a download, for the dev harness.
+fake-model = ["encore-stems/fake-model"]
+
+[dependencies]
+# The UI framework: native, drawn on the graphics card
+# `native-surface` keeps GPU NV12 video presentation without pulling in `rune-media-av`.
+# `tooling` (with `devtools` and `headless`) is how `--test-driver` sees and moves the app, in the packages too. Without
+# that option `main` keeps all of it out of reach.
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+    "a11y-tree",
+    "aat",
+    "accessibility",
+    "animated",
+    "animated-icons",
+    "app-drag",
+    "autohint",
+    "cpu-boot",
+    "css-grid",
+    "dbus",
+    "desktop-shell",
+    "devtools",
+    "embedded-fonts",
+    "full-runtime",
+    "headless",
+    "ico",
+    "icons",
+    "jpeg",
+    "json",
+    "layer-effects",
+    "macos-standard-menus",
+    "metal-backend",
+    "metal-wgsl-compiler",
+    "native-surface",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "svg",
+    "svg-raster",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "tooling",
+    "tt-hinting",
+    "uber-shaders",
+    "virtual-list",
+    "wayland-csd-frame",
+    "wayland-csd-title",
+    "webp",
+    "wgsl-compiler",
+    "woff2",
+    "x11",
+] }
+
+# Encore's own crates
+encore-core = { path = "../../crates/encore-core" }
+encore-audio = { path = "../../crates/encore-audio" }
+encore-store = { path = "../../crates/encore-store" }
+encore-plugins = { path = "../../crates/encore-plugins" }
+encore-stems = { path = "../../crates/encore-stems" }
+
+# App services & platform integration
+sdl3-sys = { workspace = true }
+starship-battery = "0.12"
+parking_lot = "0.12"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6.0"
+trash = "5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = "0.22"
+# Updates: asking for them, and checking who signed them
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+minisign-verify = "0.3"
+tokio = { workspace = true }
+crossbeam-channel = "0.5"
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The borderless window (src/backend/window.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+    "NSGraphics",
+    "NSCursor",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+# A model that splits without being downloaded
+encore-stems = { path = "../../crates/encore-stems", features = ["fake-model"] }
+tempfile = "3"

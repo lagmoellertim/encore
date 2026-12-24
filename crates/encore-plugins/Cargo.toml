@@ -22,11 +22,9 @@ encore-core = { path = "../encore-core" }
 chrono = "0.4"
 uuid = { version = "1", features = ["v4"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-specta = { workspace = true, features = ["serde_json"] }
 schemars = { version = "0.8", features = ["derive"] }
 parking_lot = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 tempfile = "3"
-tracing-subscriber = { workspace = true }
