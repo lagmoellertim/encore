@@ -1,0 +1,317 @@
+﻿; Encore's Windows installer (Inno Setup 7). One click: opening it installs Encore for the current user,
+; without admin rights, and starts it.
+;
+;   ISCC /DVersion=1.2.3 /DArch=x64 /DFiles=<folder> /O<folder> /F<name> encore.iss
+;
+; Files is a folder with exactly what goes onto the PC: encore.exe, ffmpeg.exe, uv.exe, the DLLs and the
+; licences. Arch is x64 or arm64.
+;
+; It also takes over what earlier Encore versions installed (Tauri's NSIS installer, and the MSI of 0.1 and
+; 0.2). Their updater starts this installer as `/P /UPDATE /R /ARGS <Encore's arguments>`.
+; Encore's own options, next to Inno Setup's (/SILENT, /VERYSILENT, /DIR=…):
+;   /P       ask nothing
+;   /UPDATE  don't bring back shortcuts that were deleted
+;   /R       start Encore afterwards. Only needed with /P, /SILENT and /VERYSILENT; else it always starts.
+;   /ARGS …  the arguments it starts with: everything after it belongs to Encore
+
+#ifndef Version
+  #error Version is missing (/DVersion=1.2.3)
+#endif
+#ifndef Arch
+  #error Arch is missing (/DArch=x64 or /DArch=arm64)
+#endif
+#ifndef Files
+  #error Files is missing (/DFiles=<folder>)
+#endif
+#define AppId "de.lagmoellertim.encore"
+#define Publisher "Tim-Luca Lagmöller"
+
+[Setup]
+AppId={#AppId}
+AppName=Encore
+AppVersion={#Version}
+AppVerName=Encore
+AppPublisher={#Publisher}
+AppPublisherURL=https://github.com/lagmoellertim/encore
+AppCopyright=Copyright © 2026 {#Publisher}
+VersionInfoVersion={#Version}
+VersionInfoDescription=Encore Setup
+SetupIconFile=..\..\..\apps\desktop\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\encore.exe
+UninstallDisplayName=Encore
+MinVersion=10.0
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+#endif
+PrivilegesRequired=lowest
+DefaultDirName={code:DefaultDir}
+Compression=lzma2/max
+SolidCompression=yes
+; The code below closes Encore: it asks in one sentence, and an update doesn't ask
+CloseApplications=no
+RestartApplications=no
+
+; One page: the picture, a line of text and the progress
+DisableWelcomePage=yes
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableFinishedPage=yes
+ShowLanguageDialog=no
+WizardStyle=modern dark hidebevels
+WizardSizePercent=100
+WizardBackColor=#0a0a0a
+WizardBackImageFile=stage-*.png
+WizardImageFile=
+WizardSmallImageFile=
+
+[Messages]
+SetupAppTitle=Encore
+SetupWindowTitle=Encore
+UninstallAppTitle=Encore
+UninstallAppFullTitle=Encore
+ConfirmUninstall=Remove Encore from this PC? Your songs stay.
+UninstalledAll=Encore was removed.
+
+[Files]
+Source: "{#Files}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; What only the earlier installer wrote
+Type: files; Name: "{app}\uninstall.exe"
+Type: files; Name: "{app}\binaries\LICENSE.ffmpeg.txt"
+Type: files; Name: "{app}\binaries\LICENSE.uv.txt"
+Type: dirifempty; Name: "{app}\binaries"
+
+[Icons]
+Name: "{userprograms}\Encore"; Filename: "{app}\encore.exe"; WorkingDir: "{app}"; AppUserModelID: "{#AppId}"; Check: WantsShortcut('{userprograms}\Encore.lnk')
+Name: "{userdesktop}\Encore"; Filename: "{app}\encore.exe"; WorkingDir: "{app}"; AppUserModelID: "{#AppId}"; Check: WantsShortcut('{userdesktop}\Encore.lnk')
+
+[Run]
+Filename: "{app}\encore.exe"; Parameters: "{code:EncoreArgs}"; WorkingDir: "{app}"; Flags: nowait; Check: StartsEncore
+
+[Code]
+const
+  UninstallRoot = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\';
+  // Where the earlier installer kept its folder
+  EarlierFolderKey = 'Software\{#Publisher}\Encore';
+  WM_COMMAND = $0111;
+
+{ ---------------- Options ---------------- }
+
+function HasOption(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/ARGS') = 0 then
+      Exit; // the rest is Encore's
+    if CompareText(ParamStr(I), Name) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function Asks: Boolean;
+begin
+  Result := not WizardSilent and not HasOption('/P');
+end;
+
+function StartsEncore: Boolean;
+begin
+  Result := Asks or HasOption('/R');
+end;
+
+// As they were written, quotes included
+function EncoreArgs(Param: String): String;
+var
+  Tail: String;
+  At: Integer;
+begin
+  Tail := GetCmdTail;
+  At := Pos(' /ARGS ', Uppercase(Tail) + ' ');
+  if At = 0 then
+    Result := ''
+  else
+    Result := Trim(Copy(Tail, At + 7, Length(Tail)));
+end;
+
+function WantsShortcut(Shortcut: String): Boolean;
+begin
+  Result := not HasOption('/UPDATE') or FileExists(ExpandConstant(Shortcut));
+end;
+
+{ ---------------- The copy that is installed ---------------- }
+
+function DefaultDir(Param: String): String;
+begin
+  if not RegQueryStringValue(HKCU, EarlierFolderKey, '', Result) or (Result = '') then
+    Result := ExpandConstant('{localappdata}\Encore');
+end;
+
+function InstalledDir: String;
+begin
+  if not RegQueryStringValue(HKCU, UninstallRoot + '{#AppId}_is1', 'Inno Setup: App Path', Result) then
+    Result := DefaultDir('');
+end;
+
+// Counts what runs from a folder (Encore, its ffmpeg and uv), and ends it when asked to.
+// Windows can't replace the files of a running program.
+function RunningFrom(const Dir: String; const Stop: Boolean): Integer;
+var
+  Service, Found, Process: Variant;
+  I: Integer;
+  Path, Under: String;
+begin
+  Result := 0;
+  Under := Lowercase(AddBackslash(Dir));
+  try
+    Service := CreateOleObject('WbemScripting.SWbemLocator').ConnectServer('.', 'root\cimv2');
+    Found := Service.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "encore.exe" OR Name = "ffmpeg.exe" OR Name = "uv.exe"');
+    for I := 0 to Found.Count - 1 do
+    begin
+      Process := Found.ItemIndex(I);
+      if not VarIsNull(Process.ExecutablePath) then
+      begin
+        Path := Process.ExecutablePath;
+        if Pos(Under, Lowercase(Path)) = 1 then
+        begin
+          Result := Result + 1;
+          if Stop then
+            Process.Terminate();
+        end;
+      end;
+    end;
+  except
+    Log('Looking for a running Encore failed: ' + GetExceptionMessage);
+  end;
+end;
+
+procedure CloseEncore(const Dir: String; const Patience: Integer);
+var
+  I: Integer;
+begin
+  // An Encore that started this update is on its way out: let it finish
+  for I := 1 to Patience do
+  begin
+    if RunningFrom(Dir, False) = 0 then
+      Exit;
+    Sleep(250);
+  end;
+  // Twice at least: Encore may have started another ffmpeg meanwhile
+  for I := 1 to 20 do
+  begin
+    if RunningFrom(Dir, True) = 0 then
+      Exit;
+    Sleep(250);
+  end;
+end;
+
+// 0.1 and 0.2 came as an MSI too, for all users
+procedure RemoveMsi;
+var
+  Names: TArrayOfString;
+  I, Code: Integer;
+  Name, Uninstall: String;
+begin
+  if not RegGetSubkeyNames(HKLM64, UninstallRoot, Names) then
+    Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if RegQueryStringValue(HKLM64, UninstallRoot + Names[I], 'DisplayName', Name) and (Name = 'Encore')
+      and RegQueryStringValue(HKLM64, UninstallRoot + Names[I], 'UninstallString', Uninstall)
+      and (Pos('msiexec', Lowercase(Uninstall)) = 1) then
+    begin
+      Log('Removing the MSI ' + Names[I]);
+      if WizardSilent then
+        Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Names[I] + ' /qn /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code)
+      else
+        Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + Names[I] + ' /passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code);
+      Log('msiexec ended with ' + IntToStr(Code));
+    end;
+end;
+
+{ ---------------- Installing ---------------- }
+
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+  if Asks and (RunningFrom(InstalledDir, False) > 0) then
+    Result := MsgBox('Encore is running. Close it and go on?', mbConfirmation, MB_OKCANCEL) = IDOK;
+end;
+
+procedure InitializeWizard;
+var
+  Line: TNewStaticText;
+begin
+  // Off the wizard's frame and pages: only the picture, a line of text and the bar stay
+  WizardForm.OuterNotebook.Visible := False;
+  WizardForm.BackButton.Visible := False;
+
+  Line := TNewStaticText.Create(WizardForm);
+  Line.Parent := WizardForm;
+  Line.AutoSize := True;
+  Line.Caption := 'Installing Encore {#Version}…';
+  Line.Left := (WizardForm.ClientWidth - Line.Width) div 2;
+  Line.Top := MulDiv(WizardForm.ClientHeight, 262, 360);
+
+  WizardForm.ProgressGauge.Parent := WizardForm;
+  WizardForm.ProgressGauge.Width := MulDiv(WizardForm.ClientWidth, 260, 497);
+  WizardForm.ProgressGauge.Height := ScaleY(6);
+  WizardForm.ProgressGauge.Left := (WizardForm.ClientWidth - WizardForm.ProgressGauge.Width) div 2;
+  WizardForm.ProgressGauge.Top := MulDiv(WizardForm.ClientHeight, 292, 360);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  WizardForm.CancelButton.Visible := False;
+  // Setup always stops at "Ready to install" when it isn't silent. Opening the installer was the click.
+  if CurPageID = wpReady then
+    PostMessage(WizardForm.Handle, WM_COMMAND, 0, WizardForm.NextButton.Handle);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if HasOption('/UPDATE') then
+    CloseEncore(ExpandConstant('{app}'), 20)
+  else
+    CloseEncore(ExpandConstant('{app}'), 0);
+  RemoveMsi;
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    // The earlier installer's entry in Installed apps: this one has its own
+    RegDeleteKeyIncludingSubkeys(HKCU, UninstallRoot + 'Encore');
+    RegDeleteKeyIncludingSubkeys(HKCU, EarlierFolderKey);
+    RegDeleteKeyIfEmpty(HKCU, 'Software\{#Publisher}');
+  end;
+end;
+
+{ ---------------- Removing ---------------- }
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    CloseEncore(ExpandConstant('{app}'), 0);
+    // Shortcuts taken over from the earlier installer aren't in the uninstaller's list
+    DeleteFile(ExpandConstant('{userprograms}\Encore.lnk'));
+    DeleteFile(ExpandConstant('{userdesktop}\Encore.lnk'));
+  end;
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+    if MsgBox('Delete your scores, events, settings and plugins too?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
+      DelTree(ExpandConstant('{userappdata}\{#AppId}'), True, True, True);
+      DelTree(ExpandConstant('{localappdata}\{#AppId}'), True, True, True);
+    end;
+end;
