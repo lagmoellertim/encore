@@ -1,5 +1,4 @@
-//! Sing: a Rune port of `components/sing/SingView.tsx` and its parts (`singLayout.ts`, `HighwayCanvas.tsx`,
-//! `SingLyrics.tsx`, `SingHud.tsx`, `SingPause.tsx`, `VideoBackdrop.tsx`) and `sing.css`, px at 1920×1080.
+//! Sing: the note lanes, the lyrics, the score pills, the pause menu and the backdrop. Px at 1920×1080.
 //! The video is FFmpeg NV12 frames on a `NativeSurface`, presented on the song clock.
 
 use crate::app::EncoreApp;
@@ -23,7 +22,7 @@ use encore_core::{compute_timeline, GapKind, TimelineGap};
 use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, LiveText, Shape, SurfaceFit};
 use std::collections::{HashMap, HashSet};
 
-/* ---------------- Layout (singLayout.ts) ---------------- */
+/* ---------------- Layout ---------------- */
 
 const SAFE_X: f32 = 96.0;
 const SAFE_TOP: f32 = 56.0;
@@ -621,7 +620,7 @@ impl SingRuntimeState {
         self.live_time.set(format_minutes(position_ms));
     }
 
-    /// A still mouse goes from view while singing (useIdleCursor.ts).
+    /// A still mouse goes from view while singing.
     pub fn mouse_is_idle(&self) -> bool {
         !self.paused_menu && self.now - self.mouse_at > 3.0
     }
@@ -709,8 +708,7 @@ impl SingRuntimeState {
         v.into_iter().map(|(_, m)| m).collect()
     }
 
-    /// One `SingFrameEvent`: the mic's marker, its trail, and what it earned on its note (`noteFills.ts`, spans
-    /// under 20 ms apart merged).
+    /// How well a mic sang the line that just ended.
     pub fn line_end(&mut self, ev: &crate::singing::SingLineEndEvent) {
         self.ratings.insert(
             ev.mic_number,
@@ -723,6 +721,8 @@ impl SingRuntimeState {
         );
     }
 
+    /// What a mic sang just now: its marker, its trail, and what it earned on its note (spans under 20 ms apart are
+    /// one).
     pub fn push_frame(&mut self, ev: &crate::singing::SingFrameEvent) {
         let f = &ev.frame;
         let mic = ev.mic_number;
@@ -742,7 +742,7 @@ impl SingRuntimeState {
             hit: f.is_hit,
             lag_ms: (f.song_ms - f.mic_local_ms).max(0.0),
         };
-        // A pitch lost for up to 80 ms keeps the marker as it was, so it doesn't flicker (markerHold.ts)
+        // A pitch lost for up to 80 ms keeps the marker as it was, so it doesn't flicker
         if f.is_voicing {
             self.voiced.insert(mic, (f.song_ms, shown));
         } else if let Some((at, v)) = self.voiced.get(&mic) {
@@ -1168,7 +1168,7 @@ fn star_d(cx: f32, cy: f32, r: f32) -> String {
     d
 }
 
-/// The UltraStar `~` is notation, never shown (`lyricText.ts` displayLine): a capital after held notes starts a word.
+/// The UltraStar `~` is notation, never shown: a capital after held notes starts a word.
 fn display_line(line: &Line) -> Vec<String> {
     let mut out = Vec::with_capacity(line.notes.len());
     let mut after_hold = false;
@@ -1216,7 +1216,7 @@ fn cover_ground(m: StageMetrics, assets: &AssetBank, song: &LibrarySongItem) -> 
     }
 }
 
-/// The backdrop: the video (or the blurred cover), an 8 % scrim and the warm veil (`.encs-backdrop`, `.encs-veil`).
+/// The backdrop: the video (or the blurred cover), an 8 % scrim and the warm veil.
 fn backdrop(
     m: StageMetrics,
     assets: &AssetBank,
@@ -1951,7 +1951,7 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
         let x = (a / total) as f32 * w;
         let bw = (((b - a) / total).max(min_pct / 100.0)) as f32 * w;
         let r = if is_gold { m.px(2.0) } else { R_PILL };
-        // The sung part, cut at the marker (`.encs-ov-sung`)
+        // The sung part, cut at the marker
         let cut = ((at_ms / total) as f32 * w).clamp(x, x + bw);
         let (sung, coming) = if is_gold {
             (tokens::gold(), hexa("#FFC23D", 0.5))
@@ -1993,7 +1993,7 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
 }
 
 /// The score bar (ScoreBar): one card per singer, and the time.
-/// One singer's score pill (`.encs-card`).
+/// One singer's score pill.
 fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &CardBox) -> El {
     let s = &st.singers[c.singer];
     let (chip, gap, pl, pr, score_px) = if c.narrow {
@@ -2022,7 +2022,7 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
     let age = rs.map(|r| st.now - r.at).unwrap_or(f64::INFINITY);
     let missing = st.missing.contains(&s.mic);
     let dim = missing || rs.is_some_and(|r| r.silent);
-    // The line rating after the name for 1.6 s (encs-pop: 0.5 s scale 0.7 → 1.12 → 1).
+    // The line rating after the name for 1.6 s (0.5 s, scale 0.7 → 1.12 → 1).
     let shown = rs
         .filter(|_| st.show_ratings && !missing && age < 1.6)
         .and_then(|r| r.rating);
@@ -2126,7 +2126,7 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
         .radius(m.px(R_XL))
         .fill(hexa("#211D1A", 0.86))
         .backdrop_blur(m.px(12.0));
-    // Behind the chip and text, like `.encs-card-flash { z-index: -1 }`.
+    // Behind the chip and text.
     if let Some(f) = flash {
         card = card.child(f);
     }
@@ -2169,7 +2169,7 @@ pub fn pill(
         .map(|c| score_card(m, assets, st, c))
 }
 
-/// A ring with a gap that turns (`.encs-wait-spin`, `.enck-time-pill-spin`): once round in 0.9 s.
+/// A ring with a gap that turns: once round in 0.9 s.
 pub fn spinner(size: f32, stroke: f32, color: Color, now: f64, still: bool) -> El {
     let r = size / 2.0 - stroke / 2.0;
     let c = size / 2.0;
@@ -2190,7 +2190,7 @@ pub fn spinner(size: f32, stroke: f32, color: Color, now: f64, still: bool) -> E
     .rotate(turn)
 }
 
-/// Waiting for the live vocal split after a seek (`.encs-wait`).
+/// Waiting for the live vocal split after a seek.
 fn split_wait(m: StageMetrics, st: &SingRuntimeState, t0: f64) -> El {
     el().absolute(0.0, 0.0)
         .w_full()
@@ -2414,7 +2414,7 @@ fn value_el(m: StageMetrics, v: &str, min_w: f32, sub: Option<&str>) -> El {
     c
 }
 
-/// `.enck-row` on the pause menu, with a Stepper or Slider for a value.
+/// A row of the pause menu, with a Stepper or Slider for a value.
 fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize) -> El {
     let focused = st.pause_idx == idx;
     let adjusting = st.adjusting.is_some_and(|(it, _)| it == item);
@@ -2681,7 +2681,7 @@ pub fn render(
     if fly.is_some() {
         root = root.child(song_title(m, assets, song, fly_t));
     } else {
-        // It comes up and goes in 0.6 s (`.encs-title`), 12 px lower while hidden
+        // It comes up and goes in 0.6 s, 12 px lower while hidden
         let last = st.title_seen.get();
         if last.is_none_or(|(up, _)| up != title_up) {
             // Coming out of the flight it is up already

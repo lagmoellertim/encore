@@ -1,7 +1,6 @@
-//! Encore UI kit components — pixel-true to `design-system/encore/kit.css` and `encore.css`.
-//! Flat tonal elevation (`#14110f` → `#1b1714` → `#211d1a` → `#2e2925`), zero harsh wireframe
-//! borders, smooth spring toggles (`motion::SNAPPY`), floating ivory focus rings (hidden in mouse
-//! mode), real `Cursor::Pointer`, hover fills, and press scale feedback.
+//! Encore's UI kit. Flat tonal elevation (`#14110f` → `#1b1714` → `#211d1a` → `#2e2925`), no harsh wireframe borders,
+//! smooth spring toggles (`motion::SNAPPY`), floating ivory focus rings (hidden in mouse mode), hover fills and press
+//! scale feedback.
 
 use crate::app::EncoreApp;
 use crate::design::assets::{icon_path, icon_shape, AssetBank};
@@ -42,7 +41,7 @@ pub enum ButtonSize {
     L,
 }
 
-/// `.enck-button`: a pill with an optional icon and its label; the caller adds the press and [`focus_ring`].
+/// A pill with an optional icon and its label; the caller adds the press and [`focus_ring`].
 pub fn button(
     m: StageMetrics,
     label: &str,
@@ -99,7 +98,7 @@ pub fn focus_ring(m: StageMetrics, input: &InputState, e: El, on: bool) -> El {
     }
 }
 
-/// `.enck-top`: the round back button, the title, and `status` on the right.
+/// The round back button, the title, and `status` on the right.
 pub fn screen_top(
     m: StageMetrics,
     title: &str,
@@ -152,7 +151,7 @@ pub fn section_overline(m: StageMetrics, label: &str) -> El {
         .color(tokens::text_3())
 }
 
-/// How a glyph is drawn (`components.tsx` GlyphKind).
+/// How a glyph is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlyphKind {
     Ring,
@@ -160,7 +159,7 @@ pub enum GlyphKind {
     SmallBox,
 }
 
-/// Encore's own legends for pad buttons that have no letter, on a 24 px grid (`components.tsx` SYMBOLS).
+/// Encore's own legends for pad buttons that have no letter, on a 24 px grid.
 fn glyph_symbol(name: &str) -> Option<&'static str> {
     Some(match name {
         "Cross" => "M7 7l10 10M17 7 7 17",
@@ -176,8 +175,8 @@ fn glyph_symbol(name: &str) -> Option<&'static str> {
     })
 }
 
-/// `.enc-glyph`: the button for one or more actions as the device used last names it. `color` is the inherited text
-/// colour (the glyph's letters use it; a ring's border is `--enc-text-3`).
+/// The button for one or more actions as the device used last names it. `color` is the inherited text
+/// colour (the glyph's letters use it; a ring's border has its own).
 pub fn glyph_el(
     m: StageMetrics,
     input: &InputState,
@@ -264,7 +263,7 @@ pub fn glyph_el(
     cap.child(inner)
 }
 
-/// One `.enc-hint`: the glyph (a ring or box; filled and ivory when `main`) and its label.
+/// One hint: the glyph (a ring or box; filled and ivory when `main`) and its label.
 pub fn hint_el(
     m: StageMetrics,
     input: &InputState,
@@ -306,7 +305,7 @@ pub fn glyph(m: StageMetrics, input: &InputState, action: &str, label: &str) -> 
     hint_el(m, input, &acts, label, false)
 }
 
-/// A group of hints laid out like `.enc-hints > div` (gap 28).
+/// A group of hints with 28 px between them.
 pub fn hint_group(m: StageMetrics, input: &InputState, hints: &[(&str, &str)]) -> El {
     let mut g = row().gap(m.px(28.0)).center_y();
     for (act, lbl) in hints {
@@ -315,7 +314,7 @@ pub fn hint_group(m: StageMetrics, input: &InputState, hints: &[(&str, &str)]) -
     g
 }
 
-/// `.enc-hints.enck-hintbar`: 30 px tall, the hints left and the end (`hintEnd`) right. Placed by [`screen_frame`].
+/// The hint bar: 30 px tall, the hints left and the end (`hintEnd`) right. Placed by [`screen_frame`].
 pub fn hint_bar_el(
     m: StageMetrics,
     input: &InputState,
@@ -334,7 +333,7 @@ pub fn hint_bar_el(
     bar
 }
 
-/// `.enc-hint` text on the end of a hint bar (e.g. the version on the main menu).
+/// Text on the end of a hint bar (e.g. the version on the main menu).
 pub fn hint_text(m: StageMetrics, label: &str) -> El {
     text(label)
         .font(body(m.px(16.0), 400.0))
@@ -343,7 +342,7 @@ pub fn hint_text(m: StageMetrics, label: &str) -> El {
 }
 
 /// Compatibility wrapper for screens not yet moved to [`screen_frame`]: the bar with the screen's side and bottom
-/// padding (`.enck-screen` 96 px sides, 44 px bottom, 32 px gap above).
+/// padding (96 px sides, 44 px bottom, 32 px gap above).
 pub fn hint_bar(
     m: StageMetrics,
     input: &InputState,
@@ -362,8 +361,8 @@ pub fn hint_bar(
         ))
 }
 
-/// `.enck-screen`: padding `48px 96px 44px`, a column with gap 32: the top line (`.enck-top`, 64 px; omitted when
-/// `top` is `None`, as `variant='none'`), the body (`.enck-body`, flex 1) and the hint bar.
+/// A screen: padding `48px 96px 44px`, a column with gap 32: the top line (64 px; omitted when
+/// `top` is `None`), the body, which takes the rest, and the hint bar.
 pub fn screen_frame(m: StageMetrics, top: Option<El>, body_el: El, hints: Option<El>) -> El {
     let mut c = col()
         .w_full()
@@ -441,7 +440,7 @@ pub fn toggle_switch(
         .child(sw)
 }
 
-/// Exact Encore stepper (`− value +`) matching `.enck-stepper` in `kit.css`.
+/// A stepper: `− value +`.
 pub fn stepper_control(
     m: StageMetrics,
     value_text: &str,
@@ -514,7 +513,7 @@ pub fn slider_bar(m: StageMetrics, value_01: f32, width_px: f32, color: Color) -
         )
 }
 
-/// Flat tonal Encore surface panel (`.enck-panel`: `#211d1a`, no wireframe stroke).
+/// A flat panel: `#211d1a`, no stroke.
 pub fn surface_panel(m: StageMetrics, pad_px: f32, radius_px: f32, sunken: bool) -> El {
     col()
         .padding(m.px(pad_px))
@@ -648,7 +647,7 @@ pub fn modal_card(m: StageMetrics, title: &str, body_el: El, width_px: f32) -> E
         )
 }
 
-/// Full-stage Encore shell wrapper: `#14110f` ground + soft `grain.png` texture overlay (`--enc-grain-strength: 0.42`).
+/// The whole stage: the `#14110f` ground with the soft grain over it.
 pub fn stage_shell(assets: &AssetBank, show_grain: bool, content: El) -> El {
     let mut root = el().key("stage_root").w_full().h_full();
     if show_grain {
@@ -673,7 +672,7 @@ pub fn stage_shell(assets: &AssetBank, show_grain: bool, content: El) -> El {
     root.child(content)
 }
 
-/// Exact square cover image or `.encl-cover-none` subtle veil (never cartoonish letter tiles).
+/// A square cover, or a subtle veil for a song without one.
 pub fn cover_art(
     m: StageMetrics,
     cover: Option<&Pixels>,
@@ -710,7 +709,7 @@ pub fn cover_art(
     }
 }
 
-/// Hover that takes the focus, as `onMouseEnter` does behind `InputRouter.tsx`: only a moving mouse counts, so an item
+/// Hover that takes the focus: only a moving mouse counts, so an item
 /// that slides under a still pointer (a list scrolled by the keyboard) doesn't. The root sets the mouse mode first
 /// (`InputState::pointer_at`), so the item under the pointer gets its hover as soon as the mouse is back.
 pub trait MouseEnter {

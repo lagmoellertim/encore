@@ -1,5 +1,4 @@
-//! Events: a Rune port of `components/events/` (EventsView's hub and summary, `eventsModel.ts`, `events.css`), on the
-//! store's own events and rounds.
+//! Events: the hub, an event's summary and what is counted for them, on the store's own events and rounds.
 
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
@@ -23,7 +22,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-/* ---------------- The model (eventsModel.ts) ---------------- */
+/* ---------------- The model ---------------- */
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum EventSort {

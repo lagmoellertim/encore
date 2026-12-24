@@ -1,5 +1,4 @@
-//! The Library's shelves, sorts and card details, from the store as the React container loads them
-//! (`components/library/LibraryScreen.tsx`).
+//! The Library's shelves, sorts and card details, from the store.
 
 use super::{AppBackend, LibrarySongItem};
 use encore_core::song_difficulty::song_difficulty;
@@ -18,7 +17,7 @@ pub const DEFAULT_SHELVES: [&str; 6] = [
 /// The shelf of songs on their way and failed ones; last while it has any.
 pub const DOWNLOADS_SHELF: &str = "Downloads";
 
-/// The sort stops in the order View cycles them (`libraryGrid.ts` SORT_STOPS).
+/// The sort stops in the order View cycles them.
 pub const SORT_STOPS: [&str; 6] = [
     "Relevance",
     "Title A–Z",

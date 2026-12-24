@@ -1,4 +1,4 @@
-//! Settings › Audio › Vocal splitting (`VocalSplittingView.tsx`): the page, Choose a model and Performance, with
+//! Settings › Audio › Vocal splitting: the page, Choose a model and Performance, with
 //! the suggestion after a speed test and the questions before splitting again or removing something.
 
 use crate::app::EncoreApp;

@@ -1,5 +1,5 @@
-//! Player emojis (a Rune port of `lib/emojis.ts`): the picker's categories with the words search finds them by, and
-//! which emoji each singer of a round shows.
+//! Player emojis: the picker's categories with the words search finds them by, and which emoji each singer of a round
+//! shows.
 
 use std::collections::{HashMap, HashSet};
 

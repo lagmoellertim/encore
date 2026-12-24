@@ -257,8 +257,8 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
     true
 }
 
-/// `.enck-overlay`: the blurred veil with the stage's grain over the screen, the panel in its middle.
-/// `in_body`: over a kit screen's body (`.enck-body`, without a hint bar) instead of the whole stage.
+/// The blurred veil with the stage's grain over the screen, the panel in its middle.
+/// `in_body`: over a kit screen's body, without a hint bar, instead of the whole stage.
 pub fn overlay(
     m: StageMetrics,
     assets: &AssetBank,
@@ -287,7 +287,7 @@ pub fn overlay(
         .child(panel.on_press(|_: &mut EncoreApp| {}))
 }
 
-/// `.enck-names`: the panel the name, mic and text prompts share.
+/// The panel the name, mic and text prompts share.
 pub fn names_panel(m: StageMetrics, title: &str) -> El {
     names_panel_over(m, title, None)
 }

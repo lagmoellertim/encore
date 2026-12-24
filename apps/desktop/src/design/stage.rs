@@ -1,6 +1,5 @@
 //! The Encore 1920×1080 design stage, scaled uniformly to fit any window (`min(w/1920, h/1080)`) and grown in the
 //! longer direction to fill it, with no black bars.
-//! Matches `design-system/encore/stage.tsx` 1:1.
 
 use std::cell::Cell;
 

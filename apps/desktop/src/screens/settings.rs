@@ -1,6 +1,4 @@
-//! Settings: a port of `SettingsView.tsx`, `useSettingsFocus.ts`, the sections in `settings/sections/`,
-//! `MicPageView.tsx` and the kit pieces they use (`SideNav`, `SettingRow`, `Slider`, `Picker`, `Stepper`, `Toggle`,
-//! `MicColorGrid`), with `settings.css` and `kit.css`. Px at 1920×1080.
+//! Settings: the sections, a mic's own page, and the rows and controls they are made of. Px at 1920×1080.
 
 use crate::app::EncoreApp;
 use crate::backend::commands::library::LibraryFolderInfo;
@@ -1134,7 +1132,7 @@ fn ring(m: StageMetrics, e: El, on: bool, input: &InputState, color: rune::Color
     }
 }
 
-/// `SettingRow` (`.enck-row`).
+/// A row of the settings: its icon, label and control.
 pub struct Row {
     lead: Option<El>,
     label: El,
@@ -1260,7 +1258,7 @@ impl Row {
     }
 }
 
-/// `.enck-row-icon`: a 48 px disc with the row's icon.
+/// A 48 px disc with the row's icon.
 pub fn row_icon(m: StageMetrics, name: &str, size: f32) -> El {
     el().size(m.px(size), m.px(size))
         .radius(R_PILL)
@@ -1269,7 +1267,7 @@ pub fn row_icon(m: StageMetrics, name: &str, size: f32) -> El {
         .child(icon(name, m.px(24.0), tokens::text_2()))
 }
 
-/// `.enck-step`: a 40 px ring with − / + or an arrow; ivory and filled while its control is adjusted.
+/// A 40 px ring with − / + or an arrow; ivory and filled while its control is adjusted.
 pub fn step(m: StageMetrics, glyph: &str, disabled: bool, lit: bool) -> El {
     let (fill, fg) = if lit && !disabled {
         (tokens::ivory(), tokens::ink())
@@ -1327,7 +1325,7 @@ fn slider_value(app: &EncoreApp, idx: usize) -> i32 {
     })
 }
 
-/// `.enck-value`: Encore Display 22/800, tabular.
+/// Encore Display 22/800, tabular.
 fn value_text(m: StageMetrics, s: &str, min_w: f32) -> El {
     row().min_w(m.px(min_w)).justify_center().child(
         text(s)
@@ -1775,7 +1773,7 @@ fn mic_page(
     ]
 }
 
-/// The colour grid under the Color row's chip (`.enck-colorpop`), drawn over the rows after it.
+/// The colour grid under the Color row's chip, drawn over the rows after it.
 fn color_pop(m: StageMetrics, mic: &Mic, mics: &[Mic], right: f32, top: f32) -> El {
     let taken: Vec<MicColor> = mics
         .iter()

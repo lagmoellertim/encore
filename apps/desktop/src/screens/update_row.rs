@@ -1,4 +1,4 @@
-//! Settings › About's Updates row (`updateRow.ts`), what A on it does, and the toast when a new version is out.
+//! Settings › About's Updates row, what A on it does, and the toast when a new version is out.
 
 use crate::app::EncoreApp;
 use crate::backend::updates::{InstallKind, UpdateState, UpdateStatus};

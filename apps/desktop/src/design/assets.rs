@@ -15,7 +15,7 @@ pub const SYMBOL_PNG: &[u8] = include_bytes!("../../assets/encore-symbol.png");
 
 pub const FONTS: &[&[u8]] = &[BRICOLAGE_WOFF2, INTER_WOFF2];
 
-/// Exact 24×24 stroke SVG paths from `design-system/encore/icons.tsx`.
+/// Encore's icons: SVG strokes on a 24 px grid.
 pub fn icon_path(name: &str) -> (&'static str, bool) {
     match name {
         "mic" => ("M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v4", false),
@@ -64,7 +64,7 @@ pub fn icon_shape(name: &str, color: Color, stroke_width: f32) -> Shape {
         base.fill_svg(d, color)
     } else {
         let s = base.stroke_svg(d, stroke_width, LineCap::Round, color);
-        // Filled details inside stroke icons (`FILLED_STROKED`, `FILLED_FLAT` in icons.tsx)
+        // Filled details inside stroke icons
         match name {
             "gauge" => {
                 let hub = "M13.6 17.5a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0z";
@@ -291,11 +291,11 @@ pub struct AssetBank {
     pub grain_light: Pixels,
     pub mic_emoji: Pixels,
     pub symbol_mark: Pixels,
-    /// Exact CSS radial-gradient backdrop veil from `main-menu.css` (`.enm-veil`).
+    /// The main menu's veil.
     pub menu_veil: Pixels,
-    /// Exact CSS radial-gradient spotlight beam from `main-menu.css` (`.enm-beam`).
+    /// The main menu's soft light from above.
     pub menu_beam: Pixels,
-    /// Exact CSS radial-gradient dark halo behind logo from `main-menu.css` (`.enm-logo::before`).
+    /// The dark halo behind the main menu's logo.
     pub menu_logo_halo: Pixels,
     pub sample_emojis: Vec<(String, Pixels)>,
     covers: Arc<Mutex<Covers>>,
@@ -303,7 +303,7 @@ pub struct AssetBank {
     emoji_cache: Arc<Mutex<HashMap<String, Option<Pixels>>>>,
 }
 
-/// Evaluates an elliptical CSS radial-gradient stop list into an RGBA `Pixels` texture once at boot.
+/// Evaluates the stops of an elliptical gradient into an RGBA `Pixels` texture once at boot.
 fn bake_radial_gradient(
     w: u32,
     h: u32,
@@ -367,7 +367,7 @@ impl AssetBank {
         let (grain_dark, grain_light) = split_grain(GRAIN_PNG);
         let mic_emoji = decode_pixels(MIC_EMOJI_WEBP).unwrap_or_default();
         let symbol_mark = decode_pixels(SYMBOL_PNG).unwrap_or_default();
-        // .enm-veil: ellipse 66% 72% at 50% 48%, rgba(20,17,15, 0.88/0.68/0.72/1.0)
+        // ellipse 66% 72% at 50% 48%, rgba(20,17,15, 0.88/0.68/0.72/1.0)
         let menu_veil = bake_radial_gradient(
             480,
             270,
@@ -382,7 +382,7 @@ impl AssetBank {
                 (0.98, [20, 17, 15], 1.00),
             ],
         );
-        // .enm-beam: ellipse 40% 62% at 50% 22%, rgba(244,239,230,0.16) -> transparent 70%
+        // ellipse 40% 62% at 50% 22%, rgba(244,239,230,0.16) -> transparent 70%
         let menu_beam = bake_radial_gradient(
             320,
             180,
@@ -392,7 +392,7 @@ impl AssetBank {
             0.62,
             &[(0.00, [244, 239, 230], 0.16), (0.70, [244, 239, 230], 0.00)],
         );
-        // .enm-logo::before: ellipse 50% 50% at 50% 42%, rgba(20,17,15,0.92 -> 0.70 -> 0)
+        // ellipse 50% 50% at 50% 42%, rgba(20,17,15,0.92 -> 0.70 -> 0)
         let menu_logo_halo = bake_radial_gradient(
             240,
             180,
@@ -438,7 +438,7 @@ impl AssetBank {
         &self.sample_emojis
     }
 
-    /// What lies over the main menu's covers (`.enm-veil`, `.enm-grain`, `.enm-beam`) as one picture of `w` by `h` pixels:
+    /// What lies over the main menu's covers as one picture of `w` by `h` pixels:
     /// drawn as layers, they cost more than the rest of the menu. Made in the background; `None` until it is there.
     pub fn menu_shade(&self, w: u32, h: u32) -> Option<Pixels> {
         let mut s = self.menu_shade.lock();

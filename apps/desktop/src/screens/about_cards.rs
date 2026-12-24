@@ -1,5 +1,5 @@
-//! Settings › About's cards: What's new (`WhatsNewCard.tsx`), Credits (`CreditsCard.tsx`) and Licences
-//! (`LicencesCard.tsx`), the Install card with what an update brings, and the "Encore is updated" toast that opens What's new.
+//! Settings › About's cards: What's new, Credits, Licences, the Install card with what an update brings, and the
+//! "Encore is updated" toast that opens What's new.
 
 use crate::app::EncoreApp;
 use crate::backend::about::{self, AboutInfo, ChangeKind, Credits, Licences, Release};

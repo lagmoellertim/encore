@@ -552,7 +552,7 @@ impl EncoreApp {
         self.mic_status = mics.iter().map(|m| (m.number, m.status)).collect();
     }
 
-    /// The sound of an action (`InputRouter.tsx` triggerAction): it plays when what is in front listens to the action,
+    /// The sound of an action: it plays when what is in front listens to the action,
     /// also when nothing changes. Moves and Confirm are heard everywhere (the focus layer listens to them).
     pub fn ui_sound(&self, action: &SemanticAction) -> Option<UiSoundKind> {
         use crate::design::{dialog::Dialog, pickers::Picker};
@@ -813,7 +813,7 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         && !app.backend.settings.reduce_motion
         && app.songs.iter().any(|s| s.cover_path.is_some())
     {
-        // The cover wall drifts (main-menu.css enm-up / enm-down).
+        // The cover wall drifts.
         moving = true;
     }
     if matches!(app.shell.route, ScreenRoute::Library { .. }) {
@@ -848,7 +848,7 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     }
     screens::settings::poll(app);
     if let Some((scroller, row)) = app.settings_ui.reveal.take() {
-        // A list that just opened is simply there; within one it glides (`.enck-settings-rows-inner`)
+        // A list that just opened is simply there; within one it glides
         if app.settings_ui.revealed_in != scroller || crate::design::motion::still() {
             tx.instant();
             app.settings_ui.revealed_in = scroller.clone();
@@ -890,7 +890,7 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     dirty || moving
 }
 
-/// The wheel brings the mouse back too, wherever it turns (InputRouter.tsx `onWheel`).
+/// The wheel brings the mouse back too, wherever it turns.
 pub fn on_window_event(app: &mut EncoreApp, ev: &rune::WindowEvent, tx: &mut Tx) -> bool {
     if matches!(ev, rune::WindowEvent::Wheel { .. }) {
         app.last_t = app.last_t.max(tx.clock());
@@ -1042,9 +1042,9 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
                 .child(toast_stack(m, &app.shell.toasts, left));
     }
 
-    // Every screen hears the mouse here first: a real move or a click brings the mouse mode back (InputRouter.tsx)
+    // Every screen hears the mouse here first: a real move or a click brings the mouse mode back
     let k = m.px(1.0).max(1e-3);
-    // The screens move by the CSS's own curves; Rune's default springs and fades stay out of it
+    // The screens move by curves of their own; Rune's default springs and fades stay out of it
     el().key("app")
         .w_full()
         .h_full()

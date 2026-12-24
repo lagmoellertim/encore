@@ -1,4 +1,4 @@
-//! How the singer rows of Get Ready move (GetReadyView.tsx): a row that changes its place glides there, a picked up row
+//! How the singer rows of Get Ready move: a row that changes its place glides there, a picked up row
 //! is raised, and the mouse drags a row by a copy under the pointer while a gap shows where it lands.
 use crate::design::stage::stage_w;
 use crate::screens::results::bezier;

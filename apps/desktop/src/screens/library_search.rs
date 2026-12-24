@@ -1,5 +1,4 @@
-//! The Library's search: your songs, then the ones on your song sources (a Rune port of `SearchPanel.tsx` and the
-//! search half of `LibraryScreen.tsx`).
+//! The Library's search: your songs, then the ones on your song sources.
 
 use crate::app::EncoreApp;
 use crate::backend::{AppBackend, LibrarySongItem};

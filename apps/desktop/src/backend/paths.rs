@@ -6,7 +6,7 @@ static APP_CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static PLUGINS_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 /// The one app data folder every subsystem uses (UI sound overrides, debug captures,
-/// library folders). Same location as Tauri's `app_data_dir()`: `<data dir>/<identifier>`.
+/// library folders). The same place as in Encore up to 0.5.0: `<data dir>/<identifier>`.
 /// For tests: `ENCORE_DATA_DIR` overrides it, and a run with `ENCORE_LIBRARY_DIR` alone gets a throwaway folder, so test songs never reach the real library database. A released Encore clears
 /// both when it starts (`driver::close_other_ways_in`).
 pub fn resolve_app_data_dir(identifier: &str) -> PathBuf {

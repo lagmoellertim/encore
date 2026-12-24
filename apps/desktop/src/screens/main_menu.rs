@@ -1,5 +1,4 @@
-//! Main Menu — a port of `components/main-menu/MainMenuView.tsx`, `MainMenuScreen.tsx` and `main-menu.css`.
-//! Sizes are the CSS px at 1920×1080 (`m.px`).
+//! The main menu: the logo and the buttons over a drifting wall of covers. Sizes are px at 1920×1080 (`m.px`).
 
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
@@ -61,10 +60,10 @@ impl MainMenuEntry {
 
 const WALL_COLUMNS: usize = 10;
 const WALL_ROWS: usize = 9;
-/// Covers the wall can show without repeating one in view (`MAIN_MENU_WALL_SLOTS`).
+/// Covers the wall can show without repeating one in view.
 pub const WALL_SLOTS: usize = WALL_COLUMNS * WALL_ROWS;
 
-/// FNV-1a over UTF-16 code units, as `MainMenuScreen.tsx`'s `hash`.
+/// FNV-1a over UTF-16 code units.
 fn hash(text: &str) -> u32 {
     let mut h: u32 = 2166136261;
     for unit in text.encode_utf16() {
@@ -87,7 +86,7 @@ fn encode_uri_component(s: &str) -> String {
     out
 }
 
-/// The URL Tauri's `convertFileSrc` gives a file (the wall is ordered by its hash).
+/// What the wall is ordered by: the hash of this address, as in Encore up to 0.5.0, so everyone's wall stays the same.
 fn media_url(path: &str) -> String {
     if cfg!(any(target_os = "windows", target_os = "android")) {
         format!("http://asset.localhost/{}", encode_uri_component(path))
@@ -96,7 +95,7 @@ fn media_url(path: &str) -> String {
     }
 }
 
-/// Distinct covers in a stable shuffled order, at most one per wall slot (`MainMenuScreen.tsx`).
+/// Distinct covers in a stable shuffled order, at most one per wall slot.
 pub fn wall_covers(songs: &[LibrarySongItem]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut urls: Vec<(u32, String)> = Vec::new();
@@ -244,8 +243,8 @@ fn translate(x: f32, y: f32) -> Mat4 {
     ]
 }
 
-/// `.enm-wall`: ten columns of square covers, tilted as one, each holding three copies of its nine tiles and drifting
-/// one copy up or down in turn (`enm-up` / `enm-down`) over `110 + col * 9` seconds.
+/// The wall: ten columns of square covers, tilted as one, each holding three copies of its nine tiles and drifting
+/// one copy up or down in turn over `110 + col * 9` seconds.
 ///
 /// Each column carries the wall's tilt itself, re-centred on the column (`T(O-C) * M * T(C-O)`), which projects it exactly
 /// where the shared tilt would; only the rows that land on screen are drawn.
@@ -354,7 +353,7 @@ fn stage_rgba(a: f32) -> Color {
     hexa(tokens::STAGE_HEX, a)
 }
 
-/// `.enm-veil`: darkest behind the logo, clearest in a ring around it, black at the edges.
+/// The veil: darkest behind the logo, clearest in a ring around it, black at the edges.
 fn veil(m: StageMetrics) -> El {
     el().key("enm_veil")
         .w(m.px(stage_w()))
@@ -373,7 +372,7 @@ fn veil(m: StageMetrics) -> El {
         .absolute(0.0, 0.0)
 }
 
-/// `.enm-beam`: the soft light from above.
+/// The soft light from above.
 fn beam(m: StageMetrics) -> El {
     el().key("enm_beam")
         .w(m.px(stage_w()))
@@ -390,7 +389,7 @@ fn beam(m: StageMetrics) -> El {
         .absolute(0.0, 0.0)
 }
 
-/// `.enm-grain`: the grain again, `mix-blend-mode: overlay` at 0.9. Over the dark stage overlay darkens under the
+/// The grain again, blended as an overlay at 0.9. Over the dark stage overlay darkens under the
 /// black specks and lifts under the white ones in proportion to what is below: multiply draws the dark half exactly,
 /// the light half is a faint add.
 fn grain_overlay(m: StageMetrics, assets: &AssetBank) -> El {
@@ -419,7 +418,7 @@ fn grain_overlay(m: StageMetrics, assets: &AssetBank) -> El {
         )
 }
 
-/// A main menu button (`.enc-btn.enm-btn`): Sing is the big ivory one, the others are raised pills. The focus is a
+/// A main menu button: Sing is the big ivory one, the others are raised pills. The focus is a
 /// 5 px ivory outline 8 px out, hidden while the mouse is in use.
 fn menu_button(m: StageMetrics, entry: MainMenuEntry, focused: bool, show_ring: bool) -> El {
     let main = entry == MainMenuEntry::Sing;
@@ -480,7 +479,7 @@ pub fn render(
     let show_ring = input.device != InputDevice::Mouse;
     let covers = wall_covers_kept(songs);
 
-    // .enm-logo: the symbol (280, tucked 36 under) over the word (230 px, line-height 0.9), on a dark halo.
+    // The logo: the symbol (280, tucked 36 under) over the word (230 px, line-height 0.9), on a dark halo.
     let halo_w = m.px(900.0);
     let halo = el()
         .key("enm_logo_halo")
@@ -512,7 +511,7 @@ pub fn render(
                 .nowrap(),
         );
 
-    // .enm-row: gap 24, margin-bottom 28.
+    // The buttons: gap 24, 28 to the bottom.
     let mut buttons = row().gap(m.px(24.0)).center_y().mb(m.px(28.0));
     for entry in MainMenuEntry::ALL {
         buttons = buttons.child(menu_button(m, entry, focused == entry, show_ring));

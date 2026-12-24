@@ -1,5 +1,4 @@
-//! Unified input router (keyboard, SDL3 gamepad, mouse) with the button glyphs.
-//! A port of Encore's `input/InputRouter.tsx` (the key and pad maps) and `design-system/lib.ts` (the glyph tables).
+//! The input of keyboard, gamepad (SDL3) and mouse as one set of actions, with the glyphs of their buttons.
 
 use crate::backend::events::{PadButton, PadFamily, PadInputEvent};
 use encore_store::ConfirmButton;
@@ -20,7 +19,7 @@ pub enum InputDevice {
     Mouse,
 }
 
-/// The semantic actions, exactly the `Action` set of `input/types.ts`.
+/// The semantic actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SemanticAction {
     Move(Direction),
@@ -40,7 +39,7 @@ pub enum SemanticAction {
     Random,
 }
 
-/// The glyph actions of `lib.ts` (`GlyphAction`).
+/// The actions a glyph can stand for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GlyphAction {
     Confirm,
@@ -61,7 +60,7 @@ pub enum GlyphAction {
 }
 
 impl GlyphAction {
-    /// Parses the names the screens use (the `lib.ts` names).
+    /// Parses the names the screens use.
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "confirm" => Self::Confirm,
@@ -175,7 +174,7 @@ fn key_glyph(a: GlyphAction) -> &'static str {
     }
 }
 
-/// Face buttons draw as a ring; bumpers, triggers, system buttons and every key as a rounded box (`components.tsx`).
+/// Face buttons draw as a ring; bumpers, triggers, system buttons and every key as a rounded box.
 pub const FACE_GLYPHS: [&str; 8] = ["A", "B", "X", "Y", "Cross", "Circle", "Square", "Triangle"];
 
 #[derive(Debug, Clone)]
@@ -188,7 +187,7 @@ pub struct InputState {
     pub last_pointer: Option<(f32, f32)>,
 }
 
-/// `InputRouter.tsx`: smaller moves are a bumped table, not a hand on the mouse.
+/// Smaller moves are a bumped table, not a hand on the mouse.
 const MOUSE_MOVE_THRESHOLD_PX: f32 = 6.0;
 
 impl Default for InputState {
@@ -236,7 +235,7 @@ impl InputState {
         }
     }
 
-    /// The keyboard map outside a text field (`InputRouter.tsx` handleKeyDown).
+    /// The keyboard map outside a text field.
     pub fn translate_key(&mut self, ev: &KeyEvent) -> Option<SemanticAction> {
         self.switch_device(InputDevice::Keyboard);
         if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
@@ -299,7 +298,7 @@ impl InputState {
         }
     }
 
-    /// The pad map (`InputRouter.tsx` onPadInput).
+    /// The pad map.
     pub fn translate_pad(&mut self, ev: &PadInputEvent) -> Option<SemanticAction> {
         self.switch_device(InputDevice::Pad);
         self.pad_family = ev.family;

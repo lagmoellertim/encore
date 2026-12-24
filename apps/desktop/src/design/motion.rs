@@ -1,4 +1,4 @@
-//! The CSS's animations and transitions: entrances and loops the renderer runs by itself, without drawing the view
+//! Animations and transitions: entrances and loops the renderer runs by itself, without drawing the view
 //! anew for each frame. Everything stands still under Reduce Motion and in frozen test runs.
 
 use crate::app::EncoreApp;
@@ -7,12 +7,12 @@ use rune::{el, Beat, Curve, Easing, El, LoopSpec, Sequence, Spring};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-/// `--enc-ease-out`.
+/// Encore's own ease-out.
 pub const EASE_OUT: Easing = Easing::cubic(0.2, 0.8, 0.2, 1.0);
 /// CSS `ease`.
 pub const EASE: Easing = Easing::EASE;
 
-/// The colour changes of the CSS (`outline-color 0.15s ease` and its like), as a spring without overshoot.
+/// Changes of colour (0.15 s), as a spring without overshoot.
 pub fn colors(seconds: f32) -> Spring {
     Spring::new(seconds * 1.25, 0.0)
 }
@@ -116,7 +116,7 @@ pub fn pulse(e: El, seconds: f64, opacity: f32, scale: f32) -> El {
     e.looping(LoopSpec::sequence(Sequence::new(frames).repeating()))
 }
 
-/// `enck-ident`: a ring that grows 6 px out from under a mic's dot of `size` stage px and back.
+/// A ring that grows 6 px out from under a mic's dot of `size` stage px and back.
 pub fn ident_ring(m: StageMetrics, color: rune::Color, size: f32) -> El {
     let ring = el()
         .key("ident")
@@ -193,7 +193,7 @@ pub fn levelling(e: El, seconds: f32) -> El {
     }
 }
 
-/// The height of one bar of an equaliser (`encl-eq`, `encg-eq`), 0.35 to 1 and back in `seconds`, `ahead` into its beat.
+/// The height of one bar of an equaliser, 0.35 to 1 and back in `seconds`, `ahead` into its beat.
 pub fn eq_bar(now: f64, seconds: f64, ahead: f64) -> f32 {
     let p = ((now + ahead) / seconds).rem_euclid(1.0);
     let half = if p < 0.5 { p * 2.0 } else { 2.0 - p * 2.0 };

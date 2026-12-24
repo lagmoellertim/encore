@@ -1,5 +1,5 @@
-//! Get Ready: a Rune port of `components/get-ready/GetReadyView.tsx` (GetReadyCard, the parts and their singer
-//! rows, the bench with Start) and `get-ready.css`, px at 1920×1080, on the song stage frame.
+//! Get Ready: the song's card, the parts with their singer rows, and the bench with Start, on the song stage frame.
+//! Px at 1920×1080.
 
 use crate::app::EncoreApp;
 use crate::backend::get_ready_data::{mic_color_name, mic_ready, GetReadyData};
@@ -489,7 +489,7 @@ fn open_change_mic(app: &mut EncoreApp, mic: u32) {
     });
 }
 
-/// A free mic is taken; a mic someone sings on swaps, so the two singers trade mics (`slotMics.ts`).
+/// A free mic is taken; a mic someone sings on swaps, so the two singers trade mics.
 fn with_changed_mic(slots: &[GetReadySlot], from: u32, to: u32) -> Vec<GetReadySlot> {
     let mut v = slots.to_vec();
     for s in &mut v {
@@ -850,7 +850,7 @@ fn key_label(v: i32) -> String {
     }
 }
 
-/// `.enck-step` in ink on the card: a 40 px circle with − or +.
+/// A step button in ink on the card: a 40 px circle with − or +.
 fn step_btn(
     m: StageMetrics,
     label: &str,
@@ -1050,7 +1050,7 @@ fn hover_focus(a: &mut EncoreApp, at: GrFocus) {
     }
 }
 
-/// `.encg-setting`: a pill row on the card with its label and control; ringed when focused, the control ringed
+/// A pill row on the card with its label and control; ringed when focused, the control ringed
 /// while it is adjusted.
 fn setting_row(
     m: StageMetrics,
@@ -1412,7 +1412,7 @@ fn mic_tag(
     d
 }
 
-/// The row a dragged one left behind, where it will land (`.encg-row.is-gap`).
+/// The row a dragged one left behind, where it will land.
 fn gap_row(m: StageMetrics, mcol: Color) -> El {
     el().key("gr_gap")
         .w_full()
@@ -1933,7 +1933,7 @@ fn singers(
                 ),
         );
     }
-    // The start glyph: a dark pill with the legend (`.encg-start .enc-glyph`)
+    // The start glyph: a dark pill with the legend
     let glyph_label = input.glyph_name(crate::input::GlyphAction::Menu);
     let start_glyph = el()
         .h(m.px(34.0))
@@ -1995,7 +1995,7 @@ pub fn render(
     event_name: Option<&str>,
     parts: Parts,
 ) -> El {
-    // The mouse shows no rings here (get-ready.css)
+    // The mouse shows no rings here
     let show_focus = st.held.is_none() && input.show_focus_ring();
     let steps = {
         let rule = || el().size(m.px(28.0), m.px(2.0)).fill(tokens::rule());

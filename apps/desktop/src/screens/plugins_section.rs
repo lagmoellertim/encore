@@ -1,5 +1,4 @@
-//! Settings › Plugins: `usePluginsSection.tsx` (rows, moves, questions), `PluginsSection.tsx` and
-//! `PluginPageView.tsx`, with the kit's plugin pieces (`plugins.tsx`, `plugins.css`).
+//! Settings › Plugins: the rows, a plugin's page, moving the order, and the questions before something is removed.
 
 use crate::app::EncoreApp;
 use crate::backend::commands;

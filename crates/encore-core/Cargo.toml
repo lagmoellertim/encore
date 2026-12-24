@@ -11,4 +11,3 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-approx = "0.5"

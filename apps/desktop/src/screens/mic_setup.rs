@@ -1,5 +1,4 @@
-//! The mic dialogs of Settings › Mics: `InputChooserView.tsx` (Add a mic, Change input, Find by singing) and
-//! `CalibrateLatencyView.tsx`, with their containers `useInputChooserData.ts` and `useLatencyCalibration.ts`.
+//! The mic dialogs of Settings › Mics: Add a mic, Change input, Find by singing, and measuring the latency.
 
 use crate::app::EncoreApp;
 use crate::backend::calibration::DeviceCalibrationResult;
@@ -184,12 +183,9 @@ impl Chooser {
             self.device = None;
             return;
         };
-        let dev = self
-            .devices
-            .iter()
-            .find(|d| d.id == id)
-            .cloned()
-            .expect("an eligible interface");
+        let Some(dev) = self.devices.iter().find(|d| d.id == id).cloned() else {
+            return;
+        };
         let own = self
             .target
             .as_ref()
@@ -723,7 +719,7 @@ fn sing_row(m: StageMetrics, input: &InputState, c: &Chooser, now: f64, still: b
             .radius(R_PILL)
             .fill(tokens::accent());
         if !still {
-            // enck-sing-breathe: 1.6 s, the shadow grows to 14 px and fades by the middle
+            // It breathes: in 1.6 s the shadow grows to 14 px and fades by the middle
             let p = (now / 1.6).fract() as f32;
             let e = 0.5 - 0.5 * (p * std::f32::consts::TAU).cos();
             ring = ring.outline(m.px(14.0 * e), 0.0, hexa("#f04c28", 0.35 * (1.0 - e)));

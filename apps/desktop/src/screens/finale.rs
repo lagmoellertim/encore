@@ -1,6 +1,5 @@
-//! The singing screen's sparkles: a port of `finale.ts`, `FinaleSparkles.tsx`, `SingHud.tsx`'s gold pop and the hit
-//! particles of `HighwayCanvas.tsx`. Everything is a pure function of the time since it started and a seed, so nothing
-//! is kept per sparkle.
+//! The singing screen's sparkles: the finale, the pop of a gold note and what flies off a hit. Everything is a pure
+//! function of the time since it started and a seed, so nothing is kept per sparkle.
 
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{hex, hexa, with_alpha};

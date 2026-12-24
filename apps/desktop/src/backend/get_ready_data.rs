@@ -1,4 +1,4 @@
-//! What Get Ready loads for a song, as `components/get-ready/GetReadyScreen.tsx` does: the parts and slots
+//! What Get Ready loads for a song: the parts and slots
 //! (`get_ready_setup`), the mics, the name list and emojis, and whether the guide vocal can change.
 
 use super::commands;

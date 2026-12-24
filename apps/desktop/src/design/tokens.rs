@@ -1,11 +1,11 @@
-//! Exact Encore design tokens (ported 1:1 from `design-system/encore/encore.css`, `mics.ts`, and `song.ts`).
+//! Encore's design tokens: its colours, type and the sizes everything is made of.
 
 use rune::tok::{Family, OpticalSize, TextStyle};
 use rune::Color;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-/// Converts sRGB hex `#RRGGBB` to a Rune linear `Color` using Rune's exact parser.
+/// Converts sRGB hex `#RRGGBB` to a Rune linear `Color` using Rune's parser.
 pub fn hex(s: &str) -> Color {
     rune::hex(s).unwrap_or(WHITE)
 }
@@ -21,7 +21,7 @@ pub fn with_alpha(mut c: Color, alpha: f32) -> Color {
     c
 }
 
-// Ground and ink (`encore.css`)
+// Ground and ink
 pub const STAGE_HEX: &str = "#14110f";
 pub const INK_HEX: &str = "#14110f";
 pub const IVORY_HEX: &str = "#f4efe6";
@@ -38,7 +38,7 @@ pub const TEXT_4_HEX: &str = "#8c847a";
 pub const TEXT_OFF_HEX: &str = "#5e5750";
 pub const LINE_HEX: &str = "#6e675f";
 pub const RULE_HEX: &str = "#2e2925";
-pub const GREEN_HEX: &str = "#3ecf8e"; // exact event/live green from library.css & results.css
+pub const GREEN_HEX: &str = "#3ecf8e"; // an event that is on
 
 pub const WHITE: Color = Color {
     r: 1.0,
@@ -114,7 +114,7 @@ pub fn on_song_faint() -> Color {
     hexa(INK_HEX, 0.20)
 }
 
-/// Exact 36 mic colours from `design-system/encore/mics.ts`.
+/// The 36 mic colours.
 pub const MIC_PALETTE: &[(&str, &str)] = &[
     ("red", "#FF6B4A"),
     ("blue", "#4C7DFF"),
@@ -184,7 +184,7 @@ pub fn mic_color_name(color: &str) -> String {
     }
 }
 
-// ─── Exact OKLCH song card colour lifter (1:1 port of `design-system/encore/song.ts`) ─────────
+// ─── The colour of a song's card, lifted in OKLCH ─────────
 
 fn to_linear(v: f64) -> f64 {
     if v <= 0.04045 {
@@ -246,7 +246,7 @@ fn lift_color_hex(input: &str) -> Option<String> {
     None
 }
 
-/// Exact lifted card colour for a song's `screen_color` (falls back to ivory `#F4EFE6`).
+/// The lifted card colour for a song's `screen_color` (falls back to ivory `#F4EFE6`).
 pub fn card_color_hex(screen_color: Option<&str>) -> String {
     static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let Some(c) = screen_color.filter(|s| !s.trim().is_empty()) else {
@@ -319,13 +319,13 @@ pub fn display_tracked(size: f32, weight: f32, tracking_em: f32) -> TextStyle {
         tracking: tracking_em * size,
         variations: "",
         features: "",
-        // The opsz file is loaded (`@fontsource-variable/bricolage-grotesque/opsz.css`), sized auto at the CSS size.
+        // The opsz file is loaded, sized auto at the CSS size.
         optical_size: OpticalSize::Fixed(css_px(size).clamp(12.0, 96.0)),
         italic: false,
     }
 }
 
-/// `.enck-overline`-style caps label: Inter 700, `letter-spacing: 0.08em`.
+/// A label in caps: Inter 700, `letter-spacing: 0.08em`.
 pub fn overline(size: f32) -> TextStyle {
     TextStyle {
         tracking: 0.08 * size,

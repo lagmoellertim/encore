@@ -1,5 +1,5 @@
-//! The parts a song from a source shows in the Library: a Rune port of `design-system/encore/store.tsx` (StoreCard,
-//! Stars, NoCover, StateBadge), `arriving.tsx` (the ring, the Downloads chip) and `VersionsOverlay`.
+//! The parts a song from a source shows in the Library: its card with the stars and the state, the ring while it
+//! arrives, the Downloads chip and the list of versions.
 
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
@@ -146,7 +146,7 @@ pub fn state_badge(m: StageMetrics, state: DownloadState) -> El {
     )
 }
 
-/// An arc from the top, clockwise, over a faint full ring (`.enck-ring-track`, `.enck-ring-fill`). `r` and `stroke`
+/// An arc from the top, clockwise, over a faint full ring. `r` and `stroke`
 /// are in the `view` box, drawn at `size` px.
 pub fn ring(m: StageMetrics, size: f32, view: f32, r: f32, stroke: f32, part: f32) -> El {
     let c = view / 2.0;

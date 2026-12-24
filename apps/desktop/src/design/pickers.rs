@@ -1,5 +1,5 @@
-//! Picking who sings (`names.tsx`, `emojiPicker.tsx`): the name picker Get Ready and Results share, Which mic? and a
-//! player's emoji. While one is open it has the input.
+//! Picking who sings: the name picker Get Ready and Results share, Which mic? and a player's emoji. While one is open it
+//! has the input.
 
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
@@ -106,7 +106,7 @@ pub enum Picker {
 
 /* ---------------- Moving ---------------- */
 
-/// A step through a row of actions above a grid (`namesGrid.ts` moveNames).
+/// A step through a row of actions above a grid.
 pub fn move_names(
     at: usize,
     dir: Direction,
@@ -685,7 +685,7 @@ fn typing_hints(m: StageMetrics, input: &InputState, back: &str) -> El {
     }
 }
 
-/// `.enck-names-field`: the text as typed, with the field itself on a keyboard.
+/// The text as typed, with the field itself on a keyboard.
 fn field(
     m: StageMetrics,
     input: &InputState,

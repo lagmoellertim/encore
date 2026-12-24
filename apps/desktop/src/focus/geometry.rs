@@ -136,7 +136,7 @@ pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Dire
     primary_gap + ortho_gap * 2.5 + ortho_center_diff
 }
 
-/// `nearestInDirection` (geometry.ts): the closest candidate wholly on that side. Up and down stay in the group they
+/// `nearestInDirection`: the closest candidate wholly on that side. Up and down stay in the group they
 /// start in; left and right cross groups. Falls back to the centre distance when nothing scores.
 pub fn nearest_in_direction<T: Clone>(
     from: FocusRect,

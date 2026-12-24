@@ -1,5 +1,4 @@
-//! Results: a Rune port of `components/results/ResultsView.tsx` (SingerRow, the standings, the bench), `SongCard.tsx`,
-//! `ScoreChart.tsx` / `scoreChartMath.ts` and `results.css`, px at 1920×1080, on the real session result.
+//! Results: the singers' rows, the standings, the bench, the song's card and the score chart. Px at 1920×1080.
 
 use crate::app::EncoreApp;
 use crate::backend::get_ready_data::mic_color_name;
@@ -24,7 +23,6 @@ use std::collections::HashMap;
 const COLUMNS: usize = 140;
 const SMOOTH: usize = 4;
 
-/// 1:1 port of `scoreChartMath.ts:sampleSeries`.
 pub fn sample_series(points: &[(f64, u32)], duration_ms: f64, final_score: u32) -> Vec<f32> {
     let dur = duration_ms.max(1.0);
     let mut raw = Vec::with_capacity(COLUMNS + 1);
@@ -56,7 +54,6 @@ pub fn sample_series(points: &[(f64, u32)], duration_ms: f64, final_score: u32) 
     out
 }
 
-/// 1:1 port of `scoreChartMath.ts:scaleTop`.
 pub fn scale_top(best: u32) -> u32 {
     for step in [1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000] {
         if step as f32 >= best as f32 * 1.06 {
@@ -335,7 +332,7 @@ pub fn bezier(x: f32, c: [f32; 4]) -> f32 {
     f((lo + hi) / 2.0, c[1], c[3])
 }
 
-/// `--enc-ease-out`, from 0 to 1 over `dur` seconds after `delay`.
+/// Encore's ease-out, from 0 to 1 over `dur` seconds after `delay`.
 pub fn ease_out(since: f64, delay: f64, dur: f64) -> f32 {
     let x = ((since - delay) / dur).clamp(0.0, 1.0) as f32;
     if x >= 1.0 {
@@ -735,8 +732,8 @@ pub fn poll(app: &mut EncoreApp) -> bool {
 
 /* ---------------- The debug round ---------------- */
 
-/// The hidden debug end screen (Ctrl+Shift+E; with Alt, twelve singers): a made-up round on a random song
-/// (`resultsDebug.ts`), so Results can be looked at without singing. Nothing of it is saved.
+/// The hidden debug end screen (Ctrl+Shift+E; with Alt, twelve singers): a made-up round on a random song,
+/// so Results can be looked at without singing. Nothing of it is saved.
 pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
     if app.songs.is_empty() || matches!(app.shell.route, crate::shell::ScreenRoute::Sing { .. }) {
         return;
@@ -1255,7 +1252,7 @@ struct RowLive {
     rise: f32,
 }
 
-/// One singer's row: the content twice, on the dark row and in ink on the mic's colour up to the score (`.encr-row`).
+/// One singer's row: the content twice, on the dark row and in ink on the mic's colour up to the score.
 #[allow(clippy::too_many_arguments)]
 fn singer_row(
     m: StageMetrics,
@@ -1561,7 +1558,7 @@ fn button(
     }
 }
 
-/// The score chart (`ScoreChart.tsx`): a line per singer that grows behind the sweep, each with a head that carries
+/// The score chart: a line per singer that grows behind the sweep, each with a head that carries
 /// its score up; at the end the heads settle on the final scores and their names.
 fn chart(m: StageMetrics, st: &ResultsState, rows: &[ResRow], w: f32, h: f32) -> El {
     const LEFT: f32 = 64.0;

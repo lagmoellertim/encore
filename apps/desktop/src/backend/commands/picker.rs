@@ -94,7 +94,7 @@ pub fn size_label(bytes: u64) -> String {
 }
 
 /// A Windows drive: "<label> (D:)", or "Local Disk (C:)" without a label.
-#[allow(dead_code)]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn windows_drive_name(label: Option<&str>, letter: char) -> String {
     let letter = letter.to_ascii_uppercase();
     match label.map(str::trim).filter(|l| !l.is_empty()) {
@@ -105,7 +105,7 @@ pub fn windows_drive_name(label: Option<&str>, letter: char) -> String {
 
 /// A Linux or macOS drive: its volume label; else "System" for the system drive, "SD card" for an
 /// `mmcblk*` device, or "<size> drive".
-#[allow(dead_code)]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn unix_drive_name(
     label: Option<&str>,
     device: Option<&str>,
@@ -430,7 +430,7 @@ pub fn linux_label(
 /// The Linux drives: `/` first, then the other mounts in mount order. `space` measures a path;
 /// the system drive is measured at `system_space_path` (the partition Home is on, since that is
 /// where songs go), its path stays `/`.
-#[allow(dead_code)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn linux_drive_list(
     mounts_text: &str,
     user: &str,
@@ -463,7 +463,7 @@ pub fn linux_drive_list(
 /// The macOS drives: the startup volume at `/` (named as the system shows it), then `/Volumes/*`
 /// but the startup volume. `volumes` is each `/Volumes` folder's name and whether it is the
 /// startup volume (a link to `/`).
-#[allow(dead_code)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn mac_drive_list(
     volumes: &[(String, bool)],
     space: &dyn Fn(&str) -> Option<PickerSpace>,
@@ -491,7 +491,7 @@ pub fn mac_drive_list(
 
 /// The Windows drives: the system drive first, then the other drive letters in order. `letters`
 /// is each fixed or removable drive's letter and volume label.
-#[allow(dead_code)]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn windows_drive_list(
     system_letter: char,
     letters: &[(char, Option<String>)],

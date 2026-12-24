@@ -1,5 +1,4 @@
-//! The moves between screens: a port of `shell/RouteTransition.tsx`, `encore.css` (`.enc-screen-in`, `.enc-leaving`),
-//! `song-stage.css` (Library ↔ Get Ready) and `ready-to-sing.css` / `useReadyToSingFlight.ts` (Get Ready → Sing).
+//! The moves between screens; Library ↔ Get Ready and Get Ready → Sing have their own.
 //! The screen being left is drawn once more for the length of the move, inert. Reduce motion skips all of it.
 
 use crate::app::EncoreApp;

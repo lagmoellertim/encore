@@ -22,12 +22,12 @@ use std::time::{Duration, Instant};
 
 /// How long the first frame waits for the bars measured before: usually Get Ready has done it, and the answer is kept.
 const BARS_KEPT: Duration = Duration::from_millis(300);
-/// How long the video shows whole while its keyframes are measured, before its bars are taken from what plays instead
-/// (`BAR_SCAN_WAIT_MS` in VideoBackdrop.tsx).
+/// How long the video shows whole while its keyframes are measured, before its bars are taken from what plays
+/// instead.
 const BARS_WAIT: Duration = Duration::from_secs(3);
 /// How often a frame that plays is checked for bars.
 const BARS_CHECK: Duration = Duration::from_millis(400);
-/// Bars thinner than this share are left alone (`BAR_MIN` in videoBackdropUtils.ts).
+/// Bars thinner than this share are left alone.
 const BAR_MIN: f64 = 0.01;
 
 /// Where the measuring runs: a scan is shared by all who wait for it, so it can't end with one of them.
@@ -37,8 +37,8 @@ pub fn set_runtime(handle: tokio::runtime::Handle) {
     let _ = RUNTIME.set(handle);
 }
 
-/// The bars baked into a video (`barsRef` in VideoBackdrop.tsx): measured from its keyframes, then from what plays,
-/// which only ever makes them thinner. A dark scene that looked like a bar lights up sooner or later.
+/// The bars baked into a video: measured from its keyframes, then from what plays, which only ever makes them thinner.
+/// A dark scene that looked like a bar lights up sooner or later.
 struct Bars {
     known: SeenBars,
     scan: Option<mpsc::Receiver<Option<FrameBars>>>,
@@ -438,7 +438,7 @@ impl Drop for FfmpegVideoStream {
     }
 }
 
-/// Where a video lies on the screen, in the screen's units (`computeFittedVideoGeometry` in videoBackdropUtils.ts).
+/// Where a video lies on the screen, in the screen's units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fitted {
     pub x: f32,
@@ -475,7 +475,7 @@ fn fit_video(screen: (f32, f32), video: (u32, u32)) -> Fitted {
 const SOFT_W: usize = 160;
 const SOFT_H: usize = 90;
 
-/// The soft blur of the web version (design-system/softBlur.ts): the frames drawn small and blended over about a
+/// The soft blur around a video: the frames drawn small and blended over about a
 /// second, then blurred, dimmed to 55 % and with 120 % colour.
 #[derive(Default)]
 struct SoftBlur {

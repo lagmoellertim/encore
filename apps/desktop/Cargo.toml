@@ -86,7 +86,6 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 minisign-verify = "0.3"
 tokio = { workspace = true }
 crossbeam-channel = "0.5"
-anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

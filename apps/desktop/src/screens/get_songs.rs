@@ -1,5 +1,4 @@
-//! Get Songs screen — pixel-exact Rune port of `GetSongsView.tsx` + `get-songs.css`,
-//! wired straight into real `AppBackend` (`DownloadManager` + `SourceManager`).
+//! Get Songs: finding songs on the sources and downloading them, with the `SourceManager` and `DownloadManager`.
 
 use crate::app::EncoreApp;
 use crate::backend::{DownloadItem, StoreSongItem};

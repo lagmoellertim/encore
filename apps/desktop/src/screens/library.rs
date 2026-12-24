@@ -1,5 +1,4 @@
-//! Library screen: a Rune port of `components/library/LibraryView.tsx`, `CoverShelf.tsx`, `SongCard.tsx`,
-//! `PreviewLane.tsx` and `library.css` (px at 1920×1080), on the song stage frame (`song-stage.css` `.encf`).
+//! The Library: the shelf of covers, the song's card and the row of actions, on the song stage frame. Px at 1920×1080.
 
 use crate::app::EncoreApp;
 use crate::backend::shelves::{sorts_for, CardDetail, Section, DEFAULT_SHELVES, DOWNLOADS_SHELF};
@@ -29,7 +28,7 @@ use std::collections::HashMap;
 pub const COLS: usize = 7;
 const COL_GAP: f32 = 20.0;
 const ROW_GAP: f32 = 26.0;
-/// The body's width: the stage less its sides (96 + 96) and the card with its gap (`.encf-body.is-lib` right 496).
+/// The body's width: the stage less its sides (96 + 96) and the card with its gap.
 pub fn body_w() -> f32 {
     stage_w() - 192.0 - 496.0
 }
@@ -124,7 +123,7 @@ pub enum Target {
     Job(DownloadJob),
 }
 
-/// `--enc-ease-out`: cubic-bezier(0.2, 0.8, 0.2, 1).
+/// Encore's ease-out: cubic-bezier(0.2, 0.8, 0.2, 1).
 pub fn ease_out(p: f32) -> f32 {
     if p <= 0.0 || p >= 1.0 {
         return p.clamp(0.0, 1.0);
@@ -972,7 +971,7 @@ fn check_icon(m: StageMetrics, color: Color) -> El {
     .size(m.px(18.0), m.px(18.0))
 }
 
-/// `.enck-dropdown`: a list of options, the chosen one checked, the focused one ivory.
+/// A list of options, the chosen one checked, the focused one ivory.
 fn dropdown(
     m: StageMetrics,
     label: Option<&str>,
@@ -1169,7 +1168,6 @@ fn song_card(
         pos_ms,
     );
 
-    // .encl-facts
     let difficulty = detail.map(|d| d.difficulty).unwrap_or(0);
     let mut dots = row().gap(m.px(5.0)).center_y().h(m.px(22.0));
     for n in 1..=5u8 {
@@ -1232,7 +1230,7 @@ fn song_card(
         ))
         .child(fact("Your best", best_el));
 
-    // .encl-actions: Sing (the badge in the song's colour) and Favorite
+    // The actions: Sing (the badge in the song's colour) and Favorite
     let is_key = input.glyph_is_key();
     let badge = confirm_badge(m, input, bg);
     let sing = row()
@@ -1265,7 +1263,7 @@ fn song_card(
     let fav = row()
         .key("lib_fav")
         .h(m.px(64.0))
-        // CSS padding 12 / 20, and the 2 px border inside it
+        // Padding 12 / 20, and the 2 px border inside it
         .pl(m.px(14.0))
         .pr(m.px(22.0))
         .radius(R_PILL)
@@ -1304,7 +1302,7 @@ fn song_card(
         .child(row().w_full().gap(m.px(12.0)).child(sing).child(fav))
 }
 
-/// `.encl-previewing`: the pill on the cover while its sample plays.
+/// The pill on the cover while its sample plays.
 pub fn previewing_pill(m: StageMetrics, bg: Color, label: &str, now: f64) -> El {
     // Each bar bounces on its own beat; still, they rest at 8, 14 and 10 px
     let bar = |rest: f32, seconds: f64, ahead: f64| {
@@ -1341,7 +1339,7 @@ pub fn previewing_pill(m: StageMetrics, bg: Color, label: &str, now: f64) -> El 
         .pin(Some(m.px(14.0)), None, None, Some(m.px(14.0)))
 }
 
-/// `.encl-meta-line`: genre · year · length.
+/// Genre · year · length.
 pub fn meta_line(m: StageMetrics, parts: &[String]) -> El {
     let font = ls(body(m.px(14.0), 700.0), 0.06);
     let mut meta = row().gap(m.px(10.0));
@@ -1359,7 +1357,7 @@ pub fn meta_line(m: StageMetrics, parts: &[String]) -> El {
     meta
 }
 
-/// `.encl-sing-badge`: the confirm button's legend straight on the song-coloured disc or pill.
+/// The confirm button's legend straight on the song-coloured disc or pill.
 pub fn confirm_badge(m: StageMetrics, input: &InputState, bg: Color) -> El {
     let label = input.glyph_name(crate::input::GlyphAction::Confirm);
     let face = !input.glyph_is_key() && crate::input::router::FACE_GLYPHS.contains(&label);
@@ -1392,7 +1390,7 @@ pub fn group_thousands(n: u64) -> String {
     out
 }
 
-/// `.encl-rail`: the letters of an A–Z sort; those with songs jump there, the focused song's lit in its colour.
+/// The letters of an A–Z sort; those with songs jump there, the focused song's lit in its colour.
 fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -> El {
     let cur = lib
         .sections
@@ -1448,7 +1446,7 @@ fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -
     rail
 }
 
-/// One cover of the shelf (`.encl-tile`), with its ring while the song is on its way.
+/// One cover of the shelf, with its ring while the song is on its way.
 fn tile(
     m: StageMetrics,
     app: &EncoreApp,
@@ -1580,7 +1578,7 @@ fn tile(
         )
 }
 
-/// `.encl-event`: the event running now; a press opens its scores.
+/// The event running now; a press opens its scores.
 fn event_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
     let id = id.to_string();
     row()
@@ -1749,7 +1747,7 @@ fn sort_button(m: StageMetrics, lib: &LibraryState) -> El {
     row()
         .key("lib_sort")
         .h(m.px(40.0))
-        // CSS padding 16 / 12, and the 2 px border inside it
+        // Padding 16 / 12, and the 2 px border inside it
         .pl(m.px(18.0))
         .pr(m.px(14.0))
         .radius(R_PILL)
@@ -1943,7 +1941,7 @@ fn song_menu(
     Some(list.pin(px(l), px(t), px(r), px(b)))
 }
 
-/// One piece of the song stage in its place (`.encf-layer`, `.encf-body`, `.encf-face`), moved and faded while the
+/// One piece of the song stage in its place, moved and faded while the
 /// Library and Get Ready change over. A piece that isn't shown keeps its place.
 pub fn stage_part(m: StageMetrics, place: El, piece: El, opacity: f32, x: f32) -> El {
     if opacity <= 0.0 {
