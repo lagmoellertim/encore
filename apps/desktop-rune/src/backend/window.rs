@@ -146,7 +146,9 @@ fn dress() -> bool {
         unsafe {
             let mut owner = 0;
             GetWindowThreadProcessId(window, &mut owner);
-            if owner == GetCurrentProcessId() && IsWindowVisible(window) != 0 {
+            // Rune's helper window counts as visible too, but has no title bar
+            let titled = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+            if owner == GetCurrentProcessId() && IsWindowVisible(window) != 0 && titled {
                 let program = GetModuleHandleW(std::ptr::null());
                 for (kind, width, height) in [(ICON_SMALL, SM_CXSMICON, SM_CYSMICON), (ICON_BIG, SM_CXICON, SM_CYICON)] {
                     let icon = LoadImageW(program, 1 as _, IMAGE_ICON, GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED);
