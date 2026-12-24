@@ -1834,8 +1834,15 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
     let mut grid = col().gap(m.px(ROW_GAP)).w_full();
     for r in first_row..last_row {
         let mut line = row().key(format!("row_{r}")).gap(m.px(COL_GAP)).w_full();
-        for k in r * COLS..((r + 1) * COLS).min(total) {
-            if let Some(s) = app.songs.get(lib.order[k]) {
+        for (k, &at) in lib
+            .order
+            .iter()
+            .enumerate()
+            .take(total)
+            .skip(r * COLS)
+            .take(COLS)
+        {
+            if let Some(s) = app.songs.get(at) {
                 line = line.child(tile(m, app, s, k, tw, still));
             }
         }
