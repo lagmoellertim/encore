@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import wave
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,12 +97,23 @@ def out(request: pytest.FixtureRequest) -> Path:
     return folder
 
 
+def copy_recording(to: Path, silence: int) -> None:
+    """With seconds of silence at the end."""
+    with wave.open(str(RECORDING)) as recording, wave.open(str(to), "wb") as copy:
+        copy.setparams(recording.getparams())
+        copy.writeframes(recording.readframes(recording.getnframes()))
+        copy.writeframes(
+            bytes(silence * recording.getframerate() * recording.getsampwidth() * recording.getnchannels())
+        )
+
+
 @pytest.fixture
-def add_song(work: Path) -> Callable[[str], None]:
+def add_song(tested: Tested, work: Path) -> Callable[[str], None]:
     def add(title: str) -> None:
         folder = work / "songs" / f"Encore Stars - {title}"
         folder.mkdir(parents=True)
-        shutil.copy(RECORDING, folder / "audio.wav")
+        # One picture can take 12 s without a graphics card, and the song has to last longer than that
+        copy_recording(folder / "audio.wav", 25 if tested.patience > 1 else 0)
         shutil.copy(HERE / "fixtures/red-blue.mp4", folder / "video.mp4")
         # The same notes and words would be the same song
         words = CHART.format(title=title).replace("NoteA", title.replace(" ", ""))
