@@ -18,7 +18,7 @@ debug-tools = ["rune/devtools", "rune/headless", "rune/tooling"]
 fake-model = ["encore-stems/fake-model"]
 
 [dependencies]
-# Native GPU UI framework — zero webview, zero Tauri, zero GStreamer / AVFoundation / MediaFoundation.
+# The UI framework: native, drawn on the graphics card
 # `native-surface` keeps GPU NV12 video presentation without pulling in `rune-media-av`.
 rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = [
     "a11y-tree",
@@ -62,7 +62,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7
     "x11",
 ] }
 
-# Encore pure-Rust core crates (100% Tauri-free)
+# Encore's own crates
 encore-core = { path = "../../crates/encore-core" }
 encore-audio = { path = "../../crates/encore-audio" }
 encore-store = { path = "../../crates/encore-store" }

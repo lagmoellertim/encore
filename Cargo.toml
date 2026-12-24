@@ -8,7 +8,7 @@ members = [
     "crates/encore-stems",
     "crates/encore-plugins/test-plugins/echo",
     "crates/encore-plugins/test-plugins/fake-source",
-    "apps/desktop-rune",
+    "apps/desktop",
 ]
 resolver = "2"
 

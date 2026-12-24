@@ -137,8 +137,8 @@ fn wall_covers_kept(songs: &[LibrarySongItem]) -> std::rc::Rc<Vec<String>> {
     })
 }
 
-/// Debug builds: `ENCORE_FREEZE_ANIMATIONS=1` holds looping animations at their start, as a hidden webview does, so
-/// screenshots compare with the Tauri app's headless ones.
+/// Debug builds: `ENCORE_FREEZE_ANIMATIONS=1` holds looping animations at their start, so
+/// pictures of the app can be compared.
 pub fn frozen_for_tests() -> bool {
     cfg!(debug_assertions) && std::env::var_os("ENCORE_FREEZE_ANIMATIONS").is_some()
 }

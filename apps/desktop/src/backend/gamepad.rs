@@ -67,7 +67,7 @@ pub struct PadInputEvent {
     pub pressed: bool,
     pub value: f32,
     /// Family of the pad that sent this, because glyphs follow the last pad used. `pad_devices`
-    /// can't tell the frontend that: its first event fires before the webview is listening.
+    /// doesn't tell which that was.
     pub family: PadFamily,
 }
 

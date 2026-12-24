@@ -1,4 +1,4 @@
-//! Tauri commands and events for vocal splitting.
+//! Commands and events for vocal splitting.
 //!
 //! Provides `stems_overview`, `stems_choose_model`, `stems_download_model`, `stems_cancel_model`,
 //! `stems_remove_model`, `stems_use_model`, `stems_test_speed`, `stems_split_song`,

@@ -91,7 +91,7 @@ pub struct RuntimeFlags {
     pub headless: bool,
     pub muted: bool,
 }
-#[allow(clippy::too_many_arguments)] // Tauri IPC command parameters.
+#[allow(clippy::too_many_arguments)]
 pub async fn start_media_playback_inner(
     app: &AppHandle,
     state: &AppState,
@@ -180,7 +180,7 @@ pub async fn start_media_playback_inner(
         guide_vocal,
     })
 }
-#[allow(clippy::too_many_arguments)] // Tauri IPC command parameters.
+#[allow(clippy::too_many_arguments)]
 pub async fn start_media_playback(
     app: AppHandle,
     state: &AppState,

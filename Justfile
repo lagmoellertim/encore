@@ -128,7 +128,7 @@ dmg: build
 flatpak: onnxruntime
     node scripts/build-flatpak.ts
 
-# Regenerate the licence list Settings › About › Licences shows (apps/desktop-rune/about/licences.json)
+# Regenerate the licence list Settings › About › Licences shows (apps/desktop/about/licences.json)
 [group('build')]
 licences:
     cargo fetch --locked

@@ -1,4 +1,4 @@
-//! Tauri-free Encore application backend wired straight into Rune.
+//! Encore's backend, wired straight into the UI.
 
 pub mod about;
 pub mod calibration;
@@ -309,7 +309,7 @@ impl AppBackend {
         rt.spawn(std::sync::Arc::clone(&updates).watch());
         let gamepad = Some(GamepadService::start(events.clone()));
 
-        // Background tasks mirroring src-tauri/src/lib.rs
+        // Background tasks
         let bg_handle = events.clone();
         rt.spawn(async move {
             commands::library::run_background_scan(bg_handle).await;
@@ -1120,7 +1120,7 @@ impl AppBackend {
         let _ = updates::open_path(folder);
     }
 
-    // ---- Settings (SettingsScreen's IPC): the same commands the Tauri screen calls.
+    // ---- Settings
 
     pub fn settings_mics(&self) -> Vec<mics::Mic> {
         self.app_state

@@ -1,4 +1,4 @@
-//! 1:1 Rust port of `apps/desktop/src/shell/stateMachine.ts` and `shell/types.ts`.
+//! Which screen shows, and the moves between them.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TabRoute {

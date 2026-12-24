@@ -1,4 +1,4 @@
-/* Encore's own tokens (apps/desktop/src/design-system/encore/encore.css), sized for a web page. */
+/* Encore's own tokens (apps/desktop/src/design/tokens.rs), sized for a web page. */
 @font-face {
   font-family: 'Bricolage Grotesque Variable';
   src: url('assets/fonts/bricolage-grotesque-latin-opsz-normal.woff2') format('woff2-variations');

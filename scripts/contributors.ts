@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Writes apps/desktop-rune/about/contributors.json, the Contributors list of Settings › About ›
+ * Writes apps/desktop/about/contributors.json, the Contributors list of Settings › About ›
  * Credits: the GitHub usernames of everyone with a commit in the repository, without bots and the
  * people already under "Made by" (credits.json). GitHub gives a username for every contributor; a
  * display name is optional, so the list is usernames.
@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const repo = process.argv[2] ?? 'lagmoellertim/encore';
-const DIR = 'apps/desktop-rune/about';
+const DIR = 'apps/desktop/about';
 
 const credits = JSON.parse(readFileSync(`${DIR}/credits.json`, 'utf8')) as { made_by_logins: string[] };
 const skip = new Set(credits.made_by_logins.map((l) => l.toLowerCase()));

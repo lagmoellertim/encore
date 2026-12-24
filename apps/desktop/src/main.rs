@@ -1,4 +1,4 @@
-//! Encore native desktop app rendered with Rune — zero Tauri, zero webview, zero GStreamer.
+//! Encore, the desktop app: native Rust, its screens drawn with Rune.
 //! Video decoding uses Encore's own FFmpeg piped as raw NV12 straight into Rune's `NativeSurface`.
 
 // A released Encore opens no console window next to its own

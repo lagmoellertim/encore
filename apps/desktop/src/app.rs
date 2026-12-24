@@ -1704,7 +1704,7 @@ mod tests {
         assert_ne!(after_fav, before_fav);
         assert!(
             rt.state.shell.toasts.is_empty(),
-            "the heart is the only sign, as in the Tauri app"
+            "the heart is the only sign"
         );
 
         // Open Get Ready

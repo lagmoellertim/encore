@@ -389,7 +389,7 @@ jobs:
       - name: Build Flatpak
         run: |
           F=packaging/flatpak
-          ICONS=apps/desktop-rune/icons
+          ICONS=apps/desktop/icons
           tar -xzf "linux-dist/encore-$VERSION-linux-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
           install -m755 "$RUNNER_TEMP/encore/encore" "$F/encore"
           install -m755 "$RUNNER_TEMP/encore/ffmpeg" "$F/ffmpeg"

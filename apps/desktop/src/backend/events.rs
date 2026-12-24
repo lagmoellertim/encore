@@ -18,7 +18,7 @@ use crate::mics::{InputDevicesChangedEvent, MicLevelsEvent, MicPitchEvent, MicsC
 use crate::singing::{SingFrameEvent, SingLineEndEvent, SingScoreEvent};
 use crate::updates::UpdateStatus;
 
-/// Drop-in replacement for `tauri::AppHandle` inside the copied real backend modules.
+/// What the backend modules send their events through.
 pub type AppHandle = AppEvents;
 
 /// Every event flowing from Rust background services (audio, mics, SDL3 gamepads, scanner,
@@ -101,7 +101,7 @@ pub enum ToastKind {
     Error,
 }
 
-/// Replaces `tauri_specta::Event::emit` so real backend modules stay verbatim.
+/// An event of the backend that can be sent to the UI.
 pub trait EmitEvent {
     fn emit(&self, app: &AppEvents) -> Result<(), ()>;
 }
@@ -184,7 +184,7 @@ impl AppEvents {
         }
     }
 
-    /// Mimics `tauri::Manager::state::<AppState>()` for backend background tasks.
+    /// The app's state, for background tasks.
     pub fn state(&self) -> crate::state::AppState {
         self.state
             .lock()

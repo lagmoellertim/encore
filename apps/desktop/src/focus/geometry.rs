@@ -1,4 +1,4 @@
-//! 1:1 Rust port of `apps/desktop/src/focus/geometry.ts` — 2D spatial navigation scoring.
+//! Where the focus goes from here in a direction: scores for the candidates.
 
 use crate::input::Direction;
 
@@ -30,7 +30,6 @@ impl FocusRect {
 }
 
 /// Lower score = better candidate; `f32::INFINITY` if not in the requested direction.
-/// Exact scoring constants from `apps/desktop/src/focus/geometry.ts`.
 pub fn score_candidate(current: FocusRect, candidate: FocusRect, direction: Direction) -> f32 {
     let (primary_gap, ortho_gap, ortho_center_diff) = match direction {
         Direction::Right => {

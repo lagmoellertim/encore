@@ -41,7 +41,7 @@ function main() {
   const rootDir = process.cwd();
   const packagingDir = path.join(rootDir, 'packaging', 'flatpak');
   const releaseBin = path.join(rootDir, 'target', 'release', 'encore');
-  const iconsDir = path.join(rootDir, 'apps/desktop-rune/icons');
+  const iconsDir = path.join(rootDir, 'apps/desktop/icons');
 
   // 1. Ensure release binary exists
   if (!fs.existsSync(releaseBin)) {

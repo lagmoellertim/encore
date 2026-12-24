@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Writes apps/desktop-rune/about/licences.json, the list Settings › About › Licences shows: every
+ * Writes apps/desktop/about/licences.json, the list Settings › About › Licences shows: every
  * component the app is built from, grouped by the licence it is used under, with its copyright line.
  *
  * Usage: node scripts/licences.ts [--check]
@@ -24,9 +24,9 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const ROOT = process.cwd();
-const OUT = join(ROOT, 'apps/desktop-rune/about/licences.json');
-const TEXTS = join(ROOT, 'apps/desktop-rune/about/licences');
-const APP = ['--manifest-path', join(ROOT, 'apps/desktop-rune/Cargo.toml')];
+const OUT = join(ROOT, 'apps/desktop/about/licences.json');
+const TEXTS = join(ROOT, 'apps/desktop/about/licences');
+const APP = ['--manifest-path', join(ROOT, 'apps/desktop/Cargo.toml')];
 const check = process.argv.includes('--check');
 
 interface Component {

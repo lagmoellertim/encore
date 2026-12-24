@@ -18,7 +18,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Starts one Encore and talks to it in two ways: Rune's inspect socket (the screen, keys, mouse, pictures), and
- * lines on its stdin (`apps/desktop-rune/src/debug.rs`: pads, pitches, the state of the backend). The app quits when
+ * lines on its stdin (`apps/desktop/src/debug.rs`: pads, pitches, the state of the backend). The app quits when
  * its stdin closes, so it never outlives this process.
  */
 export class AppController {
@@ -216,7 +216,7 @@ export class AppController {
     if (!this.child) await this.start();
   }
 
-  /** A command of `apps/desktop-rune/src/debug.rs`. */
+  /** A command of `apps/desktop/src/debug.rs`. */
   command<T = any>(cmd: string, args?: Record<string, unknown>, timeoutMs = 30_000): Promise<T> {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {

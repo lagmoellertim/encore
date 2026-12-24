@@ -7,7 +7,7 @@ set -euo pipefail
 BUILD=$1 TOOLS=$2 VERSION=$3 OUT=$4
 IDENTITY=${SIGN_IDENTITY:--}
 HERE=$(cd "$(dirname "$0")" && pwd)
-ICONS=$HERE/../../apps/desktop-rune/icons
+ICONS=$HERE/../../apps/desktop/icons
 APP=$OUT/Encore.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"

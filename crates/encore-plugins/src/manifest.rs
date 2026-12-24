@@ -789,7 +789,7 @@ fn extract_svg_attr(svg: &str, attr: &str) -> Option<f64> {
     num_str.parse().ok()
 }
 
-/// Tools that release builds ship next to the app executable, as Tauri sidecars
+/// Tools that release builds ship next to the app executable
 /// (Platforms doc §3.2), with the environment variable that overrides each.
 /// A plugin command naming one of them runs the app's copy before one on `PATH`.
 pub const BUNDLED_TOOLS: &[(&str, &str)] = &[("uv", "ENCORE_UV")];
@@ -829,7 +829,7 @@ pub fn bundled_tool_candidate(
 
 /// The folders a bundled tool can be in, for an app executable in `exe_dir`: `exe_dir`
 /// itself, in every package (the macOS `.app`, the Windows installer, the AppImage, the Linux
-/// tarball and the Flatpak; Tauri sidecars and copies next to `encore`).
+/// tarball and the Flatpak; copies next to `encore`).
 pub fn bundled_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
     vec![exe_dir.to_path_buf()]
 }

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img alt="Encore logo" src="apps/desktop-rune/icons/128x128@2x.png" width="128"/>
+  <img alt="Encore logo" src="apps/desktop/icons/128x128@2x.png" width="128"/>
   <br/>
   Encore
 </h1>
@@ -138,7 +138,7 @@ Run `just` to list every recipe, and `just ci` to run the checks CI runs.
 
 ```text
 encore/
-├── apps/desktop-rune/   # The app: a native Rust app, its screens drawn with Rune
+├── apps/desktop/   # The app: a native Rust app, its screens drawn with Rune
 ├── crates/
 │   ├── encore-audio/    # Mic capture, playback, video, DSP and key shifting
 │   ├── encore-core/     # UltraStar parser, pitch detection and scoring

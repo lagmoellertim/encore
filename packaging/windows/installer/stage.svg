@@ -28,8 +28,8 @@
   <rect width="497" height="360" fill="#0a0a0a"/>
   <g mask="url(#grain-fade)"><rect width="497" height="360" filter="url(#grain)" opacity="0.16"/></g>
   <g transform="translate(166.5 0)">
-  <!-- the Encore symbol (apps/desktop/src/design-system/encore/assets/encore-symbol.svg),
-       glowing like the main menu's logo (main-menu.css .enm-logo img, scaled to 130px) -->
+  <!-- the Encore symbol (apps/desktop/assets/encore-symbol.svg),
+       glowing like the main menu's logo (scaled to 130px) -->
   <g filter="url(#menu-glow)">
   <svg x="17" y="72" width="130" height="130" viewBox="0 0 512 512" overflow="visible">
   <g transform="translate(21.0, 16.0)">
