@@ -44,7 +44,8 @@ def test_resize(encore: Encore):
 
 
 def test_notes_and_a_lost_output(encore: Encore):
-    assert any(d["id"] == "fake:1" for d in encore.ask("devices"))
+    # A slow sound system tells after the start
+    encore.until("fake mic", lambda: any(d["id"] == "fake:1" for d in encore.ask("devices")))
     encore.ask("pitch", mic=1, midi=69)
     encore.ask("output_loss", lost=True)
     encore.ask("output_loss", lost=False)
