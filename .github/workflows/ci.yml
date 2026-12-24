@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Whatever it goes into: pull requests can build on each other
   pull_request:
-    branches: [main]
 
 env:
   CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/target
