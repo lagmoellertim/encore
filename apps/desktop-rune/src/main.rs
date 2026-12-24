@@ -8,6 +8,8 @@
 
 mod app;
 mod backend;
+#[cfg(all(debug_assertions, feature = "debug-tools"))]
+mod debug;
 mod design;
 mod focus;
 #[cfg(all(debug_assertions, feature = "debug-tools"))]

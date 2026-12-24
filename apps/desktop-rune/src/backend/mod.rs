@@ -231,7 +231,7 @@ impl AppBackend {
         let stems_cache_dir = cache_dir.join("stems");
         let stems_catalog =
             encore_stems::Catalog::embedded().expect("embedded stems catalog must parse");
-        #[cfg(test)]
+        #[cfg(any(test, feature = "fake-model"))]
         let stems_catalog = {
             let mut catalog = stems_catalog;
             catalog.models.push(encore_stems::ModelEntry::fake());

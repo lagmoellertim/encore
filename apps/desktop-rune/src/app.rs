@@ -775,6 +775,8 @@ pub fn init() -> EncoreApp {
 
 pub fn setup(app: &mut EncoreApp, waker: Waker) {
     app.waker = Some(waker.clone());
+    #[cfg(all(debug_assertions, feature = "debug-tools"))]
+    crate::debug::listen(waker.clone());
     app.assets.on_cover(waker.clone());
     app.backend.events.set_waker(waker);
 }
@@ -788,6 +790,8 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         t,
         tx,
     );
+    #[cfg(all(debug_assertions, feature = "debug-tools"))]
+    crate::debug::poll(app);
     let mut dirty = app.drain_backend_events();
     dirty |= app.assets.covers_came();
     // Something moves by itself: a window only draws when asked to

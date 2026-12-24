@@ -14,6 +14,8 @@ default = ["debug-tools"]
 # Rune's inspection, remote control and headless pictures. Tests and tools need them; the packages are
 # built with --no-default-features, so nobody can drive a released Encore from outside.
 debug-tools = ["rune/devtools", "rune/headless", "rune/tooling"]
+# A made-up model for vocal splitting, quick and without a download, for the dev harness.
+fake-model = ["encore-stems/fake-model"]
 
 [dependencies]
 # Native GPU UI framework — zero webview, zero Tauri, zero GStreamer / AVFoundation / MediaFoundation.

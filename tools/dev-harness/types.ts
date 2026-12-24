@@ -22,7 +22,6 @@ export interface AppStartOptions {
 
 export interface AppStartResult {
   pid: number;
-  port: number;
   build_summary: string;
   startup_time_ms: number;
 }
@@ -36,18 +35,20 @@ export interface AppStatusResult {
   last_logs?: string[];
 }
 
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
+
 export interface LogEntry {
   id: number;
   timestamp: string;
-  level: 'trace' | 'debug' | 'info' | 'warn' | 'error';
-  source: 'rust' | 'webview' | 'build' | 'harness';
+  level: LogLevel;
+  source: 'rust' | 'build' | 'harness';
   message: string;
 }
 
 export interface LogsOptions {
   since?: number;
-  level?: 'trace' | 'debug' | 'info' | 'warn' | 'error';
-  source?: 'rust' | 'webview' | 'build' | 'harness';
+  level?: LogLevel;
+  source?: string;
   grep?: string;
   limit?: number;
 }
@@ -57,26 +58,31 @@ export interface LogsResult {
   next_cursor: number;
 }
 
-export interface ScreenInfo {
-  title: string;
-  current_screen?: string | null;
-  current_overlay?: string | null;
-  focused_element?: {
-    tag: string;
-    text: string;
-    test_id?: string | null;
-    id?: string | null;
-    focus_id?: string | null;
-    classes?: string | null;
-  } | null;
-  visible_text?: string;
-  viewport: {
-    width: number;
-    height: number;
-  };
+/** A part of the screen, as Rune's inspector lists it. `rect` is x, y, width, height. */
+export interface Element {
+  path: string;
+  role: string;
+  rect: [number, number, number, number] | null;
+  key?: string;
+  testId?: string;
+  text?: string;
+  layerOpacity?: number;
+  inert?: boolean;
 }
 
-export interface ClickOptions {
+export interface ScreenInfo {
+  current_screen: string;
+  overlays: string[];
+  dialog: boolean;
+  toasts: string[];
+  /** What the focus ring is around: the name of the element that has one, and what it says. */
+  focused_element: { key: string | null; text: string; rect: Element['rect'] } | null;
+  visible_text?: string;
+  viewport: { width: number; height: number };
+}
+
+/** Where on the screen: the key of an element, the text it shows, or a point. */
+export interface Target {
   selector?: string;
   text?: string;
   x?: number;

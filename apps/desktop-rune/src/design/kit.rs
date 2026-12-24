@@ -78,7 +78,7 @@ pub fn button(
     b.child(text(label).font(body(m.px(font), 700.0)).color(fg).nowrap())
 }
 
-/// The ring around what has the focus: `width` thick, `gap` off the element. The tests find it by this name.
+/// The ring around what has the focus: `width` thick, `gap` off the element. The tests and the dev harness find it by this name.
 pub trait FocusRing {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self;
 }
@@ -86,7 +86,7 @@ pub trait FocusRing {
 impl FocusRing for El {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self {
         let e = self.outline(width, gap, color);
-        #[cfg(test)]
+        #[cfg(debug_assertions)]
         let e = e.test_id(format!("focus-ring:{}", width + gap));
         e
     }
