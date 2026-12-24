@@ -262,13 +262,19 @@ var
 
 // A strip of one colour ($BBGGRR). The system's bar is green, and the dark style takes no other colour.
 function Strip(const Color: TColor; const Width: Integer): TBitmapImage;
+var
+  Pixel: TRect;
 begin
+  Pixel.Left := 0;
+  Pixel.Top := 0;
+  Pixel.Right := 1;
+  Pixel.Bottom := 1;
   Result := TBitmapImage.Create(WizardForm);
   Result.Parent := WizardForm;
   Result.Bitmap.Width := 1;
   Result.Bitmap.Height := 1;
   Result.Bitmap.Canvas.Brush.Color := Color;
-  Result.Bitmap.Canvas.FillRect(Rect(0, 0, 1, 1));
+  Result.Bitmap.Canvas.FillRect(Pixel);
   Result.Stretch := True;
   Result.SetBounds((WizardForm.ClientWidth - BarWidth) div 2, MulDiv(WizardForm.ClientHeight, 292, 360), Width, ScaleY(4));
 end;
