@@ -372,6 +372,15 @@ impl AppBackend {
             }
         });
 
+        if !window::is_headless() {
+            let stems_ctrl = std::sync::Arc::clone(&stems_controller);
+            rt.spawn(async move {
+                // Once the start is through
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                stems_ctrl.finish_old_test();
+            });
+        }
+
         let mut stems_rx = stems_service.subscribe();
         let stems_handle = events.clone();
         let stems_ctrl = std::sync::Arc::clone(&stems_controller);

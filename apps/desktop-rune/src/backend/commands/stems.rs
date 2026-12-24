@@ -598,7 +598,8 @@ impl StemsController {
     /// Runs the speed test claimed by [`Self::start_test`] on a blocking thread and stores the
     /// result: every measured speed, and the model in use when no model was in use. A failed test
     /// sets the model's notice; a cancelled one sets nothing.
-    async fn run_test(&self, id: &str, cancel: Arc<AtomicBool>) {
+    /// `known`, a speed measured before, is taken over instead of measured again.
+    async fn run_test(&self, id: &str, cancel: Arc<AtomicBool>, known: Option<(Provider, f64)>) {
         let outcome = match self.stems_service.models().catalog().get(id).cloned() {
             None => Err(encore_stems::Error::ProviderUnavailable(format!(
                 "model `{id}` not in catalog"
@@ -617,6 +618,9 @@ impl StemsController {
                 tokio::task::spawn_blocking(move || {
                     let providers = runner.providers(&entry);
                     SpeedTest::run_all_with(&providers, &blocking_cancel, |provider| {
+                        if let Some((_, speed_x)) = known.filter(|k| k.0 == provider) {
+                            return Ok(speed_x);
+                        }
                         runner.measure(
                             &entry,
                             &model_dir,
@@ -689,11 +693,11 @@ impl StemsController {
         self.notify_changed();
     }
 
-    fn spawn_test(&self, id: &str, cancel: Arc<AtomicBool>) {
+    fn spawn_test(&self, id: &str, cancel: Arc<AtomicBool>, known: Option<(Provider, f64)>) {
         let this = self.clone();
         let id = id.to_string();
         tokio::spawn(async move {
-            this.run_test(&id, cancel).await;
+            this.run_test(&id, cancel, known).await;
         });
     }
 
@@ -720,7 +724,7 @@ impl StemsController {
         }
         if models.is_downloaded(id) {
             let cancel = self.start_test(id, false)?;
-            self.spawn_test(id, cancel);
+            self.spawn_test(id, cancel, None);
             return Ok(());
         }
 
@@ -730,7 +734,7 @@ impl StemsController {
         tokio::spawn(async move {
             if this.run_download(&model_id).await {
                 if let Ok(cancel) = this.start_test(&model_id, true) {
-                    this.run_test(&model_id, cancel).await;
+                    this.run_test(&model_id, cancel, None).await;
                 }
             }
         });
@@ -817,6 +821,27 @@ impl StemsController {
         Ok(())
     }
 
+    /// Tests the model in use on what this computer has besides, when its result is from a version that only tried one
+    /// (the processor): *Best* would keep splitting there, slower and with far more memory.
+    pub fn finish_old_test(&self) {
+        let store = self.stems_service.store();
+        let Some(id) = store.get_settings().unwrap_or_default().stems_model else { return };
+        let Some(record) = store.get_stem_model(&id).ok().flatten().filter(|r| r.provider_speeds.is_empty()) else {
+            return;
+        };
+        let Some(known) = record.tested_on.as_deref().and_then(Provider::parse).zip(record.speed) else { return };
+        let models = self.stems_service.models();
+        let more = |model| self.runner.providers(model).iter().any(|&p| p != known.0);
+        if !models.is_downloaded(&id) || !models.catalog().get(&id).is_some_and(more) {
+            return;
+        }
+        tracing::info!(model = %id, "finishing the model's speed test: only one option was tested");
+        match self.start_test(&id, false) {
+            Ok(cancel) => self.spawn_test(&id, cancel, Some(known)),
+            Err(err) => tracing::warn!(model = %id, error = ?err, "couldn't test the speed"),
+        }
+    }
+
     /// Speed test of a downloaded model (*Test speed*).
     pub async fn test_speed(&self, id: &str) -> Result<(), AppError> {
         let models = self.stems_service.models();
@@ -829,7 +854,7 @@ impl StemsController {
             )));
         }
         let cancel = self.start_test(id, false)?;
-        self.spawn_test(id, cancel);
+        self.spawn_test(id, cancel, None);
         Ok(())
     }
 }
