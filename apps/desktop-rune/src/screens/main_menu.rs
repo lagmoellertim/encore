@@ -330,9 +330,7 @@ fn menu_button(m: StageMetrics, entry: MainMenuEntry, focused: bool, show_ring: 
         .cursor(Cursor::Pointer)
         .center_y()
         .on_mouse_enter(move |s: &mut crate::app::EncoreApp| {
-            if s.menu_focus != entry {
-                s.menu_focus = entry;
-            }
+            s.focus_menu(entry);
         })
         .on_press(move |s: &mut crate::app::EncoreApp| s.activate_main_menu(entry))
         .child(

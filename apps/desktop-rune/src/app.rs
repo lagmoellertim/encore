@@ -44,7 +44,8 @@ pub struct EncoreApp {
     pub stems: Vec<StemModelItem>,
 
     // Per-screen state
-    pub menu_focus: MainMenuEntry,
+    /// The main menu's button that was moved to. `None` until then: see `menu_at`.
+    pub menu_focus: Option<MainMenuEntry>,
     pub library: LibraryState,
     pub library_query: String,
     pub search_edit: TextEdit,
@@ -129,7 +130,7 @@ impl EncoreApp {
             store_songs: backend::seed_store_songs(),
             downloads,
             stems,
-            menu_focus: MainMenuEntry::Sing,
+            menu_focus: None,
             library: LibraryState::new(),
             library_query: String::new(),
             search_edit: TextEdit::new(""),
@@ -274,6 +275,18 @@ impl EncoreApp {
             return;
         }
         self.dispatch(ShellAction::PopOverlay);
+    }
+
+    /// The main menu's focused button. Until it was moved it follows the library: Sing, or Settings while there is
+    /// nothing to sing yet.
+    pub fn menu_at(&self) -> MainMenuEntry {
+        self.menu_focus.unwrap_or(if self.songs.is_empty() { MainMenuEntry::Settings } else { MainMenuEntry::Sing })
+    }
+
+    pub fn focus_menu(&mut self, entry: MainMenuEntry) {
+        if self.menu_at() != entry {
+            self.menu_focus = Some(entry);
+        }
     }
 
     pub fn activate_main_menu(&mut self, entry: MainMenuEntry) {
@@ -542,12 +555,12 @@ impl EncoreApp {
         match self.shell.route.clone() {
             ScreenRoute::MainMenu => match action {
                 SemanticAction::Move(Direction::Left | Direction::Up) => {
-                    self.menu_focus = MainMenuEntry::from_index(self.menu_focus.index().saturating_sub(1));
+                    self.focus_menu(MainMenuEntry::from_index(self.menu_at().index().saturating_sub(1)));
                 }
                 SemanticAction::Move(Direction::Right | Direction::Down) => {
-                    self.menu_focus = MainMenuEntry::from_index(self.menu_focus.index() + 1);
+                    self.focus_menu(MainMenuEntry::from_index(self.menu_at().index() + 1));
                 }
-                SemanticAction::Confirm => match self.menu_focus {
+                SemanticAction::Confirm => match self.menu_at() {
                     MainMenuEntry::Sing => self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
                         tab: TabRoute::Library,
                         get_songs_tab: None,
@@ -867,7 +880,7 @@ fn screen_el(m: StageMetrics, app: &EncoreApp, route: &ScreenRoute, menu: screen
             &app.assets,
             &app.input,
             &app.songs,
-            app.menu_focus,
+            app.menu_at(),
             app.last_t,
             app.backend.settings.reduce_motion,
             APP_VERSION,
@@ -1000,18 +1013,18 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         ("main-menu", |a| {
             a.kitchen_sink = false;
             a.shell.route = ScreenRoute::MainMenu;
-            a.menu_focus = MainMenuEntry::Sing;
+            a.menu_focus = Some(MainMenuEntry::Sing);
         }),
         ("main-menu-settings", |a| {
             a.kitchen_sink = false;
             a.shell.route = ScreenRoute::MainMenu;
-            a.menu_focus = MainMenuEntry::Settings;
+            a.menu_focus = Some(MainMenuEntry::Settings);
         }),
         ("main-menu-empty", |a| {
             a.kitchen_sink = false;
             a.songs.clear();
             a.shell.route = ScreenRoute::MainMenu;
-            a.menu_focus = MainMenuEntry::Settings;
+            a.menu_focus = Some(MainMenuEntry::Settings);
         }),
         ("library", |a| {
             a.shell.route = ScreenRoute::Library { shelf: None };
