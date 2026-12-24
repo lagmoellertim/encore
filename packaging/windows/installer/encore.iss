@@ -85,6 +85,11 @@ Type: files; Name: "{app}\uninstall.exe"
 Type: files; Name: "{app}\binaries\LICENSE.ffmpeg.txt"
 Type: files; Name: "{app}\binaries\LICENSE.uv.txt"
 Type: dirifempty; Name: "{app}\binaries"
+; and its Visual C++ runtime. The files Encore needs come back with [Files].
+Type: files; Name: "{app}\concrt140.dll"
+Type: files; Name: "{app}\msvcp140*.dll"
+Type: files; Name: "{app}\vccorlib140.dll"
+Type: files; Name: "{app}\vcruntime140*.dll"
 
 [Icons]
 Name: "{userprograms}\Encore"; Filename: "{app}\encore.exe"; WorkingDir: "{app}"; AppUserModelID: "{#AppId}"; Check: WantsShortcut('{userprograms}\Encore.lnk')

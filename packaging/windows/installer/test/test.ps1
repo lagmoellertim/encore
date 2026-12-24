@@ -47,6 +47,8 @@ function Uninstall([string] $dir) {
   Wait-For { -not (Test-Path $key) -and -not (Test-Path "$dir\unins000.exe") } | Out-Null
   Start-Sleep -Milliseconds 500
 }
+# Setup and its uninstaller show their windows from a copy in %TEMP%
+function Windows-Of-Setup { Get-Process | Where-Object { $_.MainWindowTitle -eq 'Encore' -and $_.ProcessName -ne 'encore' } }
 function Target([string] $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath }
 function AppId([string] $lnk) {
   (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).ExtendedProperty('System.AppUserModel.ID')
@@ -81,8 +83,8 @@ Check 'scores and settings stay' (Test-Path "$data\keep.txt")
 
 Write-Host 'One click: opened by hand'
 $p = Start-Process $Setup -PassThru
-Wait-For { $p.Refresh(); $p.MainWindowHandle -ne 0 } | Out-Null
-Start-Sleep -Milliseconds 700; Shot 'install'
+Check 'its window comes up' (Wait-For { Windows-Of-Setup })
+foreach ($i in 1..4) { Shot "install-$i"; Start-Sleep -Milliseconds 700 }
 Check 'it ends by itself' ($p.WaitForExit(120000))
 Check 'Encore starts' (Wait-For { Test-Path $started })
 Check 'from its folder' ((Get-Content $started -First 1).TrimEnd('\') -eq $default)
@@ -96,8 +98,9 @@ Check 'without /R nothing starts' (-not (Test-Path $started))
 
 Write-Host 'The uninstaller by hand'
 Start-Process "$default\unins000.exe"
-Start-Sleep 3; Shot 'uninstall'
-Get-Process | Where-Object { $_.Path -like "$env:TEMP*" -and $_.ProcessName -like '_uns*' } | Stop-Process -Force
+Check 'it asks' (Wait-For { Windows-Of-Setup })
+Start-Sleep -Milliseconds 500; Shot 'uninstall'
+Windows-Of-Setup | Stop-Process -Force; Start-Sleep 1
 Stop-Encore
 Uninstall $default
 
