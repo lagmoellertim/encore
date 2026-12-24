@@ -4,6 +4,7 @@
 release, an AppImage or a Flatpak.
 """
 
+import contextlib
 import json
 import os
 import queue
@@ -39,6 +40,8 @@ class Encore:
     # Starting and quitting
 
     def start(self) -> "Encore":
+        # Its own: the output of the one before can end later than its process
+        self._answers = {}
         self.process = subprocess.Popen(
             [*self.command, "--test-driver"],
             env={**os.environ, **self.env},
@@ -51,7 +54,7 @@ class Encore:
             start_new_session=not WINDOWS,
         )
         # Each on its own: sound drivers write a line in pieces, and an answer in the middle of one would be lost
-        threading.Thread(target=self._read_answers, args=[self.process], daemon=True).start()
+        threading.Thread(target=self._read_answers, args=[self.process, self._answers], daemon=True).start()
         threading.Thread(target=self._read_messages, args=[self.process], daemon=True).start()
         self.ask("screen", within=60)
         if self.env.get("ENCORE_HEADLESS") != "1":
@@ -62,7 +65,7 @@ class Encore:
                 self.log.append(f"not put to the front: {e}")
         return self
 
-    def _read_answers(self, process: subprocess.Popen[str]) -> None:
+    def _read_answers(self, process: subprocess.Popen[str], questions: dict[int, queue.Queue[dict[str, Any]]]) -> None:
         assert process.stdout
         for line in process.stdout:
             # Libraries write here too, and not always to the end of the line
@@ -71,9 +74,9 @@ class Encore:
                 self.log.append(message.rstrip())
             if answers:
                 answer = json.loads(text)
-                if waiting := self._answers.pop(answer["id"], None):
+                if waiting := questions.pop(answer["id"], None):
                     waiting.put(answer)
-        for waiting in list(self._answers.values()):
+        for waiting in list(questions.values()):
             waiting.put({"error": "Encore ended"})
 
     def _read_messages(self, process: subprocess.Popen[str]) -> None:
@@ -136,6 +139,8 @@ class Encore:
                 return found
             if time.monotonic() > end_:
                 screen = self.ask("screen")
+                with contextlib.suppress(Refused):
+                    self.picture("failed")
                 raise AssertionError(f"no {what} on the screen {screen['screen']}, which says:\n{screen['text']}")
             time.sleep(0.1)
 
