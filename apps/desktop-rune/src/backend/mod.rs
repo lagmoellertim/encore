@@ -27,42 +27,6 @@ use gamepad::GamepadService;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-const CREDITS_JSON: &str = include_str!("../../about/credits.json");
-const CONTRIBUTORS_JSON: &str = include_str!("../../about/contributors.json");
-
-#[derive(Debug, Clone, Default)]
-pub struct AboutCredits {
-    pub made_by: Vec<String>,
-    pub typefaces: Vec<(String, String)>,
-    pub contributors: Vec<String>,
-}
-
-pub fn load_about_credits() -> AboutCredits {
-    let mut out = AboutCredits::default();
-    if let Ok(v) = serde_json::from_str::<serde_json::Value>(CREDITS_JSON) {
-        if let Some(arr) = v.get("made_by").and_then(|x| x.as_array()) {
-            out.made_by = arr
-                .iter()
-                .filter_map(|i| i.as_str().map(str::to_string))
-                .collect();
-        }
-        if let Some(arr) = v.get("typefaces").and_then(|x| x.as_array()) {
-            out.typefaces = arr
-                .iter()
-                .filter_map(|i| {
-                    let n = i.get("name")?.as_str()?.to_string();
-                    let b = i.get("by")?.as_str()?.to_string();
-                    Some((n, b))
-                })
-                .collect();
-        }
-    }
-    if let Ok(arr) = serde_json::from_str::<Vec<String>>(CONTRIBUTORS_JSON) {
-        out.contributors = arr;
-    }
-    out
-}
-
 /// Rich UI view of a library song (works identically with SQLite rows or demo data).
 #[derive(Debug, Clone)]
 pub struct LibrarySongItem {
@@ -223,7 +187,7 @@ impl AppBackend {
         let cache_dir = paths::init_app_cache_dir(identifier);
         let plugins_root = paths::init_plugins_root(identifier);
         let logs_root = data_dir.join("logs");
-        let _ = std::fs::create_dir_all(&data_dir);
+        let _ = std::fs::create_dir_all(data_dir);
         let _ = std::fs::create_dir_all(&logs_root);
 
         let rt = std::sync::Arc::new(

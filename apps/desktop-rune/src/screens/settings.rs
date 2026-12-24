@@ -327,7 +327,7 @@ fn thousands(n: u32) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -697,8 +697,8 @@ fn change_value(app: &mut EncoreApp, delta: i32) {
         DISPLAY if row == 1 => {
             // Windowed is on the left, no wrap: each change resizes the window.
             let was = Placing::of(&s);
-            let next = (was.index() as i32 + delta.signum() as i32)
-                .clamp(0, Placing::ALL.len() as i32 - 1);
+            let next =
+                (was.index() as i32 + delta.signum()).clamp(0, Placing::ALL.len() as i32 - 1);
             let next = Placing::ALL[next as usize];
             if next != was {
                 save(app, next.patch());
@@ -1009,8 +1009,8 @@ fn nudge(app: &mut EncoreApp, idx: usize, by: i32) {
         // The arrows go round
         DISPLAY => {
             let n = Placing::ALL.len() as i32;
-            let next = (Placing::of(&app.backend.settings).index() as i32 + by.signum() as i32)
-                .rem_euclid(n);
+            let next =
+                (Placing::of(&app.backend.settings).index() as i32 + by.signum()).rem_euclid(n);
             save(app, Placing::ALL[next as usize].patch());
         }
         _ => change_value(app, by),

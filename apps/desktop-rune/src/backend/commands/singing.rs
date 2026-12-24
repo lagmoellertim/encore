@@ -76,7 +76,7 @@ async fn seek_player(state: &AppState, position_ms: f64) {
     }
 }
 pub async fn sing_session_seek(state: &AppState, position_ms: f64) -> Result<(), AppError> {
-    seek_player(&state, position_ms).await;
+    seek_player(state, position_ms).await;
 
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {
@@ -138,7 +138,7 @@ pub async fn sing_session_restart(state: &AppState) -> Result<(), AppError> {
     // The music goes back to the start first, and only then the scores: the mics keep sending while the pause menu is
     // open, stamped with the song's time. Reset first, a hop still stamped where the song was paused moved the new
     // scorers' furthest point there, and nothing sung before it counted.
-    seek_player(&state, 0.0).await;
+    seek_player(state, 0.0).await;
 
     let mut session_guard = state.sing_session.lock();
     if let Some(ref mut session) = *session_guard {

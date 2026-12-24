@@ -33,6 +33,7 @@ const FIND_MS: u64 = 10_000;
 const PULSE_S: f64 = 0.15;
 const ECHO_LIKELY_MS: i64 = 40;
 
+#[allow(clippy::large_enum_variant)] // one at a time
 pub enum MicSetup {
     Chooser(Chooser),
     Calibrate(Calibrate),

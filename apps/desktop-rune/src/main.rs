@@ -3,6 +3,8 @@
 
 // A released Encore opens no console window next to its own
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Handlers: Rc<dyn Fn(&mut EncoreApp, …)>
+#![allow(clippy::type_complexity)]
 
 mod app;
 mod backend;
@@ -44,7 +46,6 @@ fn main() {
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("Encore", SIZE, init, view)
     };
     #[cfg(all(debug_assertions, feature = "debug-tools"))]
     if let Ok(names) = std::env::var("ENCORE_DEBUG_GPU_TIMES") {

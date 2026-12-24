@@ -190,16 +190,6 @@ fn frames_of_blocks(flags: &[u8], total: usize) -> usize {
         .sum()
 }
 
-#[cfg(test)]
-/// Covered frames recorded on disk for an entry, read from its coverage file.
-pub fn coverage_frames_on_disk(dir: &Path, total: usize) -> Option<usize> {
-    let flags = std::fs::read(dir.join(COVERAGE_FILE)).ok()?;
-    if flags.len() != total.div_ceil(COVERAGE_BLOCK_FRAMES) {
-        return None;
-    }
-    Some(frames_of_blocks(&flags, total))
-}
-
 /// Writes the entry for `live` into `dir`, replacing what was there. Returns the bytes written.
 ///
 /// The meta file goes first (removed) and last (written), so a crash in between leaves no entry

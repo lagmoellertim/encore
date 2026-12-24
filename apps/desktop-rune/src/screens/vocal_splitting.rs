@@ -953,8 +953,6 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) {
 
 /* ---------------- Drawing ---------------- */
 
-/// The rows' width beside the sections and the help.
-
 fn fit_meter(m: StageMetrics, speed: f64, px: f32, weight: f32) -> El {
     let f = fit(speed);
     let c = if f.steps >= 3 {

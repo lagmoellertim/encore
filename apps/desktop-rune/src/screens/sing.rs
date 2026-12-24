@@ -1746,7 +1746,7 @@ fn lyric_block(
             continue;
         }
         let base = text(t.as_str())
-            .font(line_font.clone())
+            .font(line_font)
             .color(tokens::ivory())
             .text_stroke(m.px(size * 0.05), stroke)
             .text_shadow(
@@ -1765,7 +1765,7 @@ fn lyric_block(
                     .clip_x()
                     .child(
                         text(t.as_str())
-                            .font(line_font.clone())
+                            .font(line_font)
                             .color(tokens::lyric_sung())
                             .text_stroke(m.px(size * 0.05), stroke)
                             .nowrap(),

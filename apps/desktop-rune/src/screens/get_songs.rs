@@ -14,6 +14,7 @@ use crate::shell::{GetSongsTab, ShellAction, ShellTransition, TabRoute, ToastKin
 use rune::tok::motion;
 use rune::{col, el, row, text, Cursor, El};
 
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     m: StageMetrics,
     assets: &AssetBank,

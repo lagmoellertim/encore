@@ -1002,24 +1002,6 @@ impl StemsService {
             .drop_partial_where(|m| m.model_id != model_id, "the model was removed");
     }
 
-    /// Covered seconds of the partial work kept for `song_id` on disk, if any.
-    #[cfg(test)]
-    pub(crate) fn resume_covered_s(&self, song_id: &str) -> Option<f64> {
-        self.inner.wait_all_saves();
-        let _io = self.inner.partial_io.lock();
-        let dir = self.inner.partial_dir(song_id);
-        let meta = partial::read_meta(&dir).ok()?;
-        partial::coverage_frames_on_disk(&dir, meta.total_frames)
-            .filter(|&frames| frames > 0)
-            .map(|frames| frames as f64 / SAMPLE_RATE as f64)
-    }
-
-    /// Sets the partial folder's size limit (tests only).
-    #[cfg(test)]
-    pub(crate) fn set_partial_cap_bytes(&self, bytes: u64) {
-        self.inner.partial_cap_bytes.store(bytes, Ordering::Relaxed);
-    }
-
     /// Returns the current queue status snapshot (current song, progress, waiting count, time
     /// left, paused reason, library count, and power state).
     pub fn status(&self) -> StemsQueueStatus {

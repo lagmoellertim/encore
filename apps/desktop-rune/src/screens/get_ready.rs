@@ -1216,14 +1216,9 @@ fn card(
     ];
     for (i, p) in parts.iter().filter(|p| !p.is_empty()).enumerate() {
         if i > 0 {
-            meta = meta.child(text("·").font(meta_font.clone()).color(ink));
+            meta = meta.child(text("·").font(meta_font).color(ink));
         }
-        meta = meta.child(
-            text(p.to_uppercase())
-                .font(meta_font.clone())
-                .color(ink)
-                .nowrap(),
-        );
+        meta = meta.child(text(p.to_uppercase()).font(meta_font).color(ink).nowrap());
     }
     let title = text(&song.title)
         .font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))

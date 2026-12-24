@@ -13,7 +13,7 @@ use crate::commands::stems::{StemsOverview, StemsSongChangedEvent};
 use crate::commands::store::{
     DownloadsChangedEvent, SongAddedEvent, StoreCoversEvent, StoreSourcesChangedEvent,
 };
-pub use crate::gamepad::{PadButton, PadDeviceInfo, PadDevicesEvent, PadFamily, PadInputEvent};
+pub use crate::gamepad::{PadButton, PadDevicesEvent, PadFamily, PadInputEvent};
 use crate::mics::{InputDevicesChangedEvent, MicLevelsEvent, MicPitchEvent, MicsChangedEvent};
 use crate::singing::{SingFrameEvent, SingLineEndEvent, SingScoreEvent};
 use crate::updates::UpdateStatus;

@@ -369,7 +369,7 @@ pub fn scan_library(
     state: &AppState,
     library_dir: Option<String>,
 ) -> Result<Vec<SongSummary>, AppError> {
-    let _ = execute_library_scan(&app, &state, library_dir)?;
+    let _ = execute_library_scan(&app, state, library_dir)?;
     let query_res = state
         .store
         .library_query(&LibraryQueryArgs {

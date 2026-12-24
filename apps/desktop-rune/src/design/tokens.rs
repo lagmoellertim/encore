@@ -39,8 +39,6 @@ pub const TEXT_OFF_HEX: &str = "#5e5750";
 pub const LINE_HEX: &str = "#6e675f";
 pub const RULE_HEX: &str = "#2e2925";
 pub const GREEN_HEX: &str = "#3ecf8e"; // exact event/live green from library.css & results.css
-pub const WARN_HEX: &str = "#ffc23d";
-pub const DANGER_HEX: &str = "#ff4d4f";
 
 pub const WHITE: Color = Color {
     r: 1.0,
@@ -109,12 +107,6 @@ pub fn rule() -> Color {
 pub fn green() -> Color {
     hex(GREEN_HEX)
 }
-pub fn warn() -> Color {
-    hex(WARN_HEX)
-}
-pub fn danger() -> Color {
-    hex(DANGER_HEX)
-}
 pub fn on_song_veil() -> Color {
     hexa(INK_HEX, 0.12)
 }
@@ -175,11 +167,6 @@ pub fn mic_color(name: &str) -> Color {
         }
     }
     hex("#A39B91")
-}
-
-pub fn mic_color_by_slot(slot: usize) -> (&'static str, Color) {
-    let (k, h) = MIC_PALETTE[slot % 12];
-    (k, hex(h))
 }
 
 pub fn mic_color_name(color: &str) -> String {
@@ -288,7 +275,6 @@ pub fn format_minutes(ms: f64) -> String {
 }
 
 // Radii (px at 1920x1080)
-pub const R_XS: f32 = 6.0;
 pub const R_S: f32 = 9.0;
 pub const R_M: f32 = 12.0;
 pub const R_L: f32 = 16.0;
@@ -360,10 +346,6 @@ pub fn body(size: f32, weight: f32) -> TextStyle {
         optical_size: OpticalSize::Fixed(14.0),
         italic: false,
     }
-}
-
-pub fn body_plain(size: f32, weight: f32) -> TextStyle {
-    body(size, weight)
 }
 
 /// `font-variant-numeric: tabular-nums`.

@@ -6,9 +6,9 @@
 use crate::app::EncoreApp;
 use crate::design::assets::{icon_path, icon_shape, AssetBank};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{self, body, display, hex, hexa, overline, R_CARD, R_L, R_PILL, R_XL};
+use crate::design::tokens::{self, body, display, hex, hexa, overline, R_CARD, R_L, R_PILL};
 use crate::input::InputState;
-use crate::shell::{TabRoute, ToastItem, ToastKind};
+use crate::shell::{ToastItem, ToastKind};
 use rune::tok::motion;
 use rune::{canvas, col, el, row, text, Color, Cursor, El, Pixels, SurfaceFit};
 
@@ -40,7 +40,6 @@ pub enum ButtonKind {
 pub enum ButtonSize {
     M,
     L,
-    Xl,
 }
 
 /// `.enck-button`: a pill with an optional icon and its label; the caller adds the press and [`focus_ring`].
@@ -54,7 +53,6 @@ pub fn button(
     let (h, pad, font) = match size {
         ButtonSize::M => (52.0, 22.0, 18.0),
         ButtonSize::L => (64.0, 30.0, 20.0),
-        ButtonSize::Xl => (76.0, 38.0, 22.0),
     };
     let (bg, fg) = match kind {
         ButtonKind::Primary => (tokens::ivory(), tokens::ink()),
@@ -372,146 +370,6 @@ pub fn screen_frame(m: StageMetrics, top: Option<El>, body_el: El, hints: Option
     c
 }
 
-/// Interactive top bar matching `.enck-top` (`48px 96px 24px`) with clickable tabs.
-pub fn top_bar(
-    m: StageMetrics,
-    title: &str,
-    count_label: Option<&str>,
-    tabs: &[(&str, bool, Option<TabRoute>)],
-    right: Option<El>,
-) -> El {
-    let mut title_row = row().gap(m.px(16.0)).items_baseline().child(
-        text(title)
-            .font(display(m.px(48.0), 800.0))
-            .color(tokens::ivory()),
-    );
-    if let Some(cnt) = count_label {
-        title_row = title_row.child(
-            text(cnt)
-                .font(body(m.px(20.0), 600.0))
-                .color(tokens::text_3()),
-        );
-    }
-
-    let mut left = row().gap(m.px(32.0)).center_y().child(title_row);
-    if !tabs.is_empty() {
-        let mut track = row()
-            .gap(m.px(4.0))
-            .padding(m.px(6.0))
-            .radius(R_PILL)
-            .fill(tokens::raised());
-        for (lbl, active, route) in tabs {
-            let bg = if *active {
-                tokens::ivory()
-            } else {
-                tokens::TRANSPARENT
-            };
-            let fg = if *active {
-                tokens::ink()
-            } else {
-                tokens::text_3()
-            };
-            let mut tab_el = el()
-                .key(format!("tab_{lbl}"))
-                .h(m.px(46.0))
-                .px(m.px(22.0))
-                .radius(R_PILL)
-                .fill(bg)
-                .hover_fill(if *active {
-                    tokens::ivory()
-                } else {
-                    tokens::raised_2()
-                })
-                .cursor(Cursor::Pointer)
-                .press_scale(0.96)
-                .motion(motion::SNAPPY)
-                .center()
-                .child(text(*lbl).font(body(m.px(17.0), 600.0)).color(fg));
-            if let Some(target_tab) = *route {
-                tab_el = tab_el.on_press(move |s: &mut EncoreApp| {
-                    s.switch_tab(target_tab);
-                });
-            }
-            track = track.child(tab_el);
-        }
-        left = left.child(track);
-    }
-
-    let mut bar = row()
-        .w_full()
-        .px(m.px(96.0))
-        .pt(m.px(42.0))
-        .pb(m.px(22.0))
-        .justify_between()
-        .center_y()
-        .child(left);
-    if let Some(r) = right {
-        bar = bar.child(r);
-    }
-    bar
-}
-
-/// Interactive pill button with hover tint, spring press scale, cursor pointer, and floating
-/// ivory focus ring (only visible in keyboard/pad mode).
-pub fn pill_button(
-    m: StageMetrics,
-    key: impl Into<String>,
-    label: &str,
-    icon_name: Option<&str>,
-    primary: bool,
-    focused: bool,
-    show_ring: bool,
-    height_px: f32,
-    font_px: f32,
-) -> El {
-    let bg = if primary {
-        tokens::ivory()
-    } else {
-        tokens::raised_2()
-    };
-    let hover_bg = if primary {
-        hex("#ffffff")
-    } else {
-        hex("#3c3631")
-    };
-    let fg = if primary {
-        tokens::ink()
-    } else {
-        tokens::ivory()
-    };
-    let ring = if focused && show_ring {
-        tokens::ivory()
-    } else {
-        tokens::TRANSPARENT
-    };
-
-    let mut inner = row().gap(m.px(12.0)).center_y();
-    if let Some(ic) = icon_name {
-        inner = inner.child(icon(ic, m.px(font_px * 0.92), fg));
-    }
-    inner = inner.child(text(label).font(display(m.px(font_px), 800.0)).color(fg));
-
-    let pill = el()
-        .h(m.px(height_px))
-        .px(m.px(if primary { 38.0 } else { 28.0 }))
-        .radius(R_PILL)
-        .fill(bg)
-        .hover_fill(hover_bg)
-        .press_scale(0.96)
-        .cursor(Cursor::Pointer)
-        .motion(motion::SNAPPY)
-        .center()
-        .child(inner);
-
-    el().key(key.into())
-        .padding(m.px(5.0))
-        .radius(R_PILL)
-        .border(m.px(3.5), ring)
-        .center()
-        .focusable(true)
-        .child(pill)
-}
-
 /// Interactive spring-animated toggle switch matching Encore's warm vermilion accent.
 pub fn toggle_switch(
     m: StageMetrics,
@@ -647,54 +505,6 @@ pub fn surface_panel(m: StageMetrics, pad_px: f32, radius_px: f32, sunken: bool)
         } else {
             tokens::raised()
         })
-}
-
-/// Encore setting row (`.enck-row`: `min-height: 80px`, `16px` radius, `#211d1a`, `48px` round icon).
-pub fn encore_row(
-    m: StageMetrics,
-    icon_name: Option<&str>,
-    title: &str,
-    subtitle: &str,
-    control: El,
-) -> El {
-    let mut left = row().gap(m.px(18.0)).center_y().grow(1.0);
-    if let Some(ic) = icon_name {
-        left = left.child(
-            el().size(m.px(48.0), m.px(48.0))
-                .radius(R_PILL)
-                .fill(tokens::raised_2())
-                .center()
-                .child(icon(ic, m.px(22.0), tokens::text_2())),
-        );
-    }
-    left = left.child(
-        col()
-            .grow(1.0)
-            .gap(m.px(3.0))
-            .child(
-                text(title)
-                    .font(body(m.px(21.0), 600.0))
-                    .color(tokens::ivory()),
-            )
-            .child(
-                text(subtitle)
-                    .w_full()
-                    .wrap()
-                    .font(body(m.px(15.0), 500.0))
-                    .color(tokens::text_3()),
-            ),
-    );
-    row()
-        .w_full()
-        .min_h(m.px(78.0))
-        .px(m.px(24.0))
-        .py(m.px(12.0))
-        .gap(m.px(18.0))
-        .radius(m.px(R_L))
-        .fill(tokens::raised())
-        .center_y()
-        .child(left)
-        .child(control)
 }
 
 pub fn badge(m: StageMetrics, label: &str, bg: Color, fg: Color) -> El {
@@ -842,61 +652,6 @@ pub fn stage_shell(assets: &AssetBank, show_grain: bool, content: El) -> El {
         root = root.fill(tokens::stage());
     }
     root.child(content)
-}
-
-/// Exact `.enc-steps` progress bar from `get-ready.css` (`Pick a song — Get ready — Sing`).
-pub fn progress_steps(m: StageMetrics, active_step: usize) -> El {
-    let labels = ["Pick a song", "Get ready", "Sing"];
-    let mut r = row().gap(m.px(14.0)).center_y();
-    for (i, lbl) in labels.iter().enumerate() {
-        if i > 0 {
-            r = r.child(el().size(m.px(28.0), m.px(2.0)).fill(tokens::rule()));
-        }
-        if i == active_step {
-            r = r.child(
-                el().px(m.px(18.0))
-                    .py(m.px(8.0))
-                    .radius(R_PILL)
-                    .fill(tokens::raised_2())
-                    .child(
-                        text(*lbl)
-                            .font(body(m.px(18.0), 600.0))
-                            .color(tokens::ivory()),
-                    ),
-            );
-        } else {
-            r = r.child(
-                text(*lbl)
-                    .font(body(m.px(18.0), 600.0))
-                    .color(tokens::text_4()),
-            );
-        }
-    }
-    el().w_full().h(m.px(64.0)).center().child(r)
-}
-
-/// Exact `.enck-micnum` circle dot (mic colour background, emoji or mic number inside).
-pub fn mic_dot(
-    m: StageMetrics,
-    size_px: f32,
-    color: Color,
-    number: u32,
-    emoji_px: Option<&Pixels>,
-) -> El {
-    let sz = m.px(size_px);
-    let inner = if let Some(px) = emoji_px {
-        el().pixels_fit(px, SurfaceFit::Fit)
-            .size(m.px(size_px * 0.62), m.px(size_px * 0.62))
-    } else {
-        text(format!("{number}"))
-            .font(display(m.px(size_px * 0.46), 800.0))
-            .color(tokens::ink())
-    };
-    el().size(sz, sz)
-        .radius(R_PILL)
-        .fill(color)
-        .center()
-        .child(inner)
 }
 
 /// Exact square cover image or `.encl-cover-none` subtle veil (never cartoonish letter tiles).

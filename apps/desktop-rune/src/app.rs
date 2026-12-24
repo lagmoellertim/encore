@@ -113,8 +113,10 @@ impl EncoreApp {
         let downloads = backend.load_downloads();
         let stems = backend.load_stems_models();
         let active_song_id = songs.first().map(|s| s.id.clone()).unwrap_or_default();
-        let mut input = InputState::default();
-        input.confirm_button = backend.settings.confirm_button;
+        let input = InputState {
+            confirm_button: backend.settings.confirm_button,
+            ..Default::default()
+        };
 
         let mut app = Self {
             backend,
@@ -359,7 +361,7 @@ impl EncoreApp {
                     if matches!(self.shell.route, ScreenRoute::GetReady { .. }) {
                         for sample in &lv.0 {
                             if let Some(n) = sample.number {
-                                let rms = sample.rms as f32;
+                                let rms = sample.rms;
                                 // meterLevel: −50 dB to −6 dB
                                 let level = if rms > 0.0 {
                                     ((20.0 * rms.log10() + 50.0) / 44.0).clamp(0.0, 1.0)
@@ -382,10 +384,10 @@ impl EncoreApp {
                     for sample in lv.0 {
                         if let Some(n) = sample.number {
                             if self.settings_ui.open {
-                                screens::settings::on_level(self, n, sample.rms as f32);
+                                screens::settings::on_level(self, n, sample.rms);
                             }
                             if let Some(mc) = self.mics.iter_mut().find(|m| m.mic_id == n) {
-                                mc.level = sample.rms as f32;
+                                mc.level = sample.rms;
                             }
                         }
                     }
@@ -827,10 +829,8 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         tx.focus(k, false);
         dirty = true;
     }
-    if matches!(app.shell.route, ScreenRoute::Results { .. }) {
-        if screens::results::poll(app) {
-            moving = true;
-        }
+    if matches!(app.shell.route, ScreenRoute::Results { .. }) && screens::results::poll(app) {
+        moving = true;
     }
     if matches!(app.shell.route, ScreenRoute::Sing { .. }) && app.backend.app_state.is_none() {
         app.sing.tick(dt, &app.chart);
@@ -1838,17 +1838,6 @@ mod tests {
     }
 
     #[test]
-    fn about_credits_json_loads_real_metadata() {
-        let credits = backend::load_about_credits();
-        assert!(!credits.made_by.is_empty());
-        assert!(credits
-            .typefaces
-            .iter()
-            .any(|(n, _)| n == "Bricolage Grotesque"));
-        assert!(credits.typefaces.iter().any(|(n, _)| n == "Inter"));
-    }
-
-    #[test]
     fn all_named_scenes_render_without_panicking() {
         let env = Env {
             system_dark: true,
@@ -1857,7 +1846,7 @@ mod tests {
         for (name, setup_fn) in scenes() {
             let mut app = EncoreApp::new(false);
             setup_fn(&mut app);
-            let mut rt = Runtime::new(app, view, (1280.0, 720.0), env.clone());
+            let mut rt = Runtime::new(app, view, (1280.0, 720.0), env);
             rt.frame(0.0);
             assert!(!name.is_empty());
         }

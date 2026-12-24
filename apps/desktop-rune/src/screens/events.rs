@@ -18,7 +18,7 @@ use crate::screens::sing::format_thousands;
 use crate::shell::{ScreenRoute, ShellAction, ShellTransition, TabRoute, ToastKind};
 use chrono::TimeZone;
 use encore_store::{EventDetail, EventRecord, EventRound, EventScore};
-use rune::{canvas, col, el, row, text, Color, Cursor, El, Shape};
+use rune::{col, el, row, text, Color, Cursor, El, Shape};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -285,7 +285,7 @@ pub fn highlights(rounds: &[EventRound]) -> Vec<Highlight> {
     let mut close: Option<(u32, &str, &str, &str)> = None;
     for r in &counted {
         let mut s = named(r);
-        s.sort_by(|a, b| b.1.score.cmp(&a.1.score));
+        s.sort_by_key(|a| std::cmp::Reverse(a.1.score));
         if s.len() < 2 || s[0].0 == s[1].0 {
             continue;
         }
@@ -1478,7 +1478,7 @@ fn songs_el(m: StageMetrics, assets: &AssetBank, counted: &[&EventRound]) -> El 
                 .pixels_fit(&px, rune::SurfaceFit::Fill);
         }
         let mut singers = named(r);
-        singers.sort_by(|a, b| b.1.score.cmp(&a.1.score));
+        singers.sort_by_key(|a| std::cmp::Reverse(a.1.score));
         let mut pills = row().gap(m.px(10.0)).justify_end();
         for (i, (n, s)) in singers.iter().enumerate() {
             let top = i == 0 && singers.len() > 1;

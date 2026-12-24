@@ -217,7 +217,7 @@ pub async fn start_media_playback(
     if resolved_vocals.is_some() {
         return start_media_playback_inner(
             &app,
-            &state,
+            state,
             resolved_backing,
             resolved_vocals,
             video_path_or_url,
@@ -359,7 +359,7 @@ pub async fn start_media_playback(
 
     start_media_playback_inner(
         &app,
-        &state,
+        state,
         resolved_backing,
         resolved_vocals,
         video_path_or_url,
@@ -419,6 +419,7 @@ pub fn get_runtime_flags() -> RuntimeFlags {
 }
 
 // `async` keeps it off the main thread, because it can decode a whole song.
+#[allow(clippy::too_many_arguments)]
 pub fn preview_play_reserved(
     state: &AppState,
     generation: u64,

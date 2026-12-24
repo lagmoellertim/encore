@@ -314,11 +314,6 @@ pub fn pills_moving() -> bool {
     PILLS.with_borrow(|all| all.values().any(|p| p.since.is_some()))
 }
 
-/// The tabs of a screen that went away: its pill doesn't fly in when it opens again.
-pub fn forget_pill(id: &'static str) {
-    PILLS.with_borrow_mut(|all| all.remove(id));
-}
-
 /// Remembers where a tab lies.
 pub fn tab_at(e: El, id: &'static str, tab: String) -> El {
     e.on_layout(move |_: &mut EncoreApp, r| {

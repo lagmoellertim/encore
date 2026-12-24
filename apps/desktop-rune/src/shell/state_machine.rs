@@ -276,10 +276,10 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
             };
         }
         ShellAction::PushOverlay(overlay) => {
-            if state.route.screen_name() != "sing" || overlay == OverlayId::Pause {
-                if next.overlays.last() != Some(&overlay) {
-                    next.overlays.push(overlay);
-                }
+            if (state.route.screen_name() != "sing" || overlay == OverlayId::Pause)
+                && next.overlays.last() != Some(&overlay)
+            {
+                next.overlays.push(overlay);
             }
         }
         ShellAction::PopOverlay => {

@@ -46,13 +46,9 @@ pub fn sample_series(points: &[(f64, u32)], duration_ms: f64, final_score: u32) 
     // Smooth moving average
     let n = raw.len() - 1;
     let mut out = vec![0.0_f32; raw.len()];
-    for i in 0..=n {
+    for (i, o) in out.iter_mut().enumerate() {
         let r = SMOOTH.min(i).min(n - i);
-        let mut sum = 0.0;
-        for j in (i - r)..=(i + r) {
-            sum += raw[j];
-        }
-        out[i] = sum / (2 * r + 1) as f32;
+        *o = raw[i - r..=i + r].iter().sum::<f32>() / (2 * r + 1) as f32;
     }
     for i in 1..=n {
         out[i] = out[i].max(out[i - 1]);
@@ -132,25 +128,6 @@ pub fn spread(ys: &[f32], gap: f32, lo: f32, hi: f32) -> Vec<f32> {
         out[i] = y.max(lo);
     }
     out
-}
-
-/// Compatibility helper kept for unit tests.
-pub fn normalize_score_series(
-    points: &[(f64, u32)],
-    duration_ms: f64,
-    max_score: f32,
-) -> Vec<[f32; 2]> {
-    let dur = duration_ms.max(1.0);
-    let max_s = max_score.max(1.0);
-    points
-        .iter()
-        .map(|(t, s)| {
-            [
-                (*t / dur).clamp(0.0, 1.0) as f32,
-                (*s as f32 / max_s).clamp(0.0, 1.0),
-            ]
-        })
-        .collect()
 }
 
 /* ---------------- State (ResultsScreen) ---------------- */
@@ -449,7 +426,7 @@ fn ranks(slots: &[SingSlotResult]) -> HashMap<u32, u32> {
             .iter()
             .filter(|s| s.part_index == p && s.received_frames)
             .collect();
-        scored.sort_by(|a, b| b.stats.score.cmp(&a.stats.score));
+        scored.sort_by_key(|a| std::cmp::Reverse(a.stats.score));
         for (i, s) in scored.iter().enumerate() {
             let r = if i > 0 && scored[i - 1].stats.score == s.stats.score {
                 out[&scored[i - 1].mic_number]
@@ -1279,6 +1256,7 @@ struct RowLive {
 }
 
 /// One singer's row: the content twice, on the dark row and in ink on the mic's colour up to the score (`.encr-row`).
+#[allow(clippy::too_many_arguments)]
 fn singer_row(
     m: StageMetrics,
     assets: &AssetBank,

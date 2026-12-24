@@ -20,6 +20,7 @@ pub const LETTERS: usize = 26;
 const WIDE: [&str; 3] = ["Space", "Delete", "Done"];
 const COLS: usize = 7;
 
+#[allow(clippy::large_enum_variant)] // one at a time
 pub enum Dialog {
     Confirm {
         message: String,

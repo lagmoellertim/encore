@@ -3,7 +3,6 @@
 use parking_lot::Mutex;
 use rune::{Color, LineCap, Pixels, Shape};
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
 /// The emoji pictures by their code, like `1f3a4`, sorted (build.rs).
@@ -11,8 +10,6 @@ static EMOJIS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/emojis.rs"
 pub const BRICOLAGE_WOFF2: &[u8] = include_bytes!("../../assets/bricolage.woff2");
 pub const INTER_WOFF2: &[u8] = include_bytes!("../../assets/inter.woff2");
 pub const GRAIN_PNG: &[u8] = include_bytes!("../../assets/grain.png");
-pub const SYMBOL_SVG: &str = include_str!("../../assets/encore-symbol.svg");
-pub const APP_ICON_SVG: &str = include_str!("../../assets/encore-app-icon.svg");
 pub const MIC_EMOJI_WEBP: &[u8] = include_bytes!("../../assets/mic_emoji.webp");
 pub const SYMBOL_PNG: &[u8] = include_bytes!("../../assets/encore-symbol.png");
 
@@ -145,7 +142,7 @@ impl Covers {
         }
         let mut newest: Vec<(u64, usize)> =
             self.kept.values().map(|k| (k.1, bytes(&k.0))).collect();
-        newest.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        newest.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
         let mut sum = 0;
         let kept = newest.iter().take_while(|n| {
             sum += n.1;
@@ -358,10 +355,10 @@ impl Default for AssetBank {
 
 impl AssetBank {
     pub fn load() -> Self {
-        let grain = decode_pixels(GRAIN_PNG).unwrap_or_else(Pixels::new);
+        let grain = decode_pixels(GRAIN_PNG).unwrap_or_default();
         let (grain_dark, grain_light) = split_grain(GRAIN_PNG);
-        let mic_emoji = decode_pixels(MIC_EMOJI_WEBP).unwrap_or_else(Pixels::new);
-        let symbol_mark = decode_pixels(SYMBOL_PNG).unwrap_or_else(Pixels::new);
+        let mic_emoji = decode_pixels(MIC_EMOJI_WEBP).unwrap_or_default();
+        let symbol_mark = decode_pixels(SYMBOL_PNG).unwrap_or_default();
         // .enm-veil: ellipse 66% 72% at 50% 48%, rgba(20,17,15, 0.88/0.68/0.72/1.0)
         let menu_veil = bake_radial_gradient(
             480,

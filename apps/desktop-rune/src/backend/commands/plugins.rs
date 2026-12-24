@@ -83,7 +83,7 @@ pub async fn plugins_rescan(app: AppHandle, state: &AppState) -> Result<Vec<Plug
         format_plugin_icon(item);
     }
 
-    emit_plugins_changed(&app, &state);
+    emit_plugins_changed(&app, state);
 
     Ok(list)
 }
@@ -121,7 +121,7 @@ pub async fn plugins_install(
         .map_err(|e| AppError::invalid_argument(e.to_string()))?;
 
     format_plugin_icon(&mut info);
-    emit_plugins_changed(&app, &state);
+    emit_plugins_changed(&app, state);
 
     Ok(info)
 }
@@ -132,7 +132,7 @@ pub async fn plugins_remove(app: AppHandle, id: String, state: &AppState) -> Res
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
 
-    emit_plugins_changed(&app, &state);
+    emit_plugins_changed(&app, state);
 
     Ok(())
 }
@@ -149,9 +149,9 @@ pub async fn plugins_set_enabled(
         .map_err(|e| AppError::invalid_argument(e.to_string()))?;
 
     format_plugin_icon(&mut info);
-    emit_plugins_changed(&app, &state);
+    emit_plugins_changed(&app, state);
     // Turning a song source on or off changes the ready sources, whether or not its process starts now.
-    crate::commands::store::emit_store_sources_changed(&app, &state);
+    crate::commands::store::emit_store_sources_changed(&app, state);
 
     Ok(info)
 }
