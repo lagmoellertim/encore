@@ -38,6 +38,17 @@ for _ in $(seq 90); do
   if replaced && ! kill -0 $old 2> /dev/null; then updated=1; break; fi
   sleep 1
 done
+if [[ $(uname) == Darwin ]]; then
+  # The first start of a new app takes the system a while: until its window is there
+  t0=$SECONDS
+  for _ in $(seq 60); do
+    windows=$(osascript -e 'tell application "System Events" to count windows of process "encore"' 2> /dev/null || echo 0)
+    if [[ $windows != 0 ]]; then break; fi
+    sleep 1
+  done
+  echo "$windows windows after $((SECONDS - t0)) s"
+  if [[ $windows == 0 ]]; then updated=0; sample encore 3 -file "${PICTURE%.png}-sample.txt" > /dev/null || true; fi
+fi
 sleep 15
 runs=0
 # An AppImage's process is named after its AppRun
@@ -49,6 +60,6 @@ else
   import -window root "$PICTURE" || true
 fi
 grep -a 'updates' "$LOG" || head -c 6000 "$LOG"
-if [[ $updated == 0 ]]; then echo "::error::$PACKAGE didn't take the old copy's place, or the old copy is still running"; exit 1; fi
+if [[ $updated == 0 ]]; then echo "::error::$PACKAGE didn't take the old copy's place, the old copy is still running, or the new one has no window"; exit 1; fi
 if [[ $runs == 0 ]]; then echo "::error::the updated Encore isn't running"; exit 1; fi
 echo "updated, and the new copy is running"

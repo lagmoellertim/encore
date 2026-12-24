@@ -152,6 +152,13 @@ if [[ $FROM != new ]]; then
 fi
 within 60 new_runs || fail "the new version wasn't started"
 within 30 old_gone || fail "the old version is still running"
+if [[ $(uname) == Darwin ]]; then
+  # The first start of a new app takes the system a while
+  window() { [[ $(osascript -e 'tell application "System Events" to count windows of process "encore"' 2> /dev/null || echo 0) != 0 ]]; }
+  t0=$SECONDS
+  within 90 window || { sample encore 3 -file "$PICTURES/sample.txt" > /dev/null || true; fail "the new version has no window"; }
+  echo "its window came after $((SECONDS - t0)) s"
+fi
 sleep 15
 picture new
 new_runs || fail "the new version ended by itself"
