@@ -166,14 +166,15 @@ end;
 // Windows can't replace the files of a running program.
 function RunningFrom(const Dir: String; const Stop: Boolean): Integer;
 var
-  Service, Found, Process: Variant;
+  Locator, Service, Found, Process: Variant;
   I: Integer;
   Path, Under: String;
 begin
   Result := 0;
   Under := Lowercase(AddBackslash(Dir));
   try
-    Service := CreateOleObject('WbemScripting.SWbemLocator').ConnectServer('.', 'root\cimv2');
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\cimv2');
     Found := Service.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "encore.exe" OR Name = "ffmpeg.exe" OR Name = "uv.exe"');
     for I := 0 to Found.Count - 1 do
     begin
