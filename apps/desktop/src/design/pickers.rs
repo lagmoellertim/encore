@@ -49,7 +49,6 @@ enum Act {
 }
 
 pub struct Names {
-    pub mic: u32,
     pub color: String,
     pub names: Vec<String>,
     pub current: Option<String>,
@@ -272,7 +271,6 @@ impl Emojis {
 #[allow(clippy::too_many_arguments)]
 pub fn open_names(
     app: &mut EncoreApp,
-    mic: u32,
     color: String,
     names: Vec<String>,
     current: Option<String>,
@@ -282,7 +280,6 @@ pub fn open_names(
     on: impl Fn(&mut EncoreApp, NameEvent) + 'static,
 ) {
     let mut n = Names {
-        mic,
         color,
         names,
         current,

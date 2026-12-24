@@ -281,7 +281,7 @@ impl AppBackend {
             use tokio::sync::broadcast::error::RecvError;
             while let Ok(_) | Err(RecvError::Lagged(_)) = plugin_changes.recv().await {
                 let st = changes_handle.state();
-                commands::plugins::emit_plugins_changed(&changes_handle, &st);
+                changes_handle.emit(events::AppEvent::PluginsChanged);
                 commands::store::emit_store_sources_changed(&changes_handle, &st);
             }
         });
@@ -559,8 +559,6 @@ impl AppBackend {
             })
             .collect()
     }
-
-    // ─── Real AppState live queries & commands (no stubs when app_state is Some) ───
 
     pub fn load_mics(&self) -> Vec<MicSlotInfo> {
         let Some(st) = &self.app_state else {
@@ -1139,7 +1137,6 @@ impl AppBackend {
             app.emit(events::AppEvent::StorePage {
                 seq,
                 first,
-                failed: page.is_none(),
                 cursor: page
                     .as_ref()
                     .filter(|p| p.more)

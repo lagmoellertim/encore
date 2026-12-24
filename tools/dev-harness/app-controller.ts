@@ -75,7 +75,7 @@ export class AppController {
   }
 
   private build(options: AppStartOptions): string {
-    const args = ['build', '-p', 'encore-rune', '--bin', 'encore', '--features', 'fake-model'];
+    const args = ['build', '-p', 'encore', '--bin', 'encore', '--features', 'fake-model'];
     if (options.fake_plugins) args.push('-p', 'encore-echo-plugin', '--bin', 'encore-echo-plugin');
     if (options.fake_plugins || options.fake_sources)
       args.push('-p', 'encore-fake-source-plugin', '--bin', 'encore-fake-source-plugin');

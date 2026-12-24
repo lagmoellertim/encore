@@ -8,7 +8,7 @@
  *   --check  exits 1 when the file on disk is out of date, instead of writing it.
  *
  * Sources:
- * - Rust: `cargo metadata` from the app crate (`encore-rune`), normal dependencies on every platform. A
+ * - Rust: `cargo metadata` from the app crate (`encore`), normal dependencies on every platform. A
  *   package's copyright line is read from its licence files in Cargo's registry (run `cargo fetch`
  *   first), else its authors.
  * - The vendored, bundled and downloaded-at-build parts listed in NATIVE below.
@@ -189,8 +189,8 @@ function rustComponents(): Array<Component & { licences: string[] }> {
   const packages = new Map(meta.packages.map((p) => [p.id, p]));
   const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
   const workspace = new Set(meta.workspace_members);
-  const app = meta.workspace_members.find((id) => packages.get(id)?.name === 'encore-rune');
-  if (!app) throw new Error('No `encore-rune` package in the workspace');
+  const app = meta.workspace_members.find((id) => packages.get(id)?.name === 'encore');
+  if (!app) throw new Error('No `encore` package in the workspace');
 
   const seen = new Set<string>();
   const stack = [app];

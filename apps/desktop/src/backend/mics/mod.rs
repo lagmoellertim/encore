@@ -2,7 +2,6 @@ use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
 use crate::error::AppError;
 use encore_audio::{AudioDeviceInfo, MicPitchStream, SampleTapCallback};
-use encore_core::PitchResult;
 use encore_store::{MicRecord, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -165,12 +164,6 @@ pub struct Mic {
     pub status: MicStatus,
     pub latency_ms: i64,
     pub calibrated: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MicPitchEvent {
-    pub number: u32,
-    pub pitch: PitchResult,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1149,20 +1142,11 @@ impl MicRegistry {
                     }
 
                     if mode == MicListenMode::Pitch {
-                        let app_opt = self.app_handle.read().clone();
                         let pitch_cb_holder = Arc::clone(&self.pitch_callback);
 
                         std::thread::spawn(move || {
                             while let Ok(hop) = rx.recv() {
                                 if let Some(mic_num) = mic_num_opt {
-                                    if let (Some(ref app), Some(ref pitch)) = (&app_opt, &hop.pitch)
-                                    {
-                                        let _ = (MicPitchEvent {
-                                            number: mic_num,
-                                            pitch: pitch.clone(),
-                                        })
-                                        .emit(app);
-                                    }
                                     if let Some(ref cb) = *pitch_cb_holder.read() {
                                         cb(mic_num, &hop);
                                     }

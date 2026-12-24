@@ -63,3 +63,11 @@ def test_the_made_up_source(encore: Encore):
         return any(p["id"] == "fake-source" and (p.get("readiness") or {}).get("ready") for p in plugins)
 
     encore.until("made-up source", ready)
+
+
+def test_quitting_from_the_menu_ends_its_work_and_leaves_a_log(encore: Encore):
+    assert encore.process
+    encore.ask("click", selector="mm_btn_3")
+    assert encore.process.wait(10 * encore.patience) == 0
+    log = (encore.work / "data" / "logs" / "encore.log").read_text(encoding="utf-8")
+    assert "vocal splitting and plugins have ended" in log

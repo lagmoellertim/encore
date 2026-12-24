@@ -563,6 +563,44 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "encore"
+version = "0.5.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "crossbeam-channel",
+ "dirs",
+ "encore-audio",
+ "encore-core",
+ "encore-plugins",
+ "encore-stems",
+ "encore-store",
+ "futures-util",
+ "image",
+ "libc",
+ "minisign-verify",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "parking_lot",
+ "reqwest",
+ "rune",
+ "sdl3-sys",
+ "serde",
+ "serde_json",
+ "starship-battery",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "trash",
+ "uuid",
+ "windows-sys 0.52.0",
+ "winresource",
+ "zbus",
+]
+
+[[package]]
 name = "encore-audio"
 version = "0.5.0"
 dependencies = [
@@ -633,44 +671,6 @@ dependencies = [
  "uuid",
  "which",
  "zip",
-]
-
-[[package]]
-name = "encore-rune"
-version = "0.5.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "crossbeam-channel",
- "dirs",
- "encore-audio",
- "encore-core",
- "encore-plugins",
- "encore-stems",
- "encore-store",
- "futures-util",
- "image",
- "libc",
- "minisign-verify",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "parking_lot",
- "reqwest",
- "rune",
- "sdl3-sys",
- "serde",
- "serde_json",
- "starship-battery",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "trash",
- "uuid",
- "windows-sys 0.52.0",
- "winresource",
- "zbus",
 ]
 
 [[package]]

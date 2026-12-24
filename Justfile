@@ -114,7 +114,7 @@ capture *args:
 # Build the release binary, as the packages have it
 [group('build')]
 build: onnxruntime
-    cargo build --release --locked -p encore-rune
+    cargo build --release --locked -p encore
 
 # Build the macOS app and pack it into the branded DMG at target/Encore.dmg (needs `pip install dmgbuild`)
 [group('build')]

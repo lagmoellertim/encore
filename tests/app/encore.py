@@ -51,7 +51,7 @@ class Encore:
             start_new_session=not WINDOWS,
         )
         threading.Thread(target=self._read, args=[self.process], daemon=True).start()
-        self.ask("screen", seconds=60)
+        self.ask("screen", within=60)
         if self.env.get("ENCORE_HEADLESS") != "1":
             try:
                 # macOS doesn't draw a window that others cover
@@ -88,7 +88,7 @@ class Encore:
 
     # Commands
 
-    def ask(self, cmd: str, seconds: float = 30, **args: Any) -> Any:
+    def ask(self, cmd: str, /, within: float = 30, **args: Any) -> Any:
         assert self.process and self.process.stdin
         self._last_id += 1
         number = self._last_id
@@ -99,7 +99,7 @@ class Encore:
                 json.dumps({"id": number, "cmd": cmd, "args": args} if args else {"id": number, "cmd": cmd}) + "\n"
             )
             self.process.stdin.flush()
-            answer = answers.get(timeout=seconds * self.patience)
+            answer = answers.get(timeout=within * self.patience)
         except (OSError, queue.Empty) as e:
             self._save_stacks()
             raise AssertionError(f"Encore didn't answer {cmd!r} (exit code {self.process.poll()})") from e

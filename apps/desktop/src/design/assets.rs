@@ -295,58 +295,6 @@ pub struct AssetBank {
     emoji_cache: Arc<Mutex<HashMap<String, Option<Pixels>>>>,
 }
 
-/// Evaluates the stops of an elliptical gradient into an RGBA `Pixels` texture once at boot.
-fn bake_radial_gradient(
-    w: u32,
-    h: u32,
-    cx: f32,
-    cy: f32,
-    rx: f32,
-    ry: f32,
-    stops: &[(f32, [u8; 3], f32)],
-) -> Pixels {
-    let mut data = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
-        let ny = ((y as f32 + 0.5) / h as f32 - cy) / ry;
-        for x in 0..w {
-            let nx = ((x as f32 + 0.5) / w as f32 - cx) / rx;
-            let d = (nx * nx + ny * ny).sqrt();
-            let (r, g, b, a) = if d <= stops[0].0 {
-                (
-                    stops[0].1[0] as f32,
-                    stops[0].1[1] as f32,
-                    stops[0].1[2] as f32,
-                    stops[0].2,
-                )
-            } else if d >= stops[stops.len() - 1].0 {
-                let last = stops[stops.len() - 1];
-                (last.1[0] as f32, last.1[1] as f32, last.1[2] as f32, last.2)
-            } else {
-                let mut out = (0.0, 0.0, 0.0, 0.0);
-                for win in stops.windows(2) {
-                    if d >= win[0].0 && d <= win[1].0 {
-                        let t = (d - win[0].0) / (win[1].0 - win[0].0).max(1e-6);
-                        out = (
-                            win[0].1[0] as f32 + (win[1].1[0] as f32 - win[0].1[0] as f32) * t,
-                            win[0].1[1] as f32 + (win[1].1[1] as f32 - win[0].1[1] as f32) * t,
-                            win[0].1[2] as f32 + (win[1].1[2] as f32 - win[0].1[2] as f32) * t,
-                            win[0].2 + (win[1].2 - win[0].2) * t,
-                        );
-                        break;
-                    }
-                }
-                out
-            };
-            let idx = ((y * w + x) * 4) as usize;
-            data[idx] = r.round() as u8;
-            data[idx + 1] = g.round() as u8;
-            data[idx + 2] = b.round() as u8;
-            data[idx + 3] = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
-        }
-    }
-    Pixels::from_rgba(w, h, data)
-}
-
 impl Default for AssetBank {
     fn default() -> Self {
         Self::load()

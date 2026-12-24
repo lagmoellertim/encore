@@ -77,14 +77,7 @@ pub async fn store_shelf(
 ) -> Result<StoreShelfData, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
-        let formatted = covers
-            .into_iter()
-            .map(|mut c| {
-                c.cover = crate::commands::plugins::path_to_asset_url(&c.cover);
-                c
-            })
-            .collect();
-        let _ = (StoreCoversEvent { covers: formatted }).emit(&app_handle);
+        let _ = (StoreCoversEvent { covers }).emit(&app_handle);
     };
 
     let shelf_data = state
@@ -106,14 +99,7 @@ pub async fn store_search(
 ) -> Result<StoreSearchResult, AppError> {
     let app_handle = app.clone();
     let cb = move |covers: Vec<StoreCover>| {
-        let formatted = covers
-            .into_iter()
-            .map(|mut c| {
-                c.cover = crate::commands::plugins::path_to_asset_url(&c.cover);
-                c
-            })
-            .collect();
-        let _ = (StoreCoversEvent { covers: formatted }).emit(&app_handle);
+        let _ = (StoreCoversEvent { covers }).emit(&app_handle);
     };
 
     let search_res = state

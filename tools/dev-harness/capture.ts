@@ -25,7 +25,7 @@ if (!/^\d+x\d+$/.test(size ?? '')) {
 }
 
 execFileSync('node', ['scripts/onnxruntime.ts'], { stdio: 'inherit' });
-execFileSync('cargo', ['build', '-p', 'encore-rune', '--bin', 'encore'], { stdio: 'inherit' });
+execFileSync('cargo', ['build', '-p', 'encore', '--bin', 'encore'], { stdio: 'inherit' });
 
 const app = getAppBinaryPath();
 const all = execFileSync(app, ['--list-scenes'], { encoding: 'utf8' }).split('\n').filter(Boolean);

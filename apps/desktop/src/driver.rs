@@ -20,7 +20,6 @@ use crate::app::EncoreApp;
 use crate::backend::events::AppEvent;
 use crate::drive::{self, rune::Running, Frontend, Target};
 use crate::gamepad::{PadButton, PadFamily, PadInputEvent};
-use crate::mics::MicPitchEvent;
 use encore_store::LibraryQueryArgs;
 use rune::Waker;
 use serde::Deserialize;
@@ -343,10 +342,6 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                 note_name: encore_core::pitch::note_name_static(semitone),
                 timestamp_ms: None,
             };
-            events.emit(AppEvent::MicPitch(MicPitchEvent {
-                number: mic,
-                pitch: pitch.clone(),
-            }));
             let hop = encore_audio::PitchHop {
                 pitch: Some(pitch),
                 timestamp_ms: None,
@@ -384,10 +379,7 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                 let player = state.media_player.lock().await;
                 let playback = player.as_ref().map(|p| p.state());
                 drop(player);
-                let mut plugins = state.plugin_host.list();
-                plugins
-                    .iter_mut()
-                    .for_each(crate::commands::plugins::format_plugin_icon);
+                let plugins = state.plugin_host.list();
                 let paths = state.library_paths.lock().map(|p| p.clone());
                 let made = value(json!({
                     "active_mics": state.mic_registry.active_mic_numbers(),

@@ -49,28 +49,6 @@ pub fn percent(f: f32) -> String {
     format!("{}%", (f * 100.0).round() as i32)
 }
 
-/// A cover's file: source covers come as `asset://localhost/<percent-encoded path>`.
-pub fn cover_file(cover: &str) -> String {
-    let rest = ["asset://localhost/", "http://asset.localhost/", "file://"]
-        .iter()
-        .find_map(|p| cover.strip_prefix(p));
-    let Some(rest) = rest else {
-        return cover.to_string();
-    };
-    let b = rest.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let code = (b[i] == b'%')
-            .then(|| rest.get(i + 1..i + 3))
-            .flatten()
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        out.push(code.unwrap_or(b[i]));
-        i += if code.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8(out).unwrap_or_else(|_| cover.to_string())
-}
-
 /// A cover, or its title's first letter on a quiet tile.
 pub fn cover_or_letter(
     m: StageMetrics,
@@ -82,7 +60,7 @@ pub fn cover_or_letter(
     on_song: bool,
 ) -> El {
     let base = el().size(m.px(size), m.px(size)).radius(m.px(radius));
-    if let Some(px) = cover.and_then(|c| assets.load_cover(&cover_file(c))) {
+    if let Some(px) = cover.and_then(|c| assets.load_cover(c)) {
         return base
             .clip_rounded(m.px(radius))
             .pixels_fit(&px, SurfaceFit::Fill);
@@ -533,11 +511,7 @@ pub fn versions_overlay(
 ) -> El {
     use crate::screens::library::{close_versions, pick_version};
     let mut head = row().w_full().gap(m.px(24.0)).center_y();
-    if let Some(px) = s
-        .cover
-        .as_deref()
-        .and_then(|c| assets.load_cover(&cover_file(c)))
-    {
+    if let Some(px) = s.cover.as_deref().and_then(|c| assets.load_cover(c)) {
         head = head.child(
             el().size(m.px(120.0), m.px(120.0))
                 .radius(m.px(R_L))
@@ -663,17 +637,4 @@ pub fn versions_overlay(
                 ),
         );
     overlay(m, assets, false, panel, close_versions)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_source_cover_address_becomes_its_file() {
-        let url = crate::backend::commands::plugins::path_to_asset_url("/tmp/Ünï cover/a b.jpg");
-        assert_eq!(cover_file(&url), "/tmp/Ünï cover/a b.jpg");
-        assert_eq!(cover_file("/plain/50%.png"), "/plain/50%.png");
-        assert_eq!(cover_file("https://x.y/c.jpg"), "https://x.y/c.jpg");
-    }
 }

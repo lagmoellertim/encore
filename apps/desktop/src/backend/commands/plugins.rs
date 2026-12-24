@@ -1,5 +1,4 @@
-use crate::backend::events::AppHandle;
-use crate::backend::events::EmitEvent;
+use crate::backend::events::{AppEvent, AppHandle};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -18,52 +17,6 @@ pub struct InspectZipResult {
     pub options: Vec<OptionSpec>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PluginsChangedEvent {
-    pub plugins: Vec<PluginInfo>,
-}
-
-pub fn path_to_asset_url(path_str: &str) -> String {
-    if path_str.starts_with("asset://")
-        || path_str.starts_with("http://")
-        || path_str.starts_with("https://")
-    {
-        return path_str.to_string();
-    }
-
-    let clean = path_str.strip_prefix("file://").unwrap_or(path_str);
-    let mut out = String::with_capacity(clean.len() * 3);
-    for b in clean.bytes() {
-        if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{:02X}", b));
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        format!("http://asset.localhost/{out}")
-    }
-    #[cfg(not(windows))]
-    {
-        format!("asset://localhost/{out}")
-    }
-}
-
-pub fn format_plugin_icon(info: &mut PluginInfo) {
-    if let Some(ref path) = info.icon {
-        info.icon = Some(path_to_asset_url(path));
-    }
-}
-
-pub fn emit_plugins_changed(app: &AppHandle, state: &AppState) {
-    let mut list = state.plugin_host.list();
-    for item in &mut list {
-        format_plugin_icon(item);
-    }
-    let _ = (PluginsChangedEvent { plugins: list }).emit(app);
-}
 pub async fn plugins_rescan(app: AppHandle, state: &AppState) -> Result<Vec<PluginInfo>, AppError> {
     state
         .plugin_host
@@ -71,14 +24,9 @@ pub async fn plugins_rescan(app: AppHandle, state: &AppState) -> Result<Vec<Plug
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
 
-    let mut list = state.plugin_host.list();
-    for item in &mut list {
-        format_plugin_icon(item);
-    }
+    app.emit(AppEvent::PluginsChanged);
 
-    emit_plugins_changed(&app, state);
-
-    Ok(list)
+    Ok(state.plugin_host.list())
 }
 pub fn plugins_inspect_zip(path: String, state: &AppState) -> Result<InspectZipResult, AppError> {
     let p = std::path::Path::new(&path);
@@ -87,17 +35,13 @@ pub fn plugins_inspect_zip(path: String, state: &AppState) -> Result<InspectZipR
         .inspect_zip(p)
         .map_err(|e| AppError::invalid_argument(e.to_string()))?;
 
-    let icon_url = info
-        .icon_path
-        .map(|ip| path_to_asset_url(&ip.to_string_lossy()));
-
     Ok(InspectZipResult {
         id: info.manifest.plugin.id,
         name: info.manifest.plugin.name,
         version: info.manifest.plugin.version.to_string(),
         description: info.manifest.plugin.description,
         homepage: info.manifest.plugin.homepage,
-        icon: icon_url,
+        icon: info.icon_path.map(|p| p.to_string_lossy().into_owned()),
         options: info.manifest.options,
     })
 }
@@ -107,14 +51,13 @@ pub async fn plugins_install(
     state: &AppState,
 ) -> Result<PluginInfo, AppError> {
     let p = std::path::Path::new(&path);
-    let mut info = state
+    let info = state
         .plugin_host
         .install_zip(p)
         .await
         .map_err(|e| AppError::invalid_argument(e.to_string()))?;
 
-    format_plugin_icon(&mut info);
-    emit_plugins_changed(&app, state);
+    app.emit(AppEvent::PluginsChanged);
 
     Ok(info)
 }
@@ -125,7 +68,7 @@ pub async fn plugins_remove(app: AppHandle, id: String, state: &AppState) -> Res
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
 
-    emit_plugins_changed(&app, state);
+    app.emit(AppEvent::PluginsChanged);
 
     Ok(())
 }
@@ -135,14 +78,13 @@ pub async fn plugins_set_enabled(
     on: bool,
     state: &AppState,
 ) -> Result<PluginInfo, AppError> {
-    let mut info = state
+    let info = state
         .plugin_host
         .set_enabled(&id, on)
         .await
         .map_err(|e| AppError::invalid_argument(e.to_string()))?;
 
-    format_plugin_icon(&mut info);
-    emit_plugins_changed(&app, state);
+    app.emit(AppEvent::PluginsChanged);
     // Turning a song source on or off changes the ready sources, whether or not its process starts now.
     crate::commands::store::emit_store_sources_changed(&app, state);
 

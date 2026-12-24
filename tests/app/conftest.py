@@ -61,10 +61,8 @@ def tested(request: pytest.FixtureRequest) -> Tested:
             [program, *option("--encore-arg")], True, option("--windowless"), option("--expect-version"), patience
         )
     subprocess.run(["node", "scripts/onnxruntime.ts"], cwd=ROOT, check=True)
-    packages = ["-p", "encore-rune", "-p", "encore-fake-source-plugin"]
-    subprocess.run(
-        ["cargo", "build", *packages, "--bins", "--features", "encore-rune/fake-model"], cwd=ROOT, check=True
-    )
+    packages = ["-p", "encore", "-p", "encore-fake-source-plugin"]
+    subprocess.run(["cargo", "build", *packages, "--bins", "--features", "encore/fake-model"], cwd=ROOT, check=True)
     program = ROOT / "target/debug" / ("encore.exe" if WINDOWS else "encore")
     return Tested([str(program)], False, True, option("--expect-version"), patience)
 

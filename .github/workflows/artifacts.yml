@@ -105,7 +105,7 @@ jobs:
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+        run: cargo build --release --locked -p encore --target ${{ matrix.target }}
       - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv
@@ -221,7 +221,7 @@ jobs:
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+        run: cargo build --release --locked -p encore --target ${{ matrix.target }}
       - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore.exe
       - name: Fetch ffmpeg and uv
@@ -344,7 +344,7 @@ jobs:
       - name: Set up ONNX Runtime
         run: node scripts/onnxruntime.ts --target ${{ matrix.target }} --github-env
       - name: Build Encore
-        run: cargo build --release --locked -p encore-rune --target ${{ matrix.target }}
+        run: cargo build --release --locked -p encore --target ${{ matrix.target }}
       - name: Check that it has nothing of the debug builds
         run: node scripts/check-release.ts target/${{ matrix.target }}/release/encore
       - name: Fetch ffmpeg and uv

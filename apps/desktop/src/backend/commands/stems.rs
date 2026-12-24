@@ -24,21 +24,21 @@ use encore_stems::{ModelEntry, SpeedTest};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModelQuality {
     #[serde(rename = "Good quality")]
-    GoodQuality,
+    Good,
     #[serde(rename = "Very good quality")]
-    VeryGoodQuality,
+    VeryGood,
     #[serde(rename = "Best quality")]
-    BestQuality,
+    Best,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModelNeeds {
     #[serde(rename = "Any computer")]
-    AnyComputer,
+    Any,
     #[serde(rename = "Fast computer")]
-    FastComputer,
+    Fast,
     #[serde(rename = "Very fast computer")]
-    VeryFastComputer,
+    VeryFast,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,14 +309,14 @@ impl StemsController {
                 .stems_service
                 .speed_in_effect(&m.id, settings_rec.stems_run_on);
             let quality = match m.quality {
-                encore_stems::catalog::Quality::Good => ModelQuality::GoodQuality,
-                encore_stems::catalog::Quality::VeryGood => ModelQuality::VeryGoodQuality,
-                encore_stems::catalog::Quality::Best => ModelQuality::BestQuality,
+                encore_stems::catalog::Quality::Good => ModelQuality::Good,
+                encore_stems::catalog::Quality::VeryGood => ModelQuality::VeryGood,
+                encore_stems::catalog::Quality::Best => ModelQuality::Best,
             };
             let needs = match m.needs {
-                encore_stems::catalog::Needs::Any => ModelNeeds::AnyComputer,
-                encore_stems::catalog::Needs::Fast => ModelNeeds::FastComputer,
-                encore_stems::catalog::Needs::VeryFast => ModelNeeds::VeryFastComputer,
+                encore_stems::catalog::Needs::Any => ModelNeeds::Any,
+                encore_stems::catalog::Needs::Fast => ModelNeeds::Fast,
+                encore_stems::catalog::Needs::VeryFast => ModelNeeds::VeryFast,
             };
             let mb = ((m.total_bytes() as f64) / 1_000_000.0).round() as u64;
             let karaoke = if m.id.contains("kara")

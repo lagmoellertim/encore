@@ -137,9 +137,9 @@ fn fit(speed: f64) -> Fit {
 
 fn quality(m: &VocalSplittingModel) -> &'static str {
     match (m.quality, m.sdr) {
-        (Some(ModelQuality::GoodQuality), _) => "Good quality",
-        (Some(ModelQuality::VeryGoodQuality), _) => "Very good quality",
-        (Some(ModelQuality::BestQuality), _) => "Best quality",
+        (Some(ModelQuality::Good), _) => "Good quality",
+        (Some(ModelQuality::VeryGood), _) => "Very good quality",
+        (Some(ModelQuality::Best), _) => "Best quality",
         (None, Some(s)) if s >= 13.5 => "Best quality",
         (None, Some(s)) if s >= 12.5 => "Very good quality",
         _ => "Good quality",
@@ -148,9 +148,9 @@ fn quality(m: &VocalSplittingModel) -> &'static str {
 
 fn needs(m: &VocalSplittingModel) -> &'static str {
     match m.needs {
-        ModelNeeds::AnyComputer => "Any computer",
-        ModelNeeds::FastComputer => "Fast computer",
-        ModelNeeds::VeryFastComputer => "Very fast computer",
+        ModelNeeds::Any => "Any computer",
+        ModelNeeds::Fast => "Fast computer",
+        ModelNeeds::VeryFast => "Very fast computer",
     }
 }
 
@@ -1789,9 +1789,9 @@ fn help(v: &Vocal, f: &Facts) -> (String, Vec<String>) {
                 _ => format!("Selecting it downloads {}, then checks how fast it runs here. You can cancel at any time.", size(m.mb)),
             };
             let needs = match m.needs {
-                ModelNeeds::AnyComputer => "runs on almost any computer",
-                ModelNeeds::FastComputer => "a reasonably fast computer",
-                ModelNeeds::VeryFastComputer => "a very fast computer",
+                ModelNeeds::Any => "runs on almost any computer",
+                ModelNeeds::Fast => "a reasonably fast computer",
+                ModelNeeds::VeryFast => "a very fast computer",
             };
             return (
                 m.name.clone(),

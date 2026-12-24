@@ -516,7 +516,6 @@ pub fn open_names(app: &mut EncoreApp, mic: u32) {
     let more = (current.is_some(), true);
     pickers::open_names(
         app,
-        mic,
         color,
         names,
         current,

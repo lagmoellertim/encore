@@ -65,7 +65,6 @@ pub struct EncoreApp {
     /// When each toast on the screen came up.
     pub toast_since: std::collections::HashMap<String, f64>,
     pub about_tab: usize,
-    pub calibrating: bool,
     /// The password being typed in a `dialog::text_entry`.
     pub secret: rune::SecretInput,
     pub mic_setup: Option<screens::mic_setup::MicSetup>,
@@ -143,7 +142,6 @@ impl EncoreApp {
             download_toasts: Default::default(),
             toast_since: Default::default(),
             about_tab: 0,
-            calibrating: false,
             secret: rune::SecretInput::empty(),
             mic_setup: None,
             about_card: None,
@@ -462,12 +460,11 @@ impl EncoreApp {
                     first,
                     songs,
                     cursor,
-                    ..
                 } => {
                     self.library.search.on_page(seq, first, songs, cursor);
                 }
                 AppEvent::StorePreview { key } => screens::library::on_source_preview(self, key),
-                AppEvent::PluginsChanged(_) => {
+                AppEvent::PluginsChanged => {
                     if self.settings_ui.open {
                         screens::plugins_section::refresh(self);
                     }
@@ -509,7 +506,6 @@ impl EncoreApp {
                     };
                     self.push_toast(message, k);
                 }
-                _ => {}
             }
         }
         dirty

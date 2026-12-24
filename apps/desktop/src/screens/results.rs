@@ -637,7 +637,6 @@ fn open_names(app: &mut EncoreApp, mic: u32) {
     let names = app.backend.names();
     pickers::open_names(
         app,
-        mic,
         color.clone(),
         names,
         None,

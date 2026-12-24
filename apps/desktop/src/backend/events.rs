@@ -8,13 +8,12 @@ use crate::calibration::{
     LatencyCalibrationClickEvent, LatencyCalibrationClickPlayedEvent, LatencyCalibrationResultEvent,
 };
 use crate::commands::library::LibraryScanProgressEvent;
-use crate::commands::plugins::PluginsChangedEvent;
 use crate::commands::stems::{StemsOverview, StemsSongChangedEvent};
 use crate::commands::store::{
     DownloadsChangedEvent, SongAddedEvent, StoreCoversEvent, StoreSourcesChangedEvent,
 };
 pub use crate::gamepad::{PadButton, PadDevicesEvent, PadFamily, PadInputEvent};
-use crate::mics::{InputDevicesChangedEvent, MicLevelsEvent, MicPitchEvent, MicsChangedEvent};
+use crate::mics::{InputDevicesChangedEvent, MicLevelsEvent, MicsChangedEvent};
 use crate::singing::{SingFrameEvent, SingLineEndEvent, SingScoreEvent};
 use crate::updates::UpdateStatus;
 
@@ -25,7 +24,6 @@ pub type AppHandle = AppEvents;
 /// singing, calibration, downloads, stems, plugins, updates) into the Rune UI.
 #[derive(Debug, Clone)]
 pub enum AppEvent {
-    MicPitch(MicPitchEvent),
     MicLevels(MicLevelsEvent),
     MicsChanged(MicsChangedEvent),
     InputDevicesChanged(InputDevicesChangedEvent),
@@ -41,7 +39,7 @@ pub enum AppEvent {
     LibraryScanProgress(LibraryScanProgressEvent),
     PadInput(PadInputEvent),
     PadDevices(PadDevicesEvent),
-    PluginsChanged(PluginsChangedEvent),
+    PluginsChanged,
     StoreSourcesChanged(StoreSourcesChangedEvent),
     StoreCovers(StoreCoversEvent),
     DownloadsChanged(DownloadsChangedEvent),
@@ -57,7 +55,6 @@ pub enum AppEvent {
         songs: Vec<encore_plugins::StoreSong>,
         /// Where the next page starts, when there is one.
         cursor: Option<String>,
-        failed: bool,
     },
     /// The sample of the source song with this key plays.
     StorePreview {
@@ -113,7 +110,6 @@ macro_rules! impl_emit {
     };
 }
 
-impl_emit!(MicPitchEvent, AppEvent::MicPitch);
 impl_emit!(MicLevelsEvent, AppEvent::MicLevels);
 impl_emit!(MicsChangedEvent, AppEvent::MicsChanged);
 impl_emit!(InputDevicesChangedEvent, AppEvent::InputDevicesChanged);
@@ -138,7 +134,6 @@ impl_emit!(Settings, AppEvent::SettingsChanged);
 impl_emit!(LibraryScanProgressEvent, AppEvent::LibraryScanProgress);
 impl_emit!(PadInputEvent, AppEvent::PadInput);
 impl_emit!(PadDevicesEvent, AppEvent::PadDevices);
-impl_emit!(PluginsChangedEvent, AppEvent::PluginsChanged);
 impl_emit!(StoreSourcesChangedEvent, AppEvent::StoreSourcesChanged);
 impl_emit!(StoreCoversEvent, AppEvent::StoreCovers);
 impl_emit!(DownloadsChangedEvent, AppEvent::DownloadsChanged);
