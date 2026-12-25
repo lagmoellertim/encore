@@ -386,7 +386,15 @@ pub fn build_session_builder(config: &SessionConfig, cache_dir: &Path) -> Result
     builder = ort_err(builder.with_intra_threads(config.intra_threads.max(1)))?;
 
     match config.provider {
-        Provider::Cpu => {}
+        Provider::Cpu => {
+            // Without ONNX Runtime's arena: it keeps the most a run ever needed, in big steps. Measured with
+            // the kara2 model on Linux: 3.2 GB kept and at the peak, against 0.6 GB kept and 1.8 GB at the peak
+            // without, for 7 % less speed.
+            let ep = ort::ep::CPU::default().with_arena_allocator(false).build();
+            builder = builder
+                .with_execution_providers([ep])
+                .map_err(|e| Error::Onnx(e.to_string()))?;
+        }
         Provider::WebGpu => {
             let ep = ort::ep::WebGPU::default().build().error_on_failure();
             builder = builder.with_execution_providers([ep]).map_err(|e| {

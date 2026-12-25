@@ -344,6 +344,14 @@ pub fn run() {
             let stems_handle = handle.clone();
             let stems_ctrl = Arc::clone(&stems_controller_setup);
             stems_ctrl.attach_app(app.handle().clone());
+            if !window::is_headless() {
+                let stems_ctrl = Arc::clone(&stems_controller_setup);
+                tauri::async_runtime::spawn(async move {
+                    // Once the start is through
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    stems_ctrl.finish_old_test();
+                });
+            }
             tauri::async_runtime::spawn(async move {
                 let mut ticker = tokio::time::interval(std::time::Duration::from_millis(250));
                 ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
