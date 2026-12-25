@@ -10,9 +10,9 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Env
 /// it's held to errors: one bad sample can't flood the log. The graphics libraries tell about themselves at info.
 fn default_filter() -> &'static str {
     if cfg!(debug_assertions) {
-        "info,encore=debug,symphonia=error,wgpu=warn,naga=warn"
+        "info,encore=debug,symphonia=error,wgpu=warn,naga=warn,ort=warn"
     } else {
-        "info,symphonia=error,wgpu=warn,naga=warn"
+        "info,symphonia=error,wgpu=warn,naga=warn,ort=warn"
     }
 }
 
