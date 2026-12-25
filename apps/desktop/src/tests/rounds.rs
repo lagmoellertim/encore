@@ -5,11 +5,12 @@ use crate::drive::Key::{self, Enter};
 use crate::shell::{ScreenRoute, TabRoute};
 
 /// The two notes of the recording: A4 from 0.5 s, C4 from 1.5 s.
-const CHART: &str = "#TITLE:Two Notes\n#ARTIST:Encore Stars\n#MP3:audio.wav\n#BPM:120\n#GAP:500\n\
+pub const CHART: &str =
+    "#TITLE:Two Notes\n#ARTIST:Encore Stars\n#MP3:audio.wav\n#BPM:120\n#GAP:500\n\
     : 0 8 21 NoteA\n- 8\n* 8 8 12 NoteC\nE\n";
 
-/// From the start to the results of the only song, with one mic.
-fn sing_it() -> Screen {
+/// From the start to the results of the only song, with one mic and `singer` on it.
+pub fn sing_it(singer: Option<&str>) -> Screen {
     let mut s = Screen::real();
     let st = s.state();
     let mic = crate::commands::mics::mic_add(&st, "fake:1".into(), 1, None);
@@ -26,8 +27,7 @@ fn sing_it() -> Screen {
     );
     s.key(Enter);
     assert_eq!(s.name(), "get-ready");
-    // A guest's score is no best score
-    s.app().get_ready.data.slots[0].singer = Some("Ada".into());
+    s.app().get_ready.data.slots[0].singer = singer.map(Into::into);
     s.key(Key::Text("m".into()));
     s.until("open mic", 10, |s| {
         s.name() == "sing" && st.mic_registry.active_mic_numbers() == ["1"]
@@ -49,7 +49,8 @@ fn a_song_sung_right_is_scored_and_kept() {
             &[("ENCORE_FAKE_MICS", own::sound().to_str().unwrap())],
         );
     };
-    let mut s = sing_it();
+    // A guest's score is no best score
+    let mut s = sing_it(Some("Ada"));
     s.until("result", 5, |s| s.app().results.result.is_some());
     let result = s.app().results.result.clone().unwrap();
     let slot = &result.slots[0];
@@ -77,7 +78,7 @@ fn a_mic_nobody_sings_into_hits_no_note() {
         own::write_wav(&silence, &[0; 48_000 * 12]);
         return home.run("listen", &[("ENCORE_FAKE_MICS", silence.to_str().unwrap())]);
     };
-    let mut s = sing_it();
+    let mut s = sing_it(Some("Ada"));
     s.until("result", 5, |s| s.app().results.result.is_some());
     let stats = s.app().results.result.clone().unwrap().slots[0]
         .stats

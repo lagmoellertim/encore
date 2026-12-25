@@ -543,8 +543,7 @@ pub fn render(
                 .child(swatch(m, "Text 2", tokens::TEXT_2_HEX))
                 .child(swatch(m, "Text 3", tokens::TEXT_3_HEX))
                 .child(swatch(m, "Accent", tokens::ACCENT_HEX))
-                .child(swatch(m, "Gold", tokens::GOLD_HEX))
-                .child(swatch(m, "Green", tokens::GREEN_HEX));
+                .child(swatch(m, "Gold", tokens::GOLD_HEX));
 
             let mut mics_row = row().gap(m.px(8.0));
             for (name, hex_code) in MIC_PALETTE {
@@ -735,7 +734,13 @@ pub fn render(
                 .child(song_cover_tile(m, None, 68.0, "Midnight", tokens::accent()))
                 .child(song_cover_tile(m, None, 68.0, "Neon", hex("#3e9bff")))
                 .child(song_cover_tile(m, None, 68.0, "Golden", tokens::gold()))
-                .child(song_cover_tile(m, None, 68.0, "Velvet", tokens::green()))
+                .child(song_cover_tile(
+                    m,
+                    None,
+                    68.0,
+                    "Velvet",
+                    tokens::mic_color("green"),
+                ))
                 .child(song_cover_tile(m, None, 68.0, "Disco", hex("#b57bff")));
 
             let assets_card = surface_panel(m, 20.0, 20.0, false)
@@ -892,9 +897,9 @@ pub fn render(
                 song_id: "midnight-lights".into(),
             };
         }),
-        ("Events", |s| {
+        ("Sessions", |s| {
             s.kitchen_sink = false;
-            s.shell.route = ScreenRoute::Events { event_id: None };
+            s.shell.route = ScreenRoute::Sessions { session_id: None };
         }),
         ("Settings", |s| {
             s.kitchen_sink = false;

@@ -8,6 +8,7 @@ mod own;
 mod plugins;
 mod rounds;
 mod rules;
+mod sessions;
 mod support;
 mod walks;
 

@@ -382,7 +382,7 @@ impl SingSession {
                         Singer::Anonymous => (None, None, true),
                     };
                     scores_to_save.push(encore_store::ScoreRecord {
-                        id: uuid::Uuid::new_v4().to_string(),
+                        id: encore_store::score_id(&result_id, mic_num),
                         song_id: self.song_id.clone(),
                         played_at: now_sec,
                         mic_number: mic_num,
@@ -407,9 +407,9 @@ impl SingSession {
             .finish_sing_session(&self.song_id, self.key_shift, &scores_to_save)
             .map_err(|e| AppError::internal(format!("Failed to save session scores: {}", e)))?;
 
-        // A running event collects the round, with everything its result has. The round stays saved for the
+        // A running session collects the round, with everything its result has. The round stays saved for the
         // song either way, so a failure here is only logged.
-        let event_round = encore_store::EventRoundInput {
+        let session_round = encore_store::SessionRoundInput {
             id: result_id.clone(),
             song_id: self.song_id.clone(),
             title: self.original_song.header.title.clone(),
@@ -428,7 +428,7 @@ impl SingSession {
                         } => (Some(name.clone()), profile_id.clone()),
                         Singer::Anonymous => (None, None),
                     };
-                    encore_store::EventScore {
+                    encore_store::SessionScore {
                         mic_number: s.mic_number,
                         part: s.part_index as u32,
                         singer_name,
@@ -448,9 +448,9 @@ impl SingSession {
                 })
                 .collect(),
         };
-        if !event_round.scores.is_empty() {
-            if let Err(e) = store.event_add_round(&event_round) {
-                tracing::warn!("Failed to add the round to the event: {}", e);
+        if !session_round.scores.is_empty() {
+            if let Err(e) = store.session_add_round(&session_round) {
+                tracing::warn!("Failed to add the round to the session: {}", e);
             }
         }
 

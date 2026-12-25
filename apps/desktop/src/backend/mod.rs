@@ -64,7 +64,7 @@ pub struct MicSlotInfo {
 }
 
 #[derive(Debug, Clone)]
-pub struct PartyEventItem {
+pub struct SessionItem {
     pub id: String,
     pub name: String,
     pub active: bool,
@@ -544,15 +544,15 @@ impl AppBackend {
         sample_song_chart()
     }
 
-    pub fn load_events(&self) -> Vec<PartyEventItem> {
+    pub fn load_sessions(&self) -> Vec<SessionItem> {
         let Some(store) = &self.store else {
-            return seed_events();
+            return seed_sessions();
         };
-        let Ok(list) = store.event_list() else {
+        let Ok(list) = store.session_list() else {
             return Vec::new();
         };
         list.into_iter()
-            .map(|e| PartyEventItem {
+            .map(|e| SessionItem {
                 id: e.id,
                 name: e.name,
                 active: e.ended_at.is_none(),
@@ -1475,21 +1475,21 @@ pub fn seed_mics() -> Vec<MicSlotInfo> {
     ]
 }
 
-pub fn seed_events() -> Vec<PartyEventItem> {
+pub fn seed_sessions() -> Vec<SessionItem> {
     vec![
-        PartyEventItem {
+        SessionItem {
             id: "friday-couch".into(),
             name: "Friday Couch Night".into(),
             active: true,
             songs_sung: 7,
         },
-        PartyEventItem {
+        SessionItem {
             id: "new-years-encore".into(),
             name: "New Year's Encore".into(),
             active: false,
             songs_sung: 24,
         },
-        PartyEventItem {
+        SessionItem {
             id: "summer-rooftop".into(),
             name: "Summer Rooftop".into(),
             active: false,

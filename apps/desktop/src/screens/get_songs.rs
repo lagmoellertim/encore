@@ -78,7 +78,7 @@ pub fn render(
                         get_songs_tab: Some(GetSongsTab::Discover),
                         section: None,
                         shelf: None,
-                        event_id: None,
+                        session_id: None,
                     }));
                 })
                 .child(text("Discover").font(body(m.px(17.0), 600.0)).color(
@@ -107,7 +107,7 @@ pub fn render(
                         get_songs_tab: Some(GetSongsTab::Downloads),
                         section: None,
                         shelf: None,
-                        event_id: None,
+                        session_id: None,
                     }));
                 })
                 .child(

@@ -6,7 +6,7 @@ use crate::backend::singing::{SingSessionResult, SingSlotResult, Singer};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
 use crate::design::emojis::round_emojis;
-use crate::design::kit::{emoji, hint_el, mic_glyph, stage_shell, star, FocusRing};
+use crate::design::kit::{emoji, hint_el, icon, mic_glyph, stage_shell, star, FocusRing};
 use crate::design::pickers::{self, NameEvent};
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{
@@ -164,9 +164,9 @@ pub struct ResultsState {
     /// The names shown for singers named here (a Guest shows the mic's colour), and the mics given a real one.
     pub named: HashMap<u32, String>,
     pub given: Vec<u32>,
-    /// The saved round, when it was sung (a made-up one has none), and the event it counts for.
+    /// The saved round, when it was sung (a made-up one has none), and the session it counts for.
     pub round_id: Option<String>,
-    pub event: Option<String>,
+    pub session: Option<String>,
 }
 
 impl Default for ResultsState {
@@ -194,7 +194,7 @@ impl Default for ResultsState {
             named: HashMap::new(),
             given: Vec::new(),
             round_id: None,
-            event: None,
+            session: None,
         }
     }
 }
@@ -571,29 +571,11 @@ pub fn open_from_sing(app: &mut EncoreApp) {
         .as_ref()
         .map(|r| r.id.clone())
         .unwrap_or_else(|| format!("live-{sid}"));
-    if let Some(d) = app
-        .backend
-        .store
-        .as_ref()
-        .and_then(|s| s.library_song(&sid).ok().flatten())
-    {
-        st.plays = Some(d.play_count);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        st.best = d.best_score.map(|b| {
-            let is_new = now - b.played_at < 600
-                && result
-                    .as_ref()
-                    .is_some_and(|r| r.slots.iter().any(|s| s.stats.score == b.score));
-            (b.score, b.singer_name, is_new)
-        });
-    }
     st.round_id = result.as_ref().map(|r| r.id.clone());
-    st.event = app.active_event_name().map(String::from);
+    st.session = app.active_session_name().map(String::from);
     st.result = result;
     app.results = st;
+    set_best(app, &sid);
     set_emojis(app);
     if let Some(mut v) = app.sing.video_stream.take() {
         v.stop();
@@ -603,6 +585,28 @@ pub fn open_from_sing(app: &mut EncoreApp) {
         result_id: id,
         song_id: sid,
     }));
+}
+
+/// The song's best score and how often it was sung; again after a name was given, since only named scores count.
+fn set_best(app: &mut EncoreApp, song_id: &str) {
+    let store = app.backend.store.as_ref();
+    let Some(d) = store.and_then(|s| s.library_song(song_id).ok().flatten()) else {
+        return;
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let st = &mut app.results;
+    st.plays = Some(d.play_count);
+    st.best = d.best_score.map(|b| {
+        let is_new = now - b.played_at < 600
+            && st
+                .result
+                .as_ref()
+                .is_some_and(|r| r.slots.iter().any(|s| s.stats.score == b.score));
+        (b.score, b.singer_name, is_new)
+    });
 }
 
 /// One emoji per round, as while singing; a guest's colour name has none.
@@ -654,6 +658,9 @@ fn open_names(app: &mut EncoreApp, mic: u32) {
                     if let Some(id) = &a.results.round_id {
                         a.backend.round_named(id, mic, &n);
                     }
+                    let song = a.active_song_id.clone();
+                    set_best(a, &song);
+                    a.reload_songs();
                     a.results.given.push(mic);
                 }
                 a.results.focus = ResFocus::Back;
@@ -1883,8 +1890,8 @@ pub fn render(
             .collect();
         (bests.iter().sum::<f32>() / bests.len().max(1) as f32).round() as u32
     });
-    if let Some(e) = &st.event {
-        // Singers without a name don't count for the event until given one here
+    if let Some(e) = &st.session {
+        // Singers without a name don't count for the session until given one here
         let nameless = res.slots.iter().any(|s| {
             matches!(s.singer, Singer::Anonymous)
                 && s.received_frames
@@ -1893,25 +1900,17 @@ pub fn render(
         let on = ease_out(st.now - st.entered_at, 0.3, 0.4);
         head = head.child(
             row()
-                .px(m.px(16.0))
-                .py(m.px(8.0))
                 .gap(m.px(10.0))
                 .center_y()
-                .radius(R_PILL)
-                .fill(hexa("#3ECF8E", 0.14))
                 .opacity(on)
-                .child(
-                    el().size(m.px(9.0), m.px(9.0))
-                        .radius(R_PILL)
-                        .fill(tokens::green()),
-                )
+                .child(icon("party", m.px(20.0), tokens::accent_bright()))
                 .child(
                     text(format!(
                         "Counts for {e}{}",
                         if nameless { ", with a name" } else { "" }
                     ))
-                    .font(body(m.px(16.0), 700.0))
-                    .color(tokens::ivory())
+                    .font(body(m.px(20.0), 400.0))
+                    .color(tokens::text_2())
                     .nowrap(),
                 ),
         );

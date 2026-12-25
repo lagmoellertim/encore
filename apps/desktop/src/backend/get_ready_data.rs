@@ -131,11 +131,11 @@ impl AppBackend {
         }
     }
 
-    /// A name given on Results counts the round for that singer in its event.
+    /// A name given on Results counts the round for that singer, also in its session.
     pub fn round_named(&self, round: &str, mic: u32, name: &str) {
         if let Some(st) = &self.app_state {
             let _ =
-                commands::events::event_name_singer(st, round.to_string(), mic, name.to_string());
+                commands::sessions::round_name_singer(st, round.to_string(), mic, name.to_string());
         }
     }
 

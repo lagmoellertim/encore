@@ -3,7 +3,7 @@
 
 use crate::backend::{
     self, events::AppEvent, events::AppEvents, AppBackend, DownloadItem, LibrarySongItem,
-    MicSlotInfo, PartyEventItem, StoreSongItem,
+    MicSlotInfo, SessionItem, StoreSongItem,
 };
 use crate::design::assets::AssetBank;
 use crate::design::kit::toast_stack;
@@ -39,7 +39,7 @@ pub struct EncoreApp {
     pub mics: Vec<MicSlotInfo>,
     /// Whether each mic was there when last heard of.
     mic_status: std::collections::HashMap<u32, backend::mics::MicStatus>,
-    pub events: Vec<PartyEventItem>,
+    pub sessions: Vec<SessionItem>,
     pub store_songs: Vec<StoreSongItem>,
     pub downloads: Vec<DownloadItem>,
 
@@ -79,7 +79,7 @@ pub struct EncoreApp {
     pub get_ready: GetReadyState,
     pub sing: SingRuntimeState,
     pub results: screens::results::ResultsState,
-    pub events_ui: screens::events::EventsState,
+    pub sessions_ui: screens::sessions::SessionsState,
     pub get_songs_idx: usize,
     pub settings_ui: screens::settings::SettingsState,
     /// The route on screen at the last poll, and the move from it that plays now.
@@ -106,7 +106,7 @@ impl EncoreApp {
         let ev_bus = AppEvents::new();
         let backend = AppBackend::init(start_hardware, ev_bus);
         let songs = backend.load_library_songs();
-        let events = backend.load_events();
+        let sessions = backend.load_sessions();
         let mics = backend.load_mics();
         let downloads = backend.load_downloads();
         let active_song_id = songs.first().map(|s| s.id.clone()).unwrap_or_default();
@@ -133,7 +133,7 @@ impl EncoreApp {
             chart: backend::sample_song_chart(),
             mics,
             mic_status,
-            events,
+            sessions,
             store_songs: backend::seed_store_songs(),
             downloads,
             menu_focus: None,
@@ -159,7 +159,7 @@ impl EncoreApp {
             get_ready: GetReadyState::default(),
             sing: SingRuntimeState::default(),
             results: Default::default(),
-            events_ui: Default::default(),
+            sessions_ui: Default::default(),
             get_songs_idx: 0,
             settings_ui: Default::default(),
             shown_route: ScreenRoute::MainMenu,
@@ -178,6 +178,7 @@ impl EncoreApp {
         };
         app.library.jobs = app.backend.download_jobs();
         app.library.refresh(&app.backend, &app.songs);
+        screens::sessions::ask_forgotten(&mut app);
         app
     }
 
@@ -225,8 +226,8 @@ impl EncoreApp {
         self.songs = songs;
     }
 
-    pub fn active_event_name(&self) -> Option<&str> {
-        self.events
+    pub fn active_session_name(&self) -> Option<&str> {
+        self.sessions
             .iter()
             .find(|e| e.active)
             .map(|e| e.name.as_str())
@@ -288,7 +289,7 @@ impl EncoreApp {
             },
             section: None,
             shelf: None,
-            event_id: None,
+            session_id: None,
         }));
     }
 
@@ -319,7 +320,7 @@ impl EncoreApp {
     pub fn activate_main_menu(&mut self, entry: MainMenuEntry) {
         match entry {
             MainMenuEntry::Sing => self.switch_tab(TabRoute::Library),
-            MainMenuEntry::Events => self.switch_tab(TabRoute::Events),
+            MainMenuEntry::Sessions => self.switch_tab(TabRoute::Sessions),
             MainMenuEntry::Settings => self.switch_tab(TabRoute::Settings),
             MainMenuEntry::Quit if self.backend.settings.reduce_motion => self.quit(),
             MainMenuEntry::Quit => {
@@ -585,7 +586,7 @@ impl EncoreApp {
                                 && l.song_menu.is_none()
                         }
                         ScreenRoute::GetReady { .. } | ScreenRoute::GetSongs { .. } => true,
-                        ScreenRoute::Events { event_id } => event_id.is_some(),
+                        ScreenRoute::Sessions { session_id } => session_id.is_some(),
                         _ => false,
                     }
                 };
@@ -659,16 +660,16 @@ impl EncoreApp {
                             get_songs_tab: None,
                             section: None,
                             shelf: None,
-                            event_id: None,
+                            session_id: None,
                         }))
                     }
-                    MainMenuEntry::Events => {
+                    MainMenuEntry::Sessions => {
                         self.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
-                            tab: TabRoute::Events,
+                            tab: TabRoute::Sessions,
                             get_songs_tab: None,
                             section: None,
                             shelf: None,
-                            event_id: None,
+                            session_id: None,
                         }))
                     }
                     MainMenuEntry::Settings => {
@@ -677,7 +678,7 @@ impl EncoreApp {
                             get_songs_tab: None,
                             section: None,
                             shelf: None,
-                            event_id: None,
+                            session_id: None,
                         }))
                     }
                     MainMenuEntry::Quit => self.quit(),
@@ -690,7 +691,7 @@ impl EncoreApp {
             ScreenRoute::GetReady { .. } => screens::get_ready::handle(self, action),
             ScreenRoute::Sing { .. } => screens::sing::handle(self, action),
             ScreenRoute::Results { .. } => screens::results::handle(self, action),
-            ScreenRoute::Events { .. } => screens::events::handle(self, action),
+            ScreenRoute::Sessions { .. } => screens::sessions::handle(self, action),
             ScreenRoute::GetSongs { tab } => {
                 let cur_tab = tab.unwrap_or(GetSongsTab::Discover);
                 let len = match cur_tab {
@@ -851,11 +852,18 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     }
     dirty |= screens::about_cards::poll(app, tx);
     moving |= screens::file_picker::waiting(app) || screens::mic_setup::moving(app);
-    if screens::events::poll(app) {
+    if screens::sessions::poll(app) {
         moving = true;
     }
-    if let Some(y) = app.events_ui.scroll_to.take() {
-        tx.scroll_to(screens::events::SCROLLER, 0.0, y);
+    if screens::sessions::counts_time(app) {
+        tx.wake_after(std::time::Duration::from_secs(30));
+    }
+    if let Some(y) = app.sessions_ui.scroll_to.take() {
+        tx.scroll_to(screens::sessions::SCROLLER, 0.0, y);
+        dirty = true;
+    }
+    if let Some(id) = app.sessions_ui.reveal.take() {
+        tx.scroll_into_view_in(screens::sessions::PAST, format!("past_{id}"));
         dirty = true;
     }
     if let Some(k) = app.focus_field.take() {
@@ -1032,7 +1040,7 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
         // On a kit screen the overlay covers the body under the top line, elsewhere the whole stage
         let in_body = matches!(
             app.shell.route,
-            ScreenRoute::Events { .. } | ScreenRoute::GetSongs { .. }
+            ScreenRoute::Sessions { .. } | ScreenRoute::GetSongs { .. }
         );
         screen = el()
             .w_full()
@@ -1114,7 +1122,7 @@ fn screen_el(
             &app.input,
             app.active_song(),
             &app.get_ready,
-            app.active_event_name(),
+            app.active_session_name(),
             parts,
         ),
         ScreenRoute::Sing { .. } => screens::sing::render(
@@ -1129,13 +1137,13 @@ fn screen_el(
         ScreenRoute::Results { .. } => {
             screens::results::render(m, &app.assets, &app.input, app.active_song(), &app.results)
         }
-        ScreenRoute::Events { event_id } => screens::events::render(
+        ScreenRoute::Sessions { session_id } => screens::sessions::render(
             m,
             &app.assets,
             &app.input,
-            &app.events_ui,
-            event_id.as_deref(),
-            app.dialog.is_some(),
+            &app.sessions_ui,
+            session_id.as_deref(),
+            app.dialog.is_some() || app.picker.is_some(),
         ),
         ScreenRoute::GetSongs { tab } => screens::get_songs::render(
             m,
@@ -1534,21 +1542,46 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
                 result_id: "r1".into(),
                 song_id: "midnight-lights".into(),
             };
+            a.results.session = Some("Friday Couch Night".into());
+            // Everything has come in
+            a.results.entered_at = -10.0;
             a.sing.duet = true;
             a.sing.score_p1 = 9420;
             a.sing.score_p2 = 8890;
         }),
-        ("events", |a| {
-            a.shell.route = ScreenRoute::Events { event_id: None };
+        ("sessions", |a| {
+            a.shell.route = ScreenRoute::Sessions { session_id: None };
         }),
-        ("events-detail", |a| {
-            a.shell.route = ScreenRoute::Events {
-                event_id: Some("friday-couch".into()),
+        ("sessions-start", |a| {
+            for s in &mut a.sessions {
+                s.active = false;
+            }
+            a.shell.route = ScreenRoute::Sessions { session_id: None };
+        }),
+        ("sessions-people", |a| {
+            for s in &mut a.sessions {
+                s.active = false;
+            }
+            a.shell.route = ScreenRoute::Sessions { session_id: None };
+            screens::sessions::show_people(a);
+        }),
+        ("sessions-forgotten", |a| {
+            a.shell.route = ScreenRoute::MainMenu;
+            screens::sessions::show_forgotten(a);
+        }),
+        ("sessions-detail", |a| {
+            a.shell.route = ScreenRoute::Sessions {
+                session_id: Some("friday-couch".into()),
             };
         }),
-        ("events-empty", |a| {
-            a.events.clear();
-            a.shell.route = ScreenRoute::Events { event_id: None };
+        ("sessions-ended", |a| {
+            a.shell.route = ScreenRoute::Sessions {
+                session_id: Some("new-years-encore".into()),
+            };
+        }),
+        ("sessions-empty", |a| {
+            a.sessions.clear();
+            a.shell.route = ScreenRoute::Sessions { session_id: None };
         }),
         ("get-songs", |a| {
             a.shell.route = ScreenRoute::GetSongs {
