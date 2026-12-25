@@ -1,0 +1,78 @@
+name: Windows installer
+
+# Builds the installer around a stand-in for encore.exe and tries it out: a fresh install, removing it,
+# an update while Encore runs, and taking over an install of 0.5.0, the last release with Tauri's installer.
+on:
+  push:
+    paths:
+      - packaging/windows/installer/**
+      - .github/workflows/windows-installer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: 99.0.0
+      INNO_VERSION: 7.1.1
+      INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Inno Setup
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-$($env:INNO_VERSION.Replace('.', '_'))/innosetup-$env:INNO_VERSION-x64.exe"
+          Invoke-WebRequest $url -OutFile innosetup.exe
+          if ((Get-FileHash innosetup.exe).Hash -ne $env:INNO_SHA256) { throw 'innosetup.exe has another checksum' }
+          Start-Process .\innosetup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$env:RUNNER_TEMP\inno" -Wait
+          if (-not (Test-Path "$env:RUNNER_TEMP\inno\ISCC.exe")) { throw 'Inno Setup was not installed' }
+      - name: Build the installer around a stand-in
+        run: |
+          New-Item -ItemType Directory files\licenses | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:files\encore.exe packaging\windows\installer\test\StandIn.cs
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Content files\licenses\test.txt 'licence'
+          Set-Content files\LICENSE.ffmpeg.txt 'licence'
+          Set-Content files\LICENSE.uv.txt 'licence'
+          # About as much as the real ffmpeg, uv and libraries, so the progress window stays up as long
+          foreach ($name in 'ffmpeg.exe', 'uv.exe', 'webgpu_dawn.dll', 'dxcompiler.dll') {
+            $bytes = [byte[]]::new(40MB); [Random]::new(1).NextBytes($bytes)
+            [IO.File]::WriteAllBytes("$PWD\files\$name", $bytes)
+          }
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Qp "/DVersion=$env:VERSION" /DArch=${{ matrix.arch }} "/DFiles=$PWD\files" "/O$PWD\out" /Fsetup packaging\windows\installer\encore.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Try it out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.5.0 -p "encore-0.5.0-windows-${{ matrix.arch }}-setup.exe" -O previous.exe
+          $more = @{}
+          if ('${{ matrix.arch }}' -eq 'x64') {
+            gh release download v0.2.0 -p encore-0.2.0-windows-x64.msi -O previous.msi
+            $more.Msi = 'previous.msi'
+          }
+          packaging\windows\installer\test\test.ps1 -Setup out\setup.exe -Previous previous.exe -Version $env:VERSION -Shots shots @more
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-installer-${{ matrix.arch }}
+          path: shots
+          if-no-files-found: ignore
