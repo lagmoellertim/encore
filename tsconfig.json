@@ -12,11 +12,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": [
-    "scripts/**/*.ts",
-    "tools/**/*.ts",
-    "tests/**/*.ts",
-    "apps/desktop/vite.config.ts",
-    "apps/desktop/scripts/**/*.ts"
-  ]
+  "include": ["scripts/**/*.ts", "tools/**/*.ts"]
 }

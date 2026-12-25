@@ -49,10 +49,10 @@ jobs:
       - name: Clippy
         run: just clippy
       - name: Test
-        run: just test-rust
+        run: just test
 
-  frontend:
-    name: Frontend
+  scripts:
+    name: Scripts
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -72,9 +72,3 @@ jobs:
         run: just lint
       - name: Check formatting
         run: just format-check-web
-      - name: View imports
-        run: just check-view-purity
-      - name: Unit tests
-        run: just test-frontend
-      - name: Build
-        run: just build-frontend
