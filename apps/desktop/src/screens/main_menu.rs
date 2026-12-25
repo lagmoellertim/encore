@@ -481,11 +481,12 @@ pub fn render(
 
     // The logo: the symbol (280, tucked 36 under) over the word (230 px, line-height 0.9), on a dark halo.
     let halo_w = m.px(900.0);
+    // It is clear at its box's edges: a box that cuts it leaves a line across the covers
     let halo = el()
         .key("enm_logo_halo")
         .size(halo_w, m.px(700.0))
         .radial_gradient(
-            [0.5, 0.42],
+            [0.5, 0.5],
             [halo_w * 0.5, m.px(350.0)],
             [
                 (0.0, stage_rgba(0.92)),
@@ -493,7 +494,7 @@ pub fn render(
                 (1.0, stage_rgba(0.0)),
             ],
         )
-        .absolute(0.0, m.px(-30.0));
+        .absolute(0.0, m.px(-86.0));
     let mut logo = col()
         .w(halo_w)
         .items_center()
