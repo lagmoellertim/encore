@@ -51,11 +51,15 @@ jobs:
           enable-cache: false
       - name: Get 0.5.0 and the newest packages
         run: |
-          # The newest build that got as far as signing its packages
-          for run in $(gh run list --workflow artifacts.yml --branch "$GITHUB_REF_NAME" --limit 10 --json databaseId -q '.[].databaseId'); do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=artifacts-signatures" -q '[.artifacts[] | select(.expired | not)] | length')
-            if [[ $n != 0 ]]; then break; fi
+          # The newest build that got as far as signing its packages, of this branch if it has one. Everything has to
+          # come from that one build: a package and a signature of different builds don't match.
+          builds() { gh run list --workflow artifacts.yml --limit 20 --json databaseId -q '.[].databaseId' "$@"; }
+          run=
+          for id in $(builds --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}") $(builds); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?name=artifacts-signatures" -q '[.artifacts[] | select(.expired | not)] | length')
+            if [[ $n != 0 ]]; then run=$id; break; fi
           done
+          if [[ -z $run ]]; then echo "::error::No build with signed packages found"; exit 1; fi
           echo "packages of run $run"
           gh run download "$run" -n "artifacts-${{ matrix.packages }}" -D files
           gh run download "$run" -n artifacts-signatures -D files

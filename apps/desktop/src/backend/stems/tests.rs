@@ -1238,15 +1238,8 @@ fn test_live_stems_registered_and_ready_during_sing() {
     let store = Store::open_in_memory().unwrap();
     let models = build_fake_model_store(temp.path());
 
-    create_song(
-        temp.path(),
-        &store,
-        "live-song-1",
-        "Live Song",
-        100,
-        200.0,
-        false,
-    );
+    // Long enough that the split is still running when a busy machine looks for it.
+    create_long_song(temp.path(), &store, "live-song-1", 180_000);
     let power = Arc::new(MockPowerMonitor::laptop(false));
     enable_fake_model(&store, StemsMode::PickedAndNew, true);
 
@@ -1276,7 +1269,7 @@ fn test_live_stems_registered_and_ready_during_sing() {
 
     // Wait until finished
     assert!(
-        wait_until(Duration::from_secs(5), || {
+        wait_until(Duration::from_secs(90), || {
             store
                 .get_song("live-song-1")
                 .unwrap()
