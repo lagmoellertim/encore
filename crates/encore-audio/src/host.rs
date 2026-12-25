@@ -27,6 +27,17 @@ pub(crate) fn preferred_buffer_frames(device: &cpal::Device) -> &'static [u32] {
     &[128, 256]
 }
 
+/// The sample rate the device runs at now, where a change goes unreported: on a Mac an open stream plays on at the old
+/// one, such as the 16 kHz of Bluetooth headphones while their microphone is on. Windows ends the stream, and on Linux
+/// the sound server converts.
+pub(crate) fn unreported_rate(device: &cpal::Device) -> Option<u32> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let config = cpal::traits::DeviceTrait::default_output_config(device);
+    config.ok().map(|c| c.sample_rate())
+}
+
 /// Whether a stream error means the stream is dead and has to be opened again. An xrun is a single glitch, and the
 /// other two leave the stream running.
 pub(crate) fn is_fatal_stream_error(error: &cpal::Error) -> bool {

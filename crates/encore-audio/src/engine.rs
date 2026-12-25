@@ -3548,8 +3548,11 @@ impl AudioEngine {
                 let cur_id = inner_worker.current_device_id.lock().clone();
                 let need_reopen = inner_worker.need_reopen.swap(false, Ordering::SeqCst);
                 let device_changed = def_dev_id != cur_id;
+                let rate = def_dev_opt.as_ref().and_then(crate::host::unreported_rate);
+                let rate_changed = rate
+                    .is_some_and(|r| r != inner_worker.output_sample_rate.load(Ordering::Relaxed));
 
-                if current_stream.is_none() || need_reopen || device_changed {
+                if current_stream.is_none() || need_reopen || device_changed || rate_changed {
                     if let Some(old) = current_stream.take() {
                         drop(old);
                     }
