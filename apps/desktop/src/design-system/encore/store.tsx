@@ -390,6 +390,7 @@ export interface StoreCardProps {
   creator?: string;
   versions?: number;
   previewing?: boolean;
+  previewStatus?: 'loading' | 'playing' | 'unavailable';
   still?: boolean;
   primary?: StoreCardPrimaryState;
   primaryStep?: string;
@@ -524,6 +525,10 @@ export function StoreCard(props: StoreCardProps) {
               <span />
             </span>
             Previewing
+          </div>
+        ) : props.previewStatus ? (
+          <div className="encl-previewing">
+            {props.previewStatus === 'loading' ? 'Loading preview…' : 'Preview unavailable'}
           </div>
         ) : null}
       </div>
