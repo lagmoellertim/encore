@@ -1541,14 +1541,11 @@ impl AudioClock {
 pub struct MediaPlaybackParams {
     pub backing_path: String,
     pub vocals_path: Option<String>,
-    pub video_path_or_url: Option<String>,
-    pub videogap_ms: Option<f64>,
 }
 
 pub struct MediaPlaybackManager {
     engine: Arc<crate::engine::AudioEngine>,
     session: Arc<crate::engine::SongSession>,
-    video: Option<crate::video::VideoEngine>,
     params: MediaPlaybackParams,
     /// The key the session's audio is in.
     pitch: i32,
@@ -1561,8 +1558,6 @@ impl MediaPlaybackManager {
         engine: Arc<crate::engine::AudioEngine>,
         backing_path: String,
         vocals_path: Option<String>,
-        video_path_or_url: Option<String>,
-        videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
     ) -> Result<Self> {
@@ -1570,8 +1565,6 @@ impl MediaPlaybackManager {
             engine,
             backing_path,
             vocals_path,
-            video_path_or_url,
-            videogap_ms,
             initial_vocal_volume,
             start_ms,
             None,
@@ -1588,8 +1581,6 @@ impl MediaPlaybackManager {
         engine: Arc<crate::engine::AudioEngine>,
         live_stems: LiveStems,
         backing_path: String,
-        video_path_or_url: Option<String>,
-        videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
@@ -1598,8 +1589,6 @@ impl MediaPlaybackManager {
         let params = MediaPlaybackParams {
             backing_path,
             vocals_path: Some("live://vocals".to_string()),
-            video_path_or_url: video_path_or_url.clone(),
-            videogap_ms,
         };
 
         let st = pitch_shift_semitones.unwrap_or(0);
@@ -1628,31 +1617,11 @@ impl MediaPlaybackManager {
             )
         };
         engine.attach_song(Arc::clone(&session));
-        let clock = session.clock();
-
-        let video = if let Some(ref v_src) = video_path_or_url {
-            let gap = videogap_ms.unwrap_or(0.0);
-            match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
-                Ok(Some(engine)) => {
-                    tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
-                    Some(engine)
-                }
-                Ok(None) => None,
-                Err(e) => {
-                    tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);
-                    None
-                }
-            }
-        } else {
-            None
-        };
-
         session.play();
 
         Ok(Self {
             engine,
             session,
-            video,
             params,
             pitch: st,
             raw: None,
@@ -1660,13 +1629,11 @@ impl MediaPlaybackManager {
     }
 
     /// `gain` is the song's loudness gain ([`crate::loudness::Loudness::song_gain`]).
-    #[allow(clippy::too_many_arguments)] // Combines audio, video, seek, and pitch-shift parameters.
+    #[allow(clippy::too_many_arguments)] // Combines audio, seek, and pitch-shift parameters.
     pub async fn start_full(
         engine: Arc<crate::engine::AudioEngine>,
         backing_path: String,
         vocals_path: Option<String>,
-        video_path_or_url: Option<String>,
-        videogap_ms: Option<f64>,
         initial_vocal_volume: f32,
         start_ms: f64,
         pitch_shift_semitones: Option<i32>,
@@ -1675,8 +1642,6 @@ impl MediaPlaybackManager {
         let params = MediaPlaybackParams {
             backing_path: backing_path.clone(),
             vocals_path: vocals_path.clone(),
-            video_path_or_url: video_path_or_url.clone(),
-            videogap_ms,
         };
 
         // Open streaming audio decoders (with synchronized multi-channel phase locking)
@@ -1717,39 +1682,11 @@ impl MediaPlaybackManager {
                 .with_gain(gain),
         );
         engine.attach_song(Arc::clone(&session));
-        let clock = session.clock();
-
-        // All video sources (local files and live streams alike) are decoded by
-        // the hardware-accelerated Rust VideoEngine and streamed over WebSocket to WebGL Canvas.
-        let video = if let Some(ref v_src) = video_path_or_url {
-            let gap = videogap_ms.unwrap_or(0.0);
-            match crate::video::VideoEngine::start(v_src.clone(), gap, start_ms, clock).await {
-                Ok(Some(engine)) => {
-                    tracing::info!("VideoEngine successfully started: {}", engine.stream_url());
-                    Some(engine)
-                }
-                Ok(None) => {
-                    tracing::info!(
-                        "Video playback skipped for '{}' (FFmpeg not available)",
-                        v_src
-                    );
-                    None
-                }
-                Err(e) => {
-                    tracing::error!("Failed to start VideoEngine for '{}': {:#}", v_src, e);
-                    None
-                }
-            }
-        } else {
-            None
-        };
-
         session.play();
 
         Ok(Self {
             engine,
             session,
-            video,
             params,
             pitch: st,
             raw: None,
@@ -1757,8 +1694,7 @@ impl MediaPlaybackManager {
     }
 
     /// Changes the key without stopping anything: new transposed audio, shifted from the
-    /// playhead first, goes into the running session. The video keeps its stream and its clock,
-    /// so the screen's connection to it stays valid.
+    /// playhead first, goes into the running session.
     pub async fn set_key(&mut self, pitch_shift_semitones: i32) -> Result<()> {
         let position_ms = self.session.get_position_ms();
         // Untransposed audio: kept from an earlier key change, or what the song plays in its own
@@ -1805,10 +1741,6 @@ impl MediaPlaybackManager {
         &self.params
     }
 
-    pub fn video_stream_url(&self) -> Option<String> {
-        self.video.as_ref().map(|v| v.stream_url())
-    }
-
     pub fn play(&self) {
         self.session.play();
     }
@@ -1817,12 +1749,8 @@ impl MediaPlaybackManager {
         self.session.pause();
     }
 
-    pub async fn seek(&self, position_ms: f64) -> Result<()> {
+    pub fn seek(&self, position_ms: f64) {
         self.session.seek(position_ms);
-        if let Some(v) = &self.video {
-            v.seek(position_ms).await?;
-        }
-        Ok(())
     }
 
     pub fn set_vocal_volume(&self, volume: f32) {
@@ -1841,12 +1769,9 @@ impl MediaPlaybackManager {
         self.session.state(self.engine.master_gain())
     }
 
-    pub async fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.session.pause();
         self.engine.detach_song();
-        if let Some(v) = self.video.take() {
-            v.stop().await;
-        }
     }
 }
 

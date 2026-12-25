@@ -36,7 +36,6 @@ fn set_preview_playing(engine: &encore_audio::AudioEngine, playing: bool) {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaSessionInfo {
-    pub video_stream_url: Option<String>,
     pub duration_ms: f64,
     /// True when the song plays as instrumental plus a separate vocal stem, so the guide vocal
     /// level can be changed. False when only the full mix plays.
@@ -92,8 +91,6 @@ pub async fn start_media_playback_inner(
     state: &AppState,
     backing_path: String,
     vocals_path: Option<String>,
-    video_path_or_url: Option<String>,
-    videogap_ms: Option<f64>,
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
     pitch_shift_semitones: Option<i32>,
@@ -101,26 +98,9 @@ pub async fn start_media_playback_inner(
 ) -> Result<MediaSessionInfo, AppError> {
     let mut player_lock = state.media_player.lock().await;
     if let Some(mut old) = player_lock.take() {
-        old.stop().await;
+        old.stop();
     }
     set_song_playing(&state.audio_engine, true);
-
-    let resolved_video_path = video_path_or_url.map(|v| {
-        let is_stream = v.starts_with("rtsp://")
-            || v.starts_with("rtmp://")
-            || v.starts_with("srt://")
-            || v.starts_with("http://")
-            || v.starts_with("https://");
-        if !is_stream && !v.starts_with('/') {
-            if let Some(parent) = Path::new(&backing_path).parent() {
-                let candidate = parent.join(&v);
-                if candidate.is_file() {
-                    return candidate.to_string_lossy().to_string();
-                }
-            }
-        }
-        v
-    });
 
     let is_muted = std::env::var("ENCORE_MUTE")
         .map(|v| v == "1" || v == "true")
@@ -131,8 +111,6 @@ pub async fn start_media_playback_inner(
         Arc::clone(&state.audio_engine),
         backing_path,
         vocals_path,
-        resolved_video_path,
-        videogap_ms,
         initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
         start_ms.unwrap_or(0.0),
         pitch_shift_semitones,
@@ -142,7 +120,6 @@ pub async fn start_media_playback_inner(
     .map_err(|e| AppError::internal(format!("Failed to start media playback: {:#}", e)))?;
 
     let guide_vocal = manager.params().vocals_path.is_some();
-    let video_stream_url = manager.video_stream_url();
     let state_init = manager.state();
     let duration_ms = state_init.duration_ms;
 
@@ -170,7 +147,6 @@ pub async fn start_media_playback_inner(
     });
 
     Ok(MediaSessionInfo {
-        video_stream_url,
         duration_ms,
         guide_vocal,
     })
@@ -182,25 +158,10 @@ pub async fn start_media_playback(
     backing_path: String,
     vocals_path: Option<String>,
     instrumental_path: Option<String>,
-    video_path_or_url: Option<String>,
-    videogap_ms: Option<f64>,
     initial_vocal_volume: Option<f32>,
     start_ms: Option<f64>,
     pitch_shift_semitones: Option<i32>,
 ) -> Result<MediaSessionInfo, AppError> {
-    // A relative video name belongs to the song folder, which is the full mix's folder, not
-    // necessarily the instrumental's (e.g. `#INSTRUMENTAL:stems/inst.ogg`).
-    let video_path_or_url =
-        video_path_or_url.map(
-            |v| match Path::new(&backing_path).parent().map(|p| p.join(&v)) {
-                Some(candidate)
-                    if !v.contains("://") && !v.starts_with('/') && candidate.is_file() =>
-                {
-                    candidate.to_string_lossy().to_string()
-                }
-                _ => v,
-            },
-        );
     // The song's loudness is that of its full mix; the stems play at the same gain.
     let song_gain = state.loudness.gain_for(&backing_path);
     let (resolved_backing, resolved_vocals) = resolve_song_stems(
@@ -215,8 +176,6 @@ pub async fn start_media_playback(
             state,
             resolved_backing,
             resolved_vocals,
-            video_path_or_url,
-            videogap_ms,
             initial_vocal_volume,
             start_ms,
             pitch_shift_semitones,
@@ -264,27 +223,10 @@ pub async fn start_media_playback(
             );
             let mut player_lock = state.media_player.lock().await;
             if let Some(mut old) = player_lock.take() {
-                old.stop().await;
+                old.stop();
             }
             // The mics are heard while the song plays, as on the other start path.
             set_song_playing(&state.audio_engine, true);
-
-            let resolved_video_path = video_path_or_url.map(|v| {
-                let is_stream = v.starts_with("rtsp://")
-                    || v.starts_with("rtmp://")
-                    || v.starts_with("srt://")
-                    || v.starts_with("http://")
-                    || v.starts_with("https://");
-                if !is_stream && !v.starts_with('/') {
-                    if let Some(parent) = Path::new(&backing_path).parent() {
-                        let candidate = parent.join(&v);
-                        if candidate.is_file() {
-                            return candidate.to_string_lossy().to_string();
-                        }
-                    }
-                }
-                v
-            });
 
             let is_muted = std::env::var("ENCORE_MUTE")
                 .map(|v| v == "1" || v == "true")
@@ -295,8 +237,6 @@ pub async fn start_media_playback(
                 Arc::clone(&state.audio_engine),
                 (*live).clone(),
                 backing_path,
-                resolved_video_path,
-                videogap_ms,
                 initial_vocal_volume.unwrap_or(if is_muted { 0.0 } else { 0.5 }),
                 start_ms.unwrap_or(0.0),
                 pitch_shift_semitones,
@@ -308,7 +248,6 @@ pub async fn start_media_playback(
             })?;
 
             let guide_vocal = true;
-            let video_stream_url = manager.video_stream_url();
             let state_init = manager.state();
             let duration_ms = state_init.duration_ms;
 
@@ -336,7 +275,6 @@ pub async fn start_media_playback(
             });
 
             return Ok(MediaSessionInfo {
-                video_stream_url,
                 duration_ms,
                 guide_vocal,
             });
@@ -357,8 +295,6 @@ pub async fn start_media_playback(
         state,
         resolved_backing,
         resolved_vocals,
-        video_path_or_url,
-        videogap_ms,
         initial_vocal_volume,
         start_ms,
         pitch_shift_semitones,
@@ -386,7 +322,7 @@ pub async fn stop_media_playback(state: &AppState) -> Result<(), AppError> {
     set_song_playing(&state.audio_engine, false);
     let mut lock = state.media_player.lock().await;
     if let Some(mut player) = lock.take() {
-        player.stop().await;
+        player.stop();
     }
     Ok(())
 }

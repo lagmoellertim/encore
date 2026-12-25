@@ -63,16 +63,11 @@ pub async fn sing_session_start(
     Ok(timeline)
 }
 
-/// Takes the music and its video to `position_ms`. The audio moves at once and can't fail; only the video can, when
-/// its ffmpeg can't be started again. That is logged, not returned: the scores must still follow the music. Returned,
-/// it stopped Restart song before the scorers were reset, so the music started again with the scores at 0 and the old
-/// scorers' furthest point still where the song was paused, and nothing sung before that point counted (issue #4).
+/// Takes the music to `position_ms`. The screen moves its video itself.
 async fn seek_player(state: &AppState, position_ms: f64) {
     let player_lock = state.media_player.lock().await;
     if let Some(player) = player_lock.as_ref() {
-        if let Err(e) = player.seek(position_ms).await {
-            tracing::warn!("The video could not follow the seek to {position_ms:.0} ms: {e:#}");
-        }
+        player.seek(position_ms);
     }
 }
 pub async fn sing_session_seek(state: &AppState, position_ms: f64) -> Result<(), AppError> {
@@ -106,8 +101,7 @@ pub async fn sing_session_set_key(state: &AppState, key_shift: i32) -> Result<()
         }
     }
 
-    // Swap the transposed audio into the running player. Restarting the player gave the video a
-    // new stream that the screen never connected to, so the picture froze for good.
+    // Swap the transposed audio into the running player
     let mut player_lock = state.media_player.lock().await;
     if let Some(player) = player_lock.as_mut() {
         player

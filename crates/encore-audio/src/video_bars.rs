@@ -14,13 +14,12 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use serde::Serialize;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::watch;
 
 /// Bars as shares of the frame: `y` taken off top and bottom each, `x` off left and right each.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrameBars {
     pub x: f64,
     pub y: f64,

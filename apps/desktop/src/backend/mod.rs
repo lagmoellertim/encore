@@ -753,9 +753,6 @@ impl AppBackend {
                     backing,
                     vocals,
                     instrumental,
-                    // The screen decodes the video itself (`FfmpegVideoStream`)
-                    None,
-                    None,
                     Some(vocal_volume),
                     Some(0.0),
                     Some(key_shift),
