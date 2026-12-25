@@ -844,7 +844,7 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     } else if !app.toast_since.is_empty() {
         app.toast_since.clear();
     }
-    screens::settings::poll(app);
+    dirty |= screens::settings::poll(app);
     if let Some((scroller, row)) = app.settings_ui.reveal.take() {
         // A list that just opened is simply there; within one it glides
         if app.settings_ui.revealed_in != scroller || crate::design::motion::still() {
@@ -1583,7 +1583,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         }),
         ("settings-stems", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
-            a.settings_ui.section = screens::settings::AUDIO;
+            a.settings_ui.section = screens::settings::VOCALS;
         }),
         ("settings-plugins", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
@@ -1632,7 +1632,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         }),
         ("settings-stems-queue", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
-            a.settings_ui.section = screens::settings::AUDIO;
+            a.settings_ui.section = screens::settings::VOCALS;
         }),
         ("settings-plugin-page", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };

@@ -86,7 +86,7 @@ pub struct CurrentSplitJob {
     pub duration_s: f64,
 }
 
-/// Queue status snapshot for Settings › Audio › Vocal splitting and events.
+/// Queue status snapshot for Settings › Vocal splitting and events.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StemsQueueStatus {

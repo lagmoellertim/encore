@@ -13,7 +13,7 @@ use crate::design::kit::{icon, icon_stroke, ringed_button, ButtonKind};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display_tracked, hex, lh, tnum, R_CARD, R_M, R_PILL};
 use crate::input::{Direction, InputState, SemanticAction};
-use crate::screens::settings::{self, picker, row_icon, toggle, Row};
+use crate::screens::settings::{self, picker, row_icon, toggle, Row, Zone};
 use crate::shell::ToastKind;
 use encore_store::{Settings, SettingsPatch, StemsMode, StemsRunOn, StemsSpeed};
 use rune::{col, el, row, text, El, Span};
@@ -25,7 +25,7 @@ pub enum Stage {
     Performance,
 }
 
-/// The page, open over the Audio rows.
+/// The page, while its section is the one shown.
 pub struct Vocal {
     stage: Stage,
     /// The focused row: one of the fixed names below, or a model's id.
@@ -172,10 +172,6 @@ fn run_store(r: SplitRunOn) -> StemsRunOn {
     }
 }
 
-fn mode_name(m: StemsMode) -> &'static str {
-    MODES.iter().find(|x| x.1 == m).map_or("Off", |x| x.0)
-}
-
 /// The smallest model lighter than this one.
 fn lighter_than<'a>(
     m: &VocalSplittingModel,
@@ -185,18 +181,6 @@ fn lighter_than<'a>(
         .iter()
         .filter(|o| o.id != m.id && o.mb < m.mb)
         .min_by_key(|o| o.mb)
-}
-
-/// The sub line of Settings › Audio's Vocal splitting row.
-pub fn subtitle(app: &EncoreApp) -> String {
-    match Facts::of(app).active {
-        Some(m) => format!(
-            "{} · Split automatically: {}",
-            m.name,
-            mode_name(app.backend.settings.stems_mode)
-        ),
-        None => "Gives every song a guide vocal you can turn down".into(),
-    }
 }
 
 /* ---------------- What the page shows ---------------- */
@@ -858,6 +842,7 @@ fn focus(app: &mut EncoreApp, i: usize) {
     let Some(k) = Facts::of(app).rows(v.stage).get(i).cloned() else {
         return;
     };
+    app.settings_ui.zone = Zone::Rows;
     if let Some(v) = &mut app.settings_ui.vocal {
         if v.key != k {
             v.adjusting = None;
@@ -917,6 +902,9 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) {
             Direction::Right => step_value(app, &key, 1, false),
             _ => {}
         },
+        SemanticAction::Move(Direction::Left) => app.settings_ui.zone = Zone::Nav,
+        SemanticAction::JumpPrev => settings::switch_section(app, -1),
+        SemanticAction::JumpNext => settings::switch_section(app, 1),
         SemanticAction::Move(Direction::Up) if at > 0 => focus(app, at - 1),
         SemanticAction::Move(Direction::Down) => focus(app, at + 1),
         SemanticAction::Confirm if is_value(stage, &key) => {
@@ -948,7 +936,7 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) {
             match stage {
                 Stage::Models => go(app, Stage::Page, "model"),
                 Stage::Performance => go(app, Stage::Page, "performance"),
-                Stage::Page => app.settings_ui.vocal = None,
+                Stage::Page => app.settings_ui.zone = Zone::Nav,
             }
         }
         _ => {}
@@ -1141,7 +1129,8 @@ pub fn view(m: StageMetrics, app: &EncoreApp, v: &Vocal) -> Drawn {
     let f = Facts::of(app);
     let input = &app.input;
     let keys = f.rows(v.stage);
-    let covered = v.covered() || app.dialog.is_some();
+    let away = app.settings_ui.zone == Zone::Nav;
+    let covered = away || v.covered() || app.dialog.is_some();
     let idx = |k: &str| keys.iter().position(|x| x == k).unwrap_or(usize::MAX);
     let on = |k: &str| !covered && v.key == k;
     let adj = |k: &str| on(k) && v.adjusting.is_some();
@@ -1155,7 +1144,6 @@ pub fn view(m: StageMetrics, app: &EncoreApp, v: &Vocal) -> Drawn {
     let mut out = Vec::new();
     match v.stage {
         Stage::Page => {
-            out.push(overline(m, "Vocal splitting"));
             if let (Some(p), Some(_)) = (f.paused, f.active) {
                 let songs = f.waiting + f.now.is_some() as u32;
                 let sub = format!(
@@ -1743,10 +1731,11 @@ fn hints(app: &EncoreApp, v: &Vocal, f: &Facts) -> Vec<(&'static [&'static str],
             .into(),
         ));
     }
+    out.push((&["jumpPrev", "jumpNext"], "Section".into()));
     out.push((
         BACK,
         if v.stage == Stage::Page {
-            "Audio"
+            "Back"
         } else {
             "Vocal splitting"
         }

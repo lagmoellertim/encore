@@ -30,11 +30,12 @@ use std::rc::Rc;
 
 pub const MICS: usize = 0;
 pub const AUDIO: usize = 1;
-pub const GAMEPLAY: usize = 2;
-pub const DISPLAY: usize = 3;
-pub const LIBRARY: usize = 4;
-pub const PLUGINS: usize = 5;
-pub const ABOUT: usize = 6;
+pub const VOCALS: usize = 2;
+pub const GAMEPLAY: usize = 3;
+pub const DISPLAY: usize = 4;
+pub const LIBRARY: usize = 5;
+pub const PLUGINS: usize = 6;
+pub const ABOUT: usize = 7;
 
 /// The rows' column between the sections and the help.
 pub fn rows_w() -> f32 {
@@ -42,7 +43,7 @@ pub fn rows_w() -> f32 {
 }
 
 /// `SECTIONS`: label, icon, help.
-const SECTIONS: [(&str, &str, &str); 7] = [
+const SECTIONS: [(&str, &str, &str); 8] = [
     (
         "Mics",
         "mic",
@@ -51,7 +52,12 @@ const SECTIONS: [(&str, &str, &str); 7] = [
     (
         "Audio",
         "speaker",
-        "How loud the music, the singers and the menu sounds are, and vocal splitting.",
+        "How loud the music, the singers and the menu sounds are.",
+    ),
+    (
+        "Vocal splitting",
+        "split",
+        "Splits each song into the singer and the music, so every song gets a guide vocal you can turn down.",
     ),
     (
         "Gameplay",
@@ -129,7 +135,7 @@ pub struct SettingsState {
     pub open: bool,
     pub section: usize,
     pub zone: Zone,
-    rows_mem: [usize; 7],
+    rows_mem: [usize; 8],
     pub active_mic: Option<u32>,
     pub adjusting: Option<Adjust>,
     pub mics: Vec<Mic>,
@@ -140,7 +146,7 @@ pub struct SettingsState {
     pub plugins: PluginsState,
     /// What vocal splitting is doing (`stems_overview`).
     pub stems: Option<crate::backend::commands::stems::StemsOverview>,
-    /// The Vocal splitting page, over the Audio rows.
+    /// The Vocal splitting section, while it is the one shown.
     pub vocal: Option<Vocal>,
     /// A row to scroll to: its scroller's key and its own.
     pub reveal: Option<(String, String)>,
@@ -169,8 +175,8 @@ impl SettingsState {
 // ------------------------------------------------------------------------------------------------- data
 
 /// Called every frame: reads the mics and folders when Settings opens, listens to the mics while Mics is open,
-/// and lets go of them when Settings closes.
-pub fn poll(app: &mut EncoreApp) {
+/// and lets go of them when Settings closes. Whether what is shown changed.
+pub fn poll(app: &mut EncoreApp) -> bool {
     let on = matches!(app.shell.route, crate::shell::ScreenRoute::Settings { .. });
     if on && !app.settings_ui.open {
         app.settings_ui.open = true;
@@ -183,7 +189,13 @@ pub fn poll(app: &mut EncoreApp) {
             app.backend.release_levels(l);
         }
     }
+    let mut changed = false;
     if on {
+        let vocals = app.settings_ui.section == VOCALS;
+        if vocals != app.settings_ui.vocal.is_some() {
+            show_vocals(app);
+            changed = true;
+        }
         // Moving to a row brings it into view; hovering and the mouse never scroll
         let (scroller, row) = vocal_splitting::place(app)
             .unwrap_or_else(|| (app.settings_ui.scroller(), app.settings_ui.row()));
@@ -203,6 +215,15 @@ pub fn poll(app: &mut EncoreApp) {
                 app.backend.release_levels(l);
             }
         }
+    }
+    changed
+}
+
+/// Opens the Vocal splitting page when that is the section, and closes it when another is.
+fn show_vocals(app: &mut EncoreApp) {
+    app.settings_ui.vocal = None;
+    if app.settings_ui.section == VOCALS {
+        vocal_splitting::open(app);
     }
 }
 
@@ -336,21 +357,19 @@ fn thousands(n: u32) -> String {
 }
 
 /// The Audio rows in order.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum AudioRow {
     Music,
     Preview,
     Singers,
     Ui,
-    VocalSplitting,
 }
 
-const AUDIO_ROWS: [AudioRow; 5] = [
+const AUDIO_ROWS: [AudioRow; 4] = [
     AudioRow::Music,
     AudioRow::Preview,
     AudioRow::Singers,
     AudioRow::Ui,
-    AudioRow::VocalSplitting,
 ];
 
 /// About's cards. The Updates row stands before them, and is focusable when it has an action.
@@ -439,13 +458,10 @@ fn section_rows(app: &EncoreApp, sec: usize) -> Vec<RowInfo> {
                     Kind::Slider,
                 ),
                 AudioRow::Ui => RowInfo::new("UI sounds", "Sounds when you move around and choose.", Kind::Slider),
-                AudioRow::VocalSplitting => RowInfo::new(
-                    "Vocal splitting",
-                    "Splits each song into the singer and the music, so every song gets a guide vocal you can turn down.",
-                    Kind::Open,
-                ),
             })
             .collect(),
+        // The page has rows of its own; here it only counts that there are some
+        VOCALS => vec![RowInfo::new(SECTIONS[VOCALS].0, SECTIONS[VOCALS].2, Kind::Open)],
         GAMEPLAY => vec![
             RowInfo::new("Lanes", "One lane per part of the song, or one per mic.", Kind::Picker),
             RowInfo::new("Line rating messages", "Good, Great! and Perfect! after each line.", Kind::Toggle),
@@ -494,9 +510,7 @@ fn is_value_row(app: &EncoreApp, row: usize) -> bool {
     let st = &app.settings_ui;
     match st.section {
         MICS if st.active_mic.is_some() => (1..=3).contains(&row),
-        AUDIO => AUDIO_ROWS
-            .get(row)
-            .is_some_and(|r| *r != AudioRow::VocalSplitting),
+        AUDIO => true,
         GAMEPLAY => row == 0,
         DISPLAY => row == 1,
         _ => false,
@@ -512,13 +526,13 @@ fn active_mic(app: &EncoreApp) -> Option<Mic> {
 // ------------------------------------------------------------------------------------------------- actions
 
 fn set_section(app: &mut EncoreApp, sec: usize) {
-    app.settings_ui.vocal = None;
     let st = &mut app.settings_ui;
     st.section = sec.min(SECTIONS.len() - 1);
     st.active_mic = None;
     st.adjusting = None;
     st.plugins.page = None;
     st.plugins.adjusting = None;
+    show_vocals(app);
 }
 
 /// Focuses a row, as a click on it does.
@@ -924,7 +938,6 @@ fn confirm_row(app: &mut EncoreApp) {
                 }
             }
         }
-        AUDIO => vocal_splitting::open(app),
         GAMEPLAY if row == 1 => save(
             app,
             SettingsPatch {
@@ -966,7 +979,7 @@ fn confirm_row(app: &mut EncoreApp) {
     }
 }
 
-fn switch_section(app: &mut EncoreApp, delta: i32) {
+pub fn switch_section(app: &mut EncoreApp, delta: i32) {
     let next =
         (app.settings_ui.section as i32 + delta).clamp(0, SECTIONS.len() as i32 - 1) as usize;
     if next == app.settings_ui.section {
@@ -1029,8 +1042,11 @@ fn nudge(app: &mut EncoreApp, idx: usize, by: i32) {
 }
 
 pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
-    if app.settings_ui.vocal.is_some() {
-        return vocal_splitting::handle(app, &action);
+    // Its own rows and question; the sections beside them are as everywhere
+    if let Some(v) = &app.settings_ui.vocal {
+        if app.settings_ui.zone == Zone::Rows || v.covered() {
+            return vocal_splitting::handle(app, &action);
+        }
     }
     let rows = section_rows(app, app.settings_ui.section);
     let n = rows.len();
@@ -1874,13 +1890,6 @@ fn audio_section(
                     pct(s.ui_sfx_volume),
                     fmt_off(pct(s.ui_sfx_volume)),
                 ),
-                AudioRow::VocalSplitting => {
-                    return Row::new(m, "Vocal splitting")
-                        .sub(vocal_splitting::subtitle(app))
-                        .opens()
-                        .state(focus == Some(i), false)
-                        .build(m, input, i);
-                }
             };
             Row::new(m, label)
                 .control(slider(m, v, 0, 100, txt, adj == Some(i), i))
@@ -2186,16 +2195,18 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
     };
     let mic = active_mic(app);
     let mut vocal = st.vocal.as_ref().map(|v| vocal_splitting::view(m, app, v));
+    let asked = st.vocal.as_ref().is_some_and(Vocal::covered);
+    let in_vocals = vocal.is_some() && (st.zone == Zone::Rows || asked);
     let children = match st.section {
         MICS => match &mic {
             Some(mc) => mic_page(m, app, mc, focus, adj),
             None => mics_section(m, app, focus),
         },
-        AUDIO if vocal.is_some() => vocal
+        AUDIO => audio_section(m, app, focus, adj),
+        VOCALS => vocal
             .as_mut()
             .map(|v| std::mem::take(&mut v.rows))
             .unwrap_or_default(),
-        AUDIO => audio_section(m, app, focus, adj),
         GAMEPLAY => gameplay_section(m, app, focus, adj),
         DISPLAY => display_section(m, app, focus, adj),
         LIBRARY => library_section(m, app, focus),
@@ -2227,7 +2238,7 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
     );
 
     let (title, help) = match rows.get(row_i) {
-        _ if vocal.is_some() => vocal
+        _ if in_vocals => vocal
             .as_mut()
             .map(|v| std::mem::take(&mut v.help))
             .unwrap_or_default(),
@@ -2273,7 +2284,7 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
         .w_full()
         .h_full()
         .gap(m.px(40.0))
-        .child(nav(m, input, st, covered))
+        .child(nav(m, input, st, covered || asked))
         .child(rows_col)
         .child(col().w(m.px(400.0)).child(help_panel));
 
@@ -2292,7 +2303,7 @@ pub fn render(m: StageMetrics, assets: &AssetBank, app: &EncoreApp, version: &st
             .nowrap(),
     );
 
-    let hs = if let Some(v) = &mut vocal {
+    let hs = if let Some(v) = vocal.as_mut().filter(|_| in_vocals) {
         std::mem::take(&mut v.hints)
     } else if covered {
         Vec::new()
