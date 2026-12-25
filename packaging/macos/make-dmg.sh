@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Packs an Encore.app into the branded DMG (dark background, drag-to-Applications layout).
 #
-# Tauri's own DMG bundler can't do this reliably (no icon size, the background is dropped
-# for multi-resolution TIFFs), so every macOS DMG is built here with dmgbuild, which writes
-# the window layout without driving Finder and so also works headless on CI.
+# dmgbuild writes the window layout without driving Finder, so this also works headless on CI.
 #
 # Usage: make-dmg.sh <Encore.app> <out.dmg>
 # Env:   DMGBUILD  dmgbuild command (default "dmgbuild"; e.g. "uvx dmgbuild")

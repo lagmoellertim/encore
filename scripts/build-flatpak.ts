@@ -41,13 +41,12 @@ function main() {
   const rootDir = process.cwd();
   const packagingDir = path.join(rootDir, 'packaging', 'flatpak');
   const releaseBin = path.join(rootDir, 'target', 'release', 'encore');
-  const iconsDir = path.join(rootDir, 'apps/desktop/src-tauri/icons');
+  const iconsDir = path.join(rootDir, 'apps/desktop/icons');
 
   // 1. Ensure release binary exists
   if (!fs.existsSync(releaseBin)) {
     console.log('===> [1/4] Building release binary...');
-    execSync('just build-frontend', { stdio: 'inherit' });
-    execSync('cargo build --release --bin encore', { stdio: 'inherit' });
+    execSync('just build', { stdio: 'inherit' });
   } else {
     console.log('===> [1/4] Release binary found at target/release/encore');
   }

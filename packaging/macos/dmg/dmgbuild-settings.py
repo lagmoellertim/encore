@@ -1,5 +1,4 @@
 # dmgbuild settings for the universal Encore DMG (see make-universal-dmg.sh).
-# Mirrors bundle.macOS.dmg in tauri.conf.json so every DMG looks the same.
 # Passed in with `-D app=<path to Encore.app> -D background=<path to background.tiff>`.
 import os
 

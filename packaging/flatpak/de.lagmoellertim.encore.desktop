@@ -7,5 +7,5 @@ Icon=de.lagmoellertim.encore
 Terminal=false
 Type=Application
 Categories=AudioVideo;Game;
-StartupWMClass=Encore
+StartupWMClass=de.lagmoellertim.encore
 Keywords=karaoke;singing;ultrastar;party;music;
