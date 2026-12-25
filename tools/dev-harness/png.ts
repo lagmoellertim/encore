@@ -113,27 +113,3 @@ export function shrinkPng(png: Buffer, maxWidth: number): Buffer {
   }
   return encodePng(outWidth, outHeight, out);
 }
-
-/** Scales RGB pixels to the given size, sampling the nearest source pixel. */
-function resizeRgb(src: { width: number; height: number; rgb: Buffer }, width: number, height: number): Buffer {
-  const out = Buffer.alloc(width * height * 3);
-  for (let y = 0; y < height; y++) {
-    const sy = Math.min(src.height - 1, Math.floor(((y + 0.5) * src.height) / height));
-    for (let x = 0; x < width; x++) {
-      const sx = Math.min(src.width - 1, Math.floor(((x + 0.5) * src.width) / width));
-      src.rgb.copy(out, (y * width + x) * 3, (sy * src.width + sx) * 3, (sy * src.width + sx) * 3 + 3);
-    }
-  }
-  return out;
-}
-
-/** Puts two PNGs in one image, one above the other with a white line between, both at this width. */
-export function stackPngs(top: Buffer, bottom: Buffer, width: number): Buffer {
-  const a = decodePng(top);
-  const b = decodePng(bottom);
-  const aHeight = Math.round((a.height * width) / a.width);
-  const bHeight = Math.round((b.height * width) / b.width);
-  const gap = Buffer.alloc(width * 6 * 3, 255);
-  const rgb = Buffer.concat([resizeRgb(a, width, aHeight), gap, resizeRgb(b, width, bHeight)]);
-  return encodePng(width, aHeight + 6 + bHeight, rgb);
-}
