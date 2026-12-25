@@ -3,6 +3,7 @@
 use crate::design::stage::stage_w;
 use crate::screens::results::bezier;
 use encore_core::GetReadySlot;
+use rune::Spring;
 use std::collections::HashMap;
 
 /// Stage px (1080p), as the board lays the rows out.
@@ -15,18 +16,43 @@ const PAD: f32 = 20.0;
 /// From a part's top to its first row.
 const FIRST_ROW: f32 = 81.0;
 
-const GLIDE_S: f64 = 0.2;
-const DROP_S: f64 = 0.32;
+/// A row on its way to its place. It keeps its speed when it is sent elsewhere before it is there.
+const GLIDE: Spring = Spring::new(0.25, 0.0);
+/// The mouse let go of it: it has further to go, and comes down.
+const DROP: Spring = Spring::new(0.36, 0.0);
+/// A singer who was just added, from this far to the right.
+const ARRIVE: Spring = Spring::new(0.4, 0.0);
+const ARRIVE_X: f32 = 36.0;
+/// After this many of its durations a spring rests.
+const REST: f64 = 1.8;
+/// From one difficulty bar of a new row to the next.
+const BAR_S: f64 = 0.07;
 const LIFT_S: f64 = 0.18;
 /// How far the pointer moves before a press is a drag.
 const DRAG_FROM: f32 = 6.0;
 
 /// A row away from its rest: moved by (`x`, `y`) stage px, and `lift` of the way up from the list (0 to 1).
-#[derive(Clone, Copy, Default, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pose {
     pub x: f32,
     pub y: f32,
     pub lift: f32,
+    /// How much of it can be seen (0 to 1): a new one fades in.
+    pub shown: f32,
+    /// How many of its difficulty bars may be lit: a new one's light up one by one.
+    pub bars: f32,
+}
+
+impl Default for Pose {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            lift: 0.0,
+            shown: 1.0,
+            bars: f32::INFINITY,
+        }
+    }
 }
 
 /// An animation starts with the first frame that shows it.
@@ -35,9 +61,29 @@ type Since = Option<f64>;
 #[derive(Debug, Clone)]
 struct Glide {
     from: (f32, f32),
+    /// Its speed at the start, stage px a second.
+    speed: (f32, f32),
     since: Since,
     /// Let go of by the mouse: it comes down as it arrives.
     dropped: bool,
+}
+
+impl Glide {
+    fn spring(&self) -> Spring {
+        if self.dropped {
+            DROP
+        } else {
+            GLIDE
+        }
+    }
+
+    /// Where it is, from its new place, and how fast.
+    fn at(&self, now: f64) -> ((f32, f32), (f32, f32)) {
+        let t = age(now, self.since);
+        let (x, vx) = self.spring().sample(self.from.0, self.speed.0, 0.0, t);
+        let (y, vy) = self.spring().sample(self.from.1, self.speed.1, 0.0, t);
+        ((x, y), (vx, vy))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +105,10 @@ pub struct RowMotion {
     glides: HashMap<u32, Glide>,
     held: Option<u32>,
     lifts: HashMap<u32, (bool, Since)>,
+    /// Singers who were just added.
+    arrivals: HashMap<u32, Since>,
+    /// The rows of this song are there; more are new.
+    open: bool,
     pub drag: Option<Drag>,
     /// The press that ends a drag isn't a press.
     pub skip_press: bool,
@@ -96,6 +146,14 @@ fn places(slots: &[GetReadySlot]) -> HashMap<u32, (usize, usize)> {
         .collect()
 }
 
+fn age(now: f64, since: Since) -> f32 {
+    since.map_or(0.0, |t| (now - t).max(0.0) as f32)
+}
+
+fn rests(spring: Spring) -> f64 {
+    spring.response() as f64 * REST
+}
+
 fn progress(now: f64, since: Since, dur: f64) -> f32 {
     since.map_or(0.0, |t| ((now - t) / dur).clamp(0.0, 1.0) as f32)
 }
@@ -118,24 +176,36 @@ impl RowMotion {
     pub fn settle(&mut self, slots: &[GetReadySlot], parts: usize, held: Option<u32>, still: bool) {
         let new = places(slots);
         for (mic, at) in &new {
-            if let Some(was) = self.places.get(mic).filter(|w| *w != at) {
-                if !still
-                    && !self
-                        .glides
-                        .get(mic)
-                        .is_some_and(|g| g.dropped && g.since.is_none())
-                {
-                    self.glides.insert(
-                        *mic,
-                        Glide {
-                            from: spot(*was, parts),
-                            since: None,
-                            dropped: false,
-                        },
-                    );
+            let Some(was) = self.places.get(mic) else {
+                if self.open && !still {
+                    self.arrivals.insert(*mic, None);
                 }
+                continue;
+            };
+            if was == at || still {
+                continue;
             }
+            let (old, new) = (spot(*was, parts), spot(*at, parts));
+            let going = self.glides.get_mut(mic);
+            if let Some(g) = going.filter(|g| g.dropped && g.since.is_none()) {
+                g.from = (old.0 + g.from.0 - new.0, old.1 + g.from.1 - new.1);
+                continue;
+            }
+            // It goes on from where it is now, as fast as it is
+            let going = self.glides.get(mic);
+            let (by, speed) = going.map_or(Default::default(), |g| g.at(self.now));
+            self.glides.insert(
+                *mic,
+                Glide {
+                    from: (old.0 + by.0 - new.0, old.1 + by.1 - new.1),
+                    speed,
+                    since: None,
+                    dropped: false,
+                },
+            );
         }
+        self.open = true;
+        self.arrivals.retain(|mic, _| new.contains_key(mic));
         self.glides.retain(|mic, _| new.contains_key(mic));
         self.places = new;
         if self.held != held {
@@ -155,18 +225,25 @@ impl RowMotion {
         }
     }
 
-    /// The clock moves on. True while something moves.
-    pub fn tick(&mut self, now: f64) -> bool {
+    /// The clock moves on; new rows wait while something `covered` them. True while something moves.
+    pub fn tick(&mut self, now: f64, covered: bool) -> bool {
         self.now = now;
-        self.glides.retain(|_, g| {
-            now - *g.since.get_or_insert(now) < if g.dropped { DROP_S } else { GLIDE_S }
-        });
+        // Also in the frame where something ends, which draws it at rest
+        let moving = !self.glides.is_empty()
+            || !self.lifts.is_empty()
+            || (!covered && !self.arrivals.is_empty());
+        self.glides
+            .retain(|_, g| now - *g.since.get_or_insert(now) < rests(g.spring()));
         self.lifts
             .retain(|_, l| now - *l.1.get_or_insert(now) < LIFT_S);
-        !self.glides.is_empty() || !self.lifts.is_empty()
+        if !covered {
+            self.arrivals
+                .retain(|_, since| now - *since.get_or_insert(now) < rests(ARRIVE));
+        }
+        moving
     }
 
-    pub fn pose(&self, mic: u32, parts: usize) -> Pose {
+    pub fn pose(&self, mic: u32) -> Pose {
         let mut p = Pose {
             lift: if self.held == Some(mic) { 1.0 } else { 0.0 },
             ..Pose::default()
@@ -175,17 +252,18 @@ impl RowMotion {
             let k = bezier(progress(self.now, *since, LIFT_S), [0.2, 0.8, 0.2, 1.0]);
             p.lift = if *up { k } else { 1.0 - k };
         }
-        if let (Some(g), Some(at)) = (self.glides.get(&mic), self.places.get(&mic)) {
-            let k = if g.dropped {
-                bezier(progress(self.now, g.since, DROP_S), [0.22, 1.0, 0.36, 1.0])
-            } else {
-                bezier(progress(self.now, g.since, GLIDE_S), [0.2, 0.8, 0.2, 1.0])
-            };
-            let to = spot(*at, parts);
-            (p.x, p.y) = ((g.from.0 - to.0) * (1.0 - k), (g.from.1 - to.1) * (1.0 - k));
+        if let Some(g) = self.glides.get(&mic) {
+            (p.x, p.y) = g.at(self.now).0;
             if g.dropped {
-                p.lift = 1.0 - k;
+                p.lift = DROP.sample(1.0, 0.0, 0.0, age(self.now, g.since)).0;
             }
+        }
+        if let Some(since) = self.arrivals.get(&mic) {
+            let t = age(self.now, *since);
+            let away = ARRIVE.sample(1.0, 0.0, 0.0, t).0;
+            p.x += ARRIVE_X * away;
+            p.shown = 1.0 - away;
+            p.bars = t / BAR_S as f32 - 1.0;
         }
         p
     }
@@ -217,17 +295,22 @@ impl RowMotion {
     }
 
     /// The mouse lets go: the row comes from where the copy was. False when it never moved.
-    pub fn let_go(&mut self, still: bool) -> bool {
+    pub fn let_go(&mut self, parts: usize, still: bool) -> bool {
         let Some(d) = self.drag.take().filter(|d| d.active) else {
             return false;
         };
         self.skip_press = true;
         if !still {
             let from = (d.start.0 + d.by.0, d.start.1 + d.by.1);
+            let to = self
+                .places
+                .get(&d.mic)
+                .map_or(d.start, |at| spot(*at, parts));
             self.glides.insert(
                 d.mic,
                 Glide {
-                    from,
+                    from: (from.0 - to.0, from.1 - to.1),
+                    speed: (0.0, 0.0),
                     since: None,
                     dropped: true,
                 },
@@ -313,16 +396,45 @@ mod tests {
     fn rows_glide_from_their_old_place() {
         let mut r = RowMotion::default();
         r.settle(&slots(&[(1, 0), (2, 0)]), 2, None, false);
-        assert!(!r.tick(1.0));
+        assert!(!r.tick(1.0, false));
         r.settle(&slots(&[(2, 0), (1, 0)]), 2, None, false);
-        assert_eq!(
-            (r.pose(1, 2).y.round(), r.pose(2, 2).y.round()),
-            (-78.0, 78.0)
-        );
-        assert!(r.tick(5.0) && r.tick(5.1));
-        assert!(r.pose(1, 2).y > -40.0);
-        assert!(!r.tick(5.3));
-        assert_eq!(r.pose(1, 2), Pose::default());
+        assert_eq!((r.pose(1).y.round(), r.pose(2).y.round()), (-78.0, 78.0));
+        assert!(r.tick(5.0, false) && r.tick(5.1, false));
+        assert!(r.pose(1).y > -40.0);
+        assert!(r.tick(5.5, false), "it is drawn at rest once");
+        assert!(!r.tick(5.5, false));
+        assert_eq!(r.pose(1), Pose::default());
+    }
+
+    #[test]
+    fn a_row_sent_on_before_it_is_there_doesnt_jump() {
+        let mut r = RowMotion::default();
+        r.settle(&slots(&[(1, 0), (2, 0), (3, 0)]), 1, None, false);
+        r.settle(&slots(&[(2, 0), (1, 0), (3, 0)]), 1, None, false);
+        r.tick(5.0, false);
+        r.tick(5.08, false);
+        let (at, speed) = r.glides[&1].at(5.08);
+        assert!(at.1 < -10.0 && speed.1 > 100.0);
+        r.settle(&slots(&[(2, 0), (3, 0), (1, 0)]), 1, None, false);
+        // A place further down, seen from there it is as much further up
+        assert!((r.pose(1).y - (at.1 - ROW_STEP)).abs() < 0.01);
+        assert_eq!(r.glides[&1].speed, speed);
+    }
+
+    #[test]
+    fn a_new_singer_comes_in_once_the_name_is_chosen() {
+        let mut r = RowMotion::default();
+        r.settle(&slots(&[(1, 0)]), 1, None, false);
+        assert_eq!(r.pose(1), Pose::default(), "the song's own are there");
+        r.settle(&slots(&[(1, 0), (2, 0)]), 1, None, false);
+        assert!(!r.tick(5.0, true) && !r.tick(6.0, true));
+        assert_eq!((r.pose(2).x, r.pose(2).shown), (ARRIVE_X, 0.0));
+        assert!(r.tick(7.0, false) && r.tick(7.15, false));
+        let p = r.pose(2);
+        assert!(p.shown > 0.5 && p.x < 15.0 && p.bars > 1.0 && p.bars < 3.0);
+        assert!(r.tick(7.9, false), "it is drawn at rest once");
+        assert!(!r.tick(7.9, false));
+        assert_eq!(r.pose(2), Pose::default());
     }
 
     #[test]
@@ -342,12 +454,13 @@ mod tests {
         assert_eq!(order(&s), [(2, 0), (1, 1), (3, 1)]);
         r.settle(&s, 2, Some(1), false);
         assert!(r.placed(&s, 2).is_none());
-        assert!(r.let_go(false) && r.skip_press);
+        assert!(r.let_go(2, false) && r.skip_press);
         r.settle(&s, 2, None, false);
-        let p = r.pose(1, 2);
+        let p = r.pose(1);
         assert_eq!((p.x.round(), p.y.round(), p.lift.round()), (10.0, 0.0, 1.0));
-        r.tick(9.0);
-        assert!(!r.tick(9.4));
-        assert_eq!(r.pose(1, 2), Pose::default());
+        r.tick(9.0, false);
+        assert!(r.tick(9.7, false), "it is drawn at rest once");
+        assert!(!r.tick(9.7, false));
+        assert_eq!(r.pose(1), Pose::default());
     }
 }

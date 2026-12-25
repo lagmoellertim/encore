@@ -7,7 +7,9 @@ use crate::backend::mics::{Mic, MicColor, MicStatus};
 use crate::backend::window::Placing;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
-use crate::design::kit::{hint_el, icon, icon_stroke, screen_frame, stage_shell};
+use crate::design::kit::{
+    hint_el, icon, icon_stroke, option_dots, screen_frame, slider_track, stage_shell,
+};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::stage::{stage_w, StageMetrics};
@@ -618,7 +620,27 @@ fn set_mic_latency(app: &mut EncoreApp, ms: i64) {
 }
 
 /// `changeValueInPlace`: Left and Right on the row being adjusted.
+/// The adjusted value is at its end on the side of `delta`.
+fn at_end(app: &EncoreApp, delta: i32) -> bool {
+    let row = app.settings_ui.row();
+    let end = |v: i32, min: i32, max: i32| if delta < 0 { v <= min } else { v >= max };
+    match (app.settings_ui.section, row) {
+        (MICS, 2) => end(slider_value(app, row), 10, 200),
+        (MICS, 3) => active_mic(app).is_some_and(|m| end(m.latency_ms as i32, 0, 300)),
+        (AUDIO, _) => end(slider_value(app, row), 0, 100),
+        (DISPLAY, 1) => end(
+            Placing::of(&app.backend.settings).index() as i32,
+            0,
+            Placing::ALL.len() as i32 - 1,
+        ),
+        _ => false,
+    }
+}
+
 fn change_value(app: &mut EncoreApp, delta: i32) {
+    if at_end(app, delta) {
+        motion::stop(delta, app.last_t);
+    }
     let row = app.settings_ui.row();
     let s = app.backend.settings.clone();
     let step = |v: f32| ((pct(v) + delta * 10).clamp(0, 100)) as f32 / 100.0;
@@ -1290,11 +1312,23 @@ pub fn step(m: StageMetrics, glyph: &str, disabled: bool, lit: bool) -> El {
 }
 
 /// A `step` that changes row `idx` by `by` on a click.
-fn arrow(m: StageMetrics, glyph: &str, disabled: bool, lit: bool, idx: usize, by: i32) -> El {
+fn arrow(
+    m: StageMetrics,
+    id: &str,
+    glyph: &str,
+    disabled: bool,
+    lit: bool,
+    idx: usize,
+    by: i32,
+) -> El {
     let s = step(m, glyph, disabled, lit).key(format!(
         "set_{}_{idx}",
         if by < 0 { "less" } else { "more" }
     ));
+    let s = match glyph {
+        "back" | "forward" => motion::leaning(m, s, id, by),
+        _ => motion::stepping(s, id, by),
+    };
     if disabled {
         return s.on_press(|_: &mut EncoreApp| {});
     }
@@ -1316,23 +1350,28 @@ fn slider_value(app: &EncoreApp, idx: usize) -> i32 {
     })
 }
 
-/// Encore Display 22/800, tabular.
-fn value_text(m: StageMetrics, s: &str, min_w: f32) -> El {
-    row().min_w(m.px(min_w)).justify_center().child(
+/// The value `v` of the control `id` in words: Encore Display 22/800, tabular.
+fn value_text(m: StageMetrics, id: &str, v: f32, s: &str, min_w: f32) -> El {
+    let draw = |s: &str| {
         text(s)
             .font(tokens::tnum(lh(
                 display_tracked(m.px(22.0), 800.0, -0.02),
                 1.0,
             )))
             .color(tokens::ivory())
-            .nowrap(),
-    )
+            .nowrap()
+    };
+    row()
+        .min_w(m.px(min_w))
+        .justify_center()
+        .instant_changes()
+        .child(motion::turning_to(m, id, v, None, s, 18.0, draw))
 }
 
 /// The adjusting ring around a control (`.is-adjusting`: outline 3 px ivory, 6 px off, scale 1.04).
 fn adjust_ring(m: StageMetrics, e: El, adjusting: bool) -> El {
-    motion::scaling(e, 0.15)
-        .radius(R_PILL)
+    let e = motion::bumping(m, e, adjusting);
+    e.radius(R_PILL)
         .outline(
             m.px(3.0),
             m.px(6.0),
@@ -1356,10 +1395,8 @@ fn slider(
     idx: usize,
 ) -> El {
     let frac = ((v - min) as f32 / (max - min) as f32).clamp(0.0, 1.0);
-    let tw = 220.0;
-    let track = el()
+    let track = slider_track(m, 220.0, frac, tokens::raised_2(), tokens::ivory())
         .key(format!("set_track_{idx}"))
-        .size(m.px(tw), m.px(28.0))
         .cursor(Cursor::Pointer)
         .on_drag(move |app: &mut EncoreApp, d, _tx| {
             let to = min as f32 + (d.x / d.w.max(1.0)).clamp(0.0, 1.0) * (max - min) as f32;
@@ -1367,70 +1404,49 @@ fn slider(
             if by != 0 {
                 nudge(app, idx, by);
             }
-        })
-        .child(
-            el().absolute(0.0, m.px(11.0))
-                .size(m.px(tw), m.px(6.0))
-                .radius(m.px(3.0))
-                .fill(tokens::raised_2()),
-        )
-        .child(motion::sliding(
-            el().key("fill")
-                .absolute(0.0, m.px(11.0))
-                .size(m.px(tw * frac), m.px(6.0))
-                .radius(m.px(3.0))
-                .fill(tokens::ivory()),
-            0.15,
-        ))
-        .child(motion::sliding(
-            el().key("thumb")
-                .absolute(m.px(tw * frac - 9.0), m.px(5.0))
-                .size(m.px(18.0), m.px(18.0))
-                .radius(R_PILL)
-                .fill(tokens::ivory()),
-            0.15,
-        ));
+        });
+    let id = format!("set_{idx}_{min}_{max}");
+    let value = value_text(m, &id, v as f32, &label, 76.0);
     let c = row()
         .center_y()
         .gap(m.px(10.0))
-        .child(arrow(m, "−", v <= min, adjusting, idx, -1))
+        .child(arrow(m, &id, "−", v <= min, adjusting, idx, -1))
         .child(track)
-        .child(arrow(m, "+", v >= max, adjusting, idx, 1))
-        .child(value_text(m, &label, 76.0));
+        .child(arrow(m, &id, "+", v >= max, adjusting, idx, 1))
+        .child(value);
     adjust_ring(m, c, adjusting)
 }
 
 /// `Picker`: ‹ value › with a dot per option.
 pub fn picker(m: StageMetrics, options: &[&str], i: usize, adjusting: bool, idx: usize) -> El {
-    let mut dots = row().gap(m.px(5.0));
-    for j in 0..options.len() {
-        dots = dots.child(
-            el().size(m.px(6.0), m.px(6.0))
-                .radius(R_PILL)
-                .fill(if j == i {
-                    tokens::ivory()
-                } else {
-                    tokens::raised_2()
-                }),
-        );
-    }
+    let id = format!("set_{idx}_{}", options.join("_"));
+    let draw = |s: &str| {
+        text(s)
+            .font(display_tracked(m.px(21.0), 800.0, -0.02))
+            .color(tokens::ivory())
+            .nowrap()
+    };
     let val = col()
         .min_w(m.px(168.0))
         .center()
         .gap(m.px(6.0))
-        .child(
-            text(options[i])
-                .font(display_tracked(m.px(21.0), 800.0, -0.02))
-                .color(tokens::ivory())
-                .nowrap(),
-        )
-        .child(dots);
+        .instant_changes()
+        .child(motion::turning_to(
+            m,
+            &id,
+            i as f32,
+            Some(options.len()),
+            options[i],
+            28.0,
+            draw,
+        ))
+        .child(option_dots(m, options.len(), i));
     let c = row()
         .center_y()
         .gap(m.px(10.0))
-        .child(arrow(m, "back", false, adjusting, idx, -1))
+        .child(arrow(m, &id, "back", false, adjusting, idx, -1))
         .child(val)
-        .child(arrow(m, "forward", false, adjusting, idx, 1));
+        .child(arrow(m, &id, "forward", false, adjusting, idx, 1));
     adjust_ring(m, c, adjusting)
 }
 
@@ -1444,41 +1460,46 @@ fn stepper(
     adjusting: bool,
     idx: usize,
 ) -> El {
+    let id = format!("set_{idx}_{min}_{max}");
+    let value = value_text(m, &id, v as f32, label, 96.0);
     let c = row()
         .center_y()
         .gap(m.px(10.0))
-        .child(arrow(m, "−", v <= min, adjusting, idx, -1))
-        .child(value_text(m, label, 96.0))
-        .child(arrow(m, "+", v >= max, adjusting, idx, 1));
+        .child(arrow(m, &id, "−", v <= min, adjusting, idx, -1))
+        .child(value)
+        .child(arrow(m, &id, "+", v >= max, adjusting, idx, 1));
     adjust_ring(m, c, adjusting)
 }
 
-/// `Toggle`: a 104 × 40 pill with a knob, ivory when on.
+/// `Toggle`: a 104 × 40 pill with a knob that slides across, ivory when on.
 pub fn toggle(m: StageMetrics, on: bool) -> El {
-    let knob = el()
-        .size(m.px(28.0), m.px(28.0))
-        .radius(R_PILL)
-        .fill(if on { tokens::ink() } else { tokens::text_3() });
+    let fg = if on { tokens::ink() } else { tokens::text_3() };
+    let knob = motion::sliding(
+        el().key("knob")
+            .absolute(m.px(if on { 70.0 } else { 6.0 }), m.px(6.0))
+            .size(m.px(28.0), m.px(28.0))
+            .radius(R_PILL)
+            .fill(fg),
+    );
     let label = text(if on { "On" } else { "Off" })
         .font(body(m.px(15.0), 700.0))
-        .color(if on { tokens::ink() } else { tokens::text_3() });
-    let mut t = row()
+        .color(fg);
+    // The label leaves the knob its room, on the side where it rests
+    let t = row()
         .size(m.px(104.0), m.px(40.0))
-        .px(m.px(6.0))
         .radius(R_PILL)
         .fill(if on {
             tokens::ivory()
         } else {
             tokens::raised_2()
         })
-        .center_y()
-        .gap(m.px(10.0));
-    t = if on {
-        t.justify_end().child(label).child(knob)
+        .center_y();
+    let t = if on {
+        t.justify_end().pr(m.px(44.0))
     } else {
-        t.child(knob).child(label)
+        t.pl(m.px(44.0))
     };
-    t
+    t.child(label).child(knob)
 }
 
 /// `MicTag variant="number"`: the mic's colour with its number; a missing mic is a dashed ring.
@@ -1776,14 +1797,12 @@ fn color_pop(m: StageMetrics, mic: &Mic, mics: &[Mic], right: f32, top: f32) -> 
         let mut line = row().gap(m.px(14.0));
         for c in 0..12 {
             let col_c = MicColor::PALETTE[r * 12 + c];
-            let mut dot = motion::scaling(el(), 0.12)
+            let mut dot = motion::scaling(el(), if col_c == mic.color { 1.12 } else { 1.0 })
                 .size(m.px(44.0), m.px(44.0))
                 .radius(R_PILL)
                 .fill(mic_color(&color_key(col_c)));
             if col_c == mic.color {
-                dot = dot
-                    .outline(m.px(3.0), m.px(3.0), tokens::ivory())
-                    .scale(1.12);
+                dot = dot.outline(m.px(3.0), m.px(3.0), tokens::ivory());
             } else if taken.contains(&col_c) {
                 dot = dot.child(
                     el().absolute(0.0, 0.0)

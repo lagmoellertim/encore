@@ -9,7 +9,7 @@ use crate::backend::commands::stems::{
 use crate::design::assets::AssetBank;
 use crate::design::dialog::{self, overlay};
 use crate::design::kit::MouseEnter;
-use crate::design::kit::{button, focus_ring, icon, icon_stroke, ButtonKind, ButtonSize};
+use crate::design::kit::{icon, icon_stroke, ringed_button, ButtonKind};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display_tracked, hex, lh, tnum, R_CARD, R_M, R_PILL};
 use crate::input::{Direction, InputState, SemanticAction};
@@ -769,6 +769,10 @@ fn step_value(app: &mut EncoreApp, key: &str, by: i32, wrap: bool) {
     } else {
         to.clamp(0, n as i32 - 1)
     } as usize;
+    if to == at {
+        crate::design::motion::stop(by, app.last_t);
+        return;
+    }
     let patch = match key {
         "mode" => SettingsPatch {
             stems_mode: Some(MODES[to].1),
@@ -1620,25 +1624,20 @@ pub fn suggestion(m: StageMetrics, assets: &AssetBank, app: &EncoreApp) -> Optio
         }
     };
     let b = |label: &str, kind: ButtonKind, primary: bool| {
-        focus_ring(
-            m,
-            input,
-            button(m, label, kind, ButtonSize::L, None)
-                .flex_basis(0.0)
-                .grow(1.0),
-            s.primary == primary,
-        )
-        .on_mouse_enter(move |app: &mut EncoreApp| {
-            if let Some(s) = app
-                .settings_ui
-                .vocal
-                .as_mut()
-                .and_then(|v| v.suggest.as_mut())
-            {
-                s.primary = primary;
-            }
-        })
-        .on_press(move |app: &mut EncoreApp| answer(app, primary))
+        ringed_button(m, input, label, kind, None, s.primary == primary)
+            .flex_basis(0.0)
+            .grow(1.0)
+            .on_mouse_enter(move |app: &mut EncoreApp| {
+                if let Some(s) = app
+                    .settings_ui
+                    .vocal
+                    .as_mut()
+                    .and_then(|v| v.suggest.as_mut())
+                {
+                    s.primary = primary;
+                }
+            })
+            .on_press(move |app: &mut EncoreApp| answer(app, primary))
     };
     p = p.child(
         row()

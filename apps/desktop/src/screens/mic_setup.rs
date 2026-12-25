@@ -8,8 +8,11 @@ use crate::backend::mics::{
 };
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
-use crate::design::kit::{button, focus_ring, hint_el, icon, ButtonKind, ButtonSize};
+use crate::design::kit::{
+    button, focus_ring, hint_el, icon, option_dots, ringed_button, ButtonKind, ButtonSize,
+};
 use crate::design::kit::{FocusRing, MouseEnter};
+use crate::design::motion;
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
     self, body, display_tracked, hex, hexa, lh, tnum, R_CARD, R_L, R_PILL,
@@ -804,20 +807,8 @@ fn iface_row(m: StageMetrics, input: &InputState, c: &Chooser) -> El {
         .position(|d| Some(&d.id) == c.device.as_ref())
         .unwrap_or(0);
     let adjusting = c.adjusting.is_some();
-    let mut dots = row().gap(m.px(5.0));
-    for i in 0..list.len() {
-        dots = dots.child(
-            el().size(m.px(6.0), m.px(6.0))
-                .radius(R_PILL)
-                .fill(if i == at {
-                    tokens::ivory()
-                } else {
-                    tokens::raised_2()
-                }),
-        );
-    }
     let arrow = |glyph: &'static str, by: i32| {
-        step(m, glyph, false, adjusting)
+        motion::leaning(m, step(m, glyph, false, adjusting), "mic_iface", by)
             .cursor(Cursor::Pointer)
             .on_press(move |a: &mut EncoreApp| {
                 if let Some(c) = chooser(a) {
@@ -829,6 +820,23 @@ fn iface_row(m: StageMetrics, input: &InputState, c: &Chooser) -> El {
                 }
             })
     };
+    let name = list.get(at).map(|d| device_name(d)).unwrap_or_default();
+    let draw = |s: &str| {
+        text(s)
+            .font(display_tracked(m.px(21.0), 800.0, -0.02))
+            .color(tokens::ivory())
+            .nowrap()
+            .truncate()
+    };
+    let name = motion::turning_to(
+        m,
+        "mic_iface",
+        at as f32,
+        Some(list.len()),
+        name,
+        28.0,
+        draw,
+    );
     let mut picker = row()
         .w(m.px(INNER_W - 40.0))
         .center_y()
@@ -841,14 +849,8 @@ fn iface_row(m: StageMetrics, input: &InputState, c: &Chooser) -> El {
                 .min_w(0.0)
                 .items_center()
                 .gap(m.px(6.0))
-                .child(
-                    text(list.get(at).map(|d| device_name(d)).unwrap_or_default())
-                        .font(display_tracked(m.px(21.0), 800.0, -0.02))
-                        .color(tokens::ivory())
-                        .nowrap()
-                        .truncate(),
-                )
-                .child(dots),
+                .child(name)
+                .child(option_dots(m, list.len(), at)),
         )
         .child(arrow("forward", 1));
     if adjusting {
@@ -1072,17 +1074,9 @@ fn chooser_el(m: StageMetrics, input: &InputState, c: &Chooser, now: f64, still:
             font,
             tokens::text_3(),
         )
-        .child(
-            row().w_full().justify_end().pt(m.px(16.0)).child(
-                focus_ring(
-                    m,
-                    input,
-                    button(m, "Close", ButtonKind::Primary, ButtonSize::L, None),
-                    true,
-                )
-                .on_press(close),
-            ),
-        );
+        .child(row().w_full().justify_end().pt(m.px(16.0)).child(
+            ringed_button(m, input, "Close", ButtonKind::Primary, None, true).on_press(close),
+        ));
     };
     let rule = || {
         el().grow(1.0)
@@ -1091,6 +1085,7 @@ fn chooser_el(m: StageMetrics, input: &InputState, c: &Chooser, now: f64, still:
             .radius(m.px(1.0))
             .fill(tokens::rule())
     };
+    let on = c.zone == Zone::Buttons;
     let save = button(
         m,
         if c.target.is_some() {
@@ -1102,6 +1097,7 @@ fn chooser_el(m: StageMetrics, input: &InputState, c: &Chooser, now: f64, still:
         ButtonSize::L,
         None,
     );
+    let save = motion::gives(save, "mic_save", on);
     card(
         m,
         title,
@@ -1132,7 +1128,7 @@ fn chooser_el(m: StageMetrics, input: &InputState, c: &Chooser, now: f64, still:
             .w_full()
             .justify_end()
             .pt(m.px(8.0))
-            .child(focus_ring(m, input, save, c.zone == Zone::Buttons).on_press(save_input)),
+            .child(focus_ring(m, input, save, on).on_press(save_input)),
     )
 }
 

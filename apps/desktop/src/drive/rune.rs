@@ -207,7 +207,7 @@ impl From<&Stroke> for rune::KeyEvent {
 }
 
 #[cfg(test)]
-pub use in_a_test::Windowless;
+pub use in_a_test::{Drawn, Windowless};
 
 #[cfg(test)]
 mod in_a_test {
@@ -218,6 +218,15 @@ mod in_a_test {
     /// Encore without a window. Time stands still between frames.
     pub struct Windowless(Runtime<EncoreApp>);
 
+    /// How something is drawn right now, on its way or at rest.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct Drawn {
+        pub rect: [f32; 4],
+        pub scale: f32,
+        pub opacity: f32,
+        pub leaving: bool,
+    }
+
     impl Windowless {
         pub fn new(app: EncoreApp, size: (f32, f32)) -> Self {
             let env = Env {
@@ -227,6 +236,8 @@ mod in_a_test {
             let mut rt = Runtime::new(app, view, size, env);
             rt.poll = Some(poll);
             rt.on_key = Some(on_key);
+            // As in a real window, where a change that no input in it asked for lands at once
+            rt.core_mut().enable_motion_needs_cause();
             setup(&mut rt.state, std::sync::Arc::new(|| {}));
             Self(rt)
         }
@@ -264,6 +275,19 @@ mod in_a_test {
                     })
                     .collect(),
             }
+        }
+
+        /// Everything drawn with that key now, also what is just leaving.
+        pub fn drawn(&self, key: &str) -> Vec<Drawn> {
+            let all = self.0.elements().into_iter();
+            all.filter(|e| e.key.as_deref() == Some(key))
+                .map(|e| Drawn {
+                    rect: e.rect,
+                    scale: e.scale,
+                    opacity: e.opacity,
+                    leaving: e.exiting,
+                })
+                .collect()
         }
 
         /// The focus rings on screen: how far each is from the edges that cut it (left, top, right, bottom; below 0 it

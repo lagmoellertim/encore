@@ -1,9 +1,16 @@
 //! Animations and transitions: entrances and loops the renderer runs by itself, without drawing the view
 //! anew for each frame. Everything stands still under Reduce Motion and in frozen test runs.
+//!
+//! The app's root lands every change at once (`instant_changes`); what should move says so here. A thing that goes from
+//! one state to another moves on a spring, so it carries on smoothly when it is sent elsewhere on its way: held keys on
+//! a slider, focus running over the covers. A thing that only appears plays a sequence.
 
 use crate::app::EncoreApp;
 use crate::design::stage::StageMetrics;
-use rune::{el, Beat, Curve, Easing, El, LoopSpec, Sequence, Spring};
+use rune::tok::motion as springs;
+use rune::{
+    el, Anim, Beat, Curve, Easing, El, LoopSpec, Sequence, Spring, SpringPair, Transition, Tx,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -29,6 +36,18 @@ thread_local! {
     static PILLS: RefCell<HashMap<&'static str, Pill>> = RefCell::new(HashMap::new());
     /// A sequence keeps its poses for the life of the app; each distinct one is made once.
     static BEATS: RefCell<HashMap<Vec<i32>, &'static [Beat]>> = RefCell::new(HashMap::new());
+    /// The values that were drawn, by the name of their control.
+    static VALUES: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
+    /// The button that would take a press now: the topmost one with the focus.
+    static FOCUSED: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The button the keys or the pad pressed last, and when.
+    static PRESSED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NEG_INFINITY)) };
+    /// The side (1 right, -1 left) on which the adjusted value could go no further, and when.
+    static STOPPED: Cell<(f32, f64)> = const { Cell::new((0.0, f64::NEG_INFINITY)) };
+    /// When what is held down now springs back; the view has to be drawn then.
+    static RELEASE: Cell<Option<f64>> = const { Cell::new(None) };
+    /// [`poll`] hasn't heard of it yet.
+    static NEW_RELEASE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Set by the view before it draws: the time, whether nothing moves, and the screen's pixels per point.
@@ -37,6 +56,11 @@ pub fn begin(now: f64, still: bool, device_scale: f32) {
     FRAME.set(FRAME.get() + 1);
     STILL.set(still);
     DEVICE_SCALE.set(device_scale);
+    FOCUSED.with_borrow_mut(String::clear);
+    let frame = FRAME.get();
+    if frame.is_multiple_of(1024) {
+        VALUES.with_borrow_mut(|v| v.retain(|_, v| v.drawn + 2 > frame));
+    }
 }
 
 /// Whether the picker `kind`, on screen now, took the place of another one (`.is-continued`).
@@ -163,23 +187,32 @@ pub fn run_along(m: StageMetrics, e: El, dist: f32) -> El {
     e.looping(LoopSpec::sequence(Sequence::new(frames).repeating()))
 }
 
-/// `transition: transform`, for an element whose `scale` changes.
-pub fn scaling(e: El, seconds: f32) -> El {
+/// `e` on the spring `spring` when its own place, size, scale or offset changes.
+fn springing(e: El, spring: Spring) -> El {
+    e.animated_changes()
+        .frame_motion(spring)
+        .scale_motion(spring)
+        .offset_motion(spring)
+        // It is there whole when a screen or a row of covers comes in
+        .transition(Transition::none())
+}
+
+/// An element that is `k` times its size, and springs there when `k` changes.
+pub fn scaling(e: El, k: f32) -> El {
+    let e = e.scale(k);
     if still() {
         e
     } else {
-        e.animated_changes()
-            .scale_motion(Curve::tween(seconds, EASE_OUT))
+        springing(e, springs::SNAP).frame_motion(Anim::INSTANT)
     }
 }
 
-/// `transition: width` (or left), for an element whose own place changes.
-pub fn sliding(e: El, seconds: f32) -> El {
+/// An element whose own place or size changes: a slider's fill, a knob.
+pub fn sliding(e: El) -> El {
     if still() {
         e
     } else {
-        e.animated_changes()
-            .frame_motion(Curve::tween(seconds, EASE_OUT))
+        springing(e, springs::SNAP)
     }
 }
 
@@ -191,6 +224,301 @@ pub fn levelling(e: El, seconds: f32) -> El {
         e.animated_changes()
             .frame_motion(Curve::tween(seconds, Easing::LINEAR))
     }
+}
+
+/// Fades in and out as it comes and goes, rising (`dx`, `dy`) design px into its place. What is in it lands at once.
+/// `key` is its own among what lies beside it.
+pub fn arriving(
+    m: StageMetrics,
+    key: impl Into<String>,
+    e: El,
+    (dx, dy): (f32, f32),
+    pair: SpringPair,
+) -> El {
+    // Rune keeps the entrance only of an element that isn't itself `instant_changes`
+    let e = el().key(key.into()).child(e.instant_changes());
+    if still() {
+        return e;
+    }
+    let rise = Transition::offset(m.px(dx), m.px(dy)).combined(Transition::opacity());
+    e.animated_changes()
+        .frame_motion(Anim::INSTANT)
+        .transition(Transition::asymmetric(rise, Transition::opacity()).springs(pair))
+}
+
+/// A layer over the screen: it fades in and out, and what is in it may have entrances of its own.
+pub fn layer(e: El) -> El {
+    if still() {
+        return e;
+    }
+    e.animated_changes()
+        .frame_motion(Anim::INSTANT)
+        .transition(Transition::opacity().springs(springs::pair::SNAP))
+}
+
+/* ---------------- Presses and values ---------------- */
+
+/// How long a press by keys or pad holds a button down before it springs back: they press and let go at once.
+const HELD_S: f64 = 0.08;
+/// Values that change faster than this are a held key: they don't slide in one by one.
+const REPEAT_S: f64 = 0.12;
+/// How far a button goes in under a press.
+const GIVE: f32 = 0.96;
+
+fn hold(at: f64) {
+    let until = at + HELD_S;
+    RELEASE.set(Some(RELEASE.get().map_or(until, |r| r.max(until))));
+    NEW_RELEASE.set(true);
+}
+
+fn held(at: f64) -> bool {
+    !still() && (at..at + HELD_S - 1e-6).contains(&NOW.get())
+}
+
+/// Confirm on the keys or the pad, before it does anything: the focused button goes in.
+pub fn press(now: f64) {
+    let on = FOCUSED.with_borrow(String::clone);
+    if !still() && !on.is_empty() {
+        PRESSED.set((on, now));
+        hold(now);
+    }
+}
+
+/// An adjusted value was asked to go on to `side` (1 right, -1 left) and is at its end.
+pub fn stop(side: i32, now: f64) {
+    if !still() {
+        STOPPED.set((side.signum() as f32, now));
+        hold(now);
+    }
+}
+
+/// What is drawn from here on lies over all before it, whose buttons no longer take a press.
+pub fn covered() {
+    FOCUSED.with_borrow_mut(String::clear);
+}
+
+/// Whether [`poll`] has to run once more: a view pressed something in.
+pub fn wants_poll() -> bool {
+    NEW_RELEASE.get()
+}
+
+/// Whether something held down springs back now; until then, wakes the app for it.
+pub fn poll(now: f64, tx: &mut Tx) -> bool {
+    NEW_RELEASE.set(false);
+    let Some(at) = RELEASE.get() else {
+        return false;
+    };
+    if now < at {
+        tx.wake_after(std::time::Duration::from_secs_f64(at - now));
+        return false;
+    }
+    RELEASE.set(None);
+    true
+}
+
+/// A button that gives under a press, by the mouse as by the keys and the pad. `id` is its own on the screen.
+pub fn gives(e: El, id: &str, focused: bool) -> El {
+    if still() {
+        return e;
+    }
+    if focused {
+        FOCUSED.with_borrow_mut(|f| {
+            f.clear();
+            f.push_str(id);
+        });
+    }
+    let down = PRESSED.with_borrow(|(on, at)| on == id && held(*at));
+    springing(e.press_scale(GIVE), springs::POP)
+        .frame_motion(Anim::INSTANT)
+        .scale(if down { GIVE } else { 1.0 })
+}
+
+/// A value as it was drawn last.
+struct Value {
+    value: f32,
+    /// Its words, and those before them.
+    words: String,
+    was: String,
+    at: f64,
+    side: f32,
+    /// It came by a held key, one of many.
+    repeated: bool,
+    n: u32,
+    drawn: u64,
+}
+
+/// The value of the control `id`, drawn now. `around`: how many there are, when the last leads on to the first.
+fn drawn<R>(
+    id: &str,
+    value: f32,
+    around: Option<usize>,
+    words: &str,
+    f: impl FnOnce(&Value) -> R,
+) -> R {
+    let (now, frame) = (NOW.get(), FRAME.get());
+    VALUES.with_borrow_mut(|all| {
+        if !all.contains_key(id) {
+            let first = Value {
+                value,
+                words: words.to_string(),
+                was: String::new(),
+                at: f64::NEG_INFINITY,
+                side: 0.0,
+                repeated: false,
+                n: 0,
+                drawn: frame,
+            };
+            all.insert(id.to_string(), first);
+        }
+        let v = all.get_mut(id).expect("just put there");
+        if v.drawn + 1 < frame {
+            // It was away: whatever it is now, it doesn't come from what it was
+            (v.value, v.at, v.side) = (value, f64::NEG_INFINITY, 0.0);
+        } else if v.value != value {
+            let by = value - v.value;
+            let round = around.is_some_and(|n| n > 2 && by.abs() as usize == n - 1);
+            v.side = if round { -by.signum() } else { by.signum() };
+            v.repeated = now - v.at < REPEAT_S;
+            (v.value, v.at, v.n) = (value, now, v.n + 1);
+            v.was = std::mem::take(&mut v.words);
+            if !still() {
+                hold(now);
+            }
+        }
+        if v.words != words {
+            v.words = words.to_string();
+        }
+        v.drawn = frame;
+        f(v)
+    })
+}
+
+/// The `words` of the control `id`'s value, as `draw` draws them: what stood there goes out to one side as the new words
+/// come in from the other, the way the value moved. `around`: as in [`drawn`]. `far` design px.
+pub fn turning_to(
+    m: StageMetrics,
+    id: &str,
+    value: f32,
+    around: Option<usize>,
+    words: &str,
+    far: f32,
+    draw: impl Fn(&str) -> El,
+) -> El {
+    let (n, side, was) = drawn(id, value, around, words, |v| {
+        let side = if v.repeated { 0.0 } else { v.side };
+        (v.n, side, (side != 0.0).then(|| draw(&v.was)))
+    });
+    let place = el().w_full().min_w(0.0).center();
+    let new = draw(words).key(format!("{id}:{n}"));
+    let Some(was) = was.filter(|_| !still()) else {
+        return place.child(new);
+    };
+    let x = -(m.px(side * far).round());
+    let out = beats(vec![4, x as i32], || {
+        vec![
+            Beat::new(0.0),
+            Beat::new(0.16)
+                .opacity(0.0)
+                .translate(x, 0.0)
+                .easing(EASE_OUT),
+        ]
+    });
+    let old = el()
+        .key(format!("{id}:{n}:was"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .child(was)
+        .looping(LoopSpec::sequence(Sequence::new(out)));
+    place
+        .child(old)
+        .child(enter(m, new, (side * far, 0.0), 0.26, EASE_OUT))
+}
+
+/// The ‹ (`side` -1) or › (1) of the picker `id`: it leans the way the options turn.
+pub fn leaning(m: StageMetrics, e: El, id: &str, side: i32) -> El {
+    if still() {
+        return e;
+    }
+    let by = if went(id, side) {
+        side as f32 * 3.0
+    } else {
+        0.0
+    };
+    springing(e, springs::SNAP)
+        .frame_motion(Anim::INSTANT)
+        .offset(m.px(by), 0.0)
+}
+
+/// Whether the control `id` was just moved to `side`.
+fn went(id: &str, side: i32) -> bool {
+    VALUES.with_borrow(|all| {
+        all.get(id)
+            .is_some_and(|v| v.side == side as f32 && held(v.at))
+    })
+}
+
+/// The − (`side` -1) or + (1) of the control `id`, which goes in as the value moves to its side.
+pub fn stepping(e: El, id: &str, side: i32) -> El {
+    if still() {
+        return e;
+    }
+    let down = went(id, side);
+    springing(e, springs::POP)
+        .frame_motion(Anim::INSTANT)
+        .scale(if down { 0.86 } else { 1.0 })
+}
+
+/// A control being adjusted: it bumps against the end of its values and springs back.
+pub fn bumping(m: StageMetrics, e: El, adjusting: bool) -> El {
+    if still() {
+        return e;
+    }
+    let (side, at) = STOPPED.get();
+    let by = if adjusting && held(at) {
+        side * 6.0
+    } else {
+        0.0
+    };
+    springing(e, springs::SNAP)
+        .frame_motion(Anim::INSTANT)
+        .offset(m.px(by), 0.0)
+        .offset_motion(Spring::new(0.25, 0.3))
+}
+
+/// Pops when `on` comes true, and springs back.
+pub fn popping(e: El, id: &str, on: bool) -> El {
+    let up = drawn(id, f32::from(u8::from(on)), None, "", |v| {
+        v.side > 0.0 && held(v.at)
+    });
+    if still() {
+        return e;
+    }
+    springing(e, Spring::new(0.3, 0.3))
+        .frame_motion(Anim::INSTANT)
+        .scale(if up { 1.35 } else { 1.0 })
+}
+
+/// Fades to `opacity` when that changes.
+pub fn fading(e: El, opacity: f32) -> El {
+    let e = e.opacity(opacity);
+    if still() {
+        e
+    } else {
+        springing(e, springs::SNAP).opacity_motion(springs::SNAP)
+    }
+}
+
+/// How big something is `since` seconds after a beat: a quick kick, `by` at its highest, that springs back.
+pub fn beat(since: f32, by: f32) -> f32 {
+    const KICK: Spring = Spring::new(0.4, 0.2);
+    // A kick of speed 1 goes this far
+    const REACH: f32 = 0.027;
+    if still() {
+        return 1.0;
+    }
+    1.0 + KICK.sample(0.0, by / REACH, 0.0, since.max(0.0)).0
 }
 
 /// The height of one bar of an equaliser, 0.35 to 1 and back in `seconds`, `ahead` into its beat.

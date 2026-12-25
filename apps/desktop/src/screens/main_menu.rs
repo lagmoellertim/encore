@@ -457,6 +457,8 @@ fn menu_button(m: StageMetrics, entry: MainMenuEntry, focused: bool, show_ring: 
                         .nowrap(),
                 ),
         );
+    let button =
+        crate::design::motion::gives(button, &format!("mm_btn_{}", entry.index()), focused);
     if focused && show_ring {
         button.focus_outline(m.px(5.0), m.px(8.0), tokens::ivory())
     } else {

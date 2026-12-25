@@ -6,7 +6,7 @@ use crate::backend::get_ready_data::{mic_color_name, GetReadyData};
 use crate::backend::video::{FfmpegVideoStream, Shown};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
-use crate::design::kit::{emoji, glyph_el, hint_el, stage_shell, GlyphKind};
+use crate::design::kit::{emoji, glyph_el, hint_el, slider_track, stage_shell, GlyphKind};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
@@ -1106,7 +1106,22 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
             SemanticAction::Move(d @ (Direction::Left | Direction::Right)) => {
                 let delta = if d == Direction::Left { -1 } else { 1 };
                 let step = if item == PauseItem::Key { 1 } else { 10 };
-                let v = pause_value(&app.sing, item) + delta * step;
+                let was = pause_value(&app.sing, item);
+                let v = was + delta * step;
+                let ends = if item == PauseItem::Key {
+                    -6..=6
+                } else {
+                    0..=100
+                };
+                if was
+                    == if delta < 0 {
+                        *ends.start()
+                    } else {
+                        *ends.end()
+                    }
+                {
+                    motion::stop(delta, app.last_t);
+                }
                 set_pause_value(app, item, v);
             }
             SemanticAction::Confirm => app.sing.adjusting = None,
@@ -1710,7 +1725,14 @@ struct LyricNow {
     syllables: Vec<(String, f32)>,
     next: String,
     lead_in: u32,
+    /// Seconds since the count came to `lead_in`.
+    lead_in_since: f32,
     has_lead_in: bool,
+}
+
+/// The count of the lead-in dots `left` seconds before the line, and for how long it has been that.
+fn count_in(left: f64) -> Option<(u32, f32)> {
+    (left > 0.0 && left <= 3.0).then(|| (left.ceil() as u32, (left.ceil() - left) as f32))
 }
 
 fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) -> LyricNow {
@@ -1732,6 +1754,7 @@ fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) ->
         syllables: Vec::new(),
         next: String::new(),
         lead_in: 0,
+        lead_in_since: 0.0,
         has_lead_in: false,
     };
     let upcoming = |o: &mut LyricNow, i: usize| {
@@ -1760,8 +1783,8 @@ fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) ->
             upcoming(&mut out, j);
             out.has_lead_in = true;
             let left = (lines[j].start_ms - pos) / 1000.0;
-            if left <= 3.0 && left > 0.0 {
-                out.lead_in = left.ceil().clamp(1.0, 3.0) as u32;
+            if let Some(count) = count_in(left) {
+                (out.lead_in, out.lead_in_since) = count;
             }
         } else if !title_up {
             out.next = text_of(&lines[j]);
@@ -1775,8 +1798,8 @@ fn lyric_now(song: &Song, st: &SingRuntimeState, part: usize, title_up: bool) ->
         };
         let left = (lines[j].start_ms - pos) / 1000.0;
         out.has_lead_in = rest >= 3.0;
-        if rest >= 3.0 && left <= 3.0 && left > 0.0 {
-            out.lead_in = left.ceil().clamp(1.0, 3.0) as u32;
+        if let Some(count) = count_in(left).filter(|_| out.has_lead_in) {
+            (out.lead_in, out.lead_in_since) = count;
         }
     }
     if title_up && act.is_none() {
@@ -1863,9 +1886,12 @@ fn lyric_block(
     if now.lead_in > 0 {
         let dot = m.px(size * 0.22);
         let mut dots = row().gap(m.px(size * 0.18)).mr(m.px(size * 0.4)).center_y();
+        // Those still lit beat with every count, by the song's own clock
+        let beat = motion::beat(now.lead_in_since, 0.4);
         for n in [3u32, 2, 1] {
             dots = dots.child(
                 el().size(dot, dot)
+                    .scale(if n <= now.lead_in { beat } else { 1.0 })
                     .radius(R_PILL)
                     .fill(if n <= now.lead_in {
                         tokens::lyric_sung()
@@ -2369,10 +2395,11 @@ fn skip_offer(m: StageMetrics, input: &InputState, gap: &TimelineGap) -> El {
                 .color(tokens::ivory())
                 .nowrap(),
         );
+    let offer = motion::gives(offer, "encs_skip", true);
     motion::enter(m, offer, (0.0, 10.0), 0.4, motion::EASE_OUT)
 }
 
-fn step(m: StageMetrics, label: &str, enabled: bool, adjusting: bool) -> El {
+fn step(m: StageMetrics, id: &str, label: &str, enabled: bool, adjusting: bool) -> El {
     let on = adjusting && enabled;
     let b = el()
         .size(m.px(40.0), m.px(40.0))
@@ -2385,20 +2412,23 @@ fn step(m: StageMetrics, label: &str, enabled: bool, adjusting: bool) -> El {
                 .color(if on { tokens::ink() } else { tokens::text_2() }),
         );
     let b = if on { b.fill(tokens::ivory()) } else { b };
-    if enabled {
-        b
-    } else {
-        b.opacity(0.3)
-    }
+    let b = if enabled { b } else { b.opacity(0.3) };
+    motion::stepping(b, id, if label == "+" { 1 } else { -1 })
 }
 
-fn value_el(m: StageMetrics, v: &str, min_w: f32, sub: Option<&str>) -> El {
-    let mut c = col().min_w(m.px(min_w)).items_center().child(
-        text(v)
+/// The value `v` of the control `id`, as `words`.
+fn value_el(m: StageMetrics, id: &str, v: i32, words: &str, min_w: f32, sub: Option<&str>) -> El {
+    let draw = |s: &str| {
+        text(s)
             .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
             .color(tokens::ivory())
-            .nowrap(),
-    );
+            .nowrap()
+    };
+    let mut c = col()
+        .min_w(m.px(min_w))
+        .items_center()
+        .instant_changes()
+        .child(motion::turning_to(m, id, v as f32, None, words, 18.0, draw));
     if let Some(s) = sub {
         c = c.child(
             text(s)
@@ -2445,6 +2475,7 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
         );
     if item.is_value() {
         let v = pause_value(st, item);
+        let id = format!("sing_{item:?}");
         let control = match item {
             PauseItem::Key => {
                 let shown = if v > 0 {
@@ -2455,12 +2486,14 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
                     "0".into()
                 };
                 let sub = (v != st.key_shift).then_some("on resume");
+                // The value comes first: the buttons go in as it moves
+                let value = value_el(m, &id, v, &shown, 96.0, sub);
                 row()
                     .gap(m.px(10.0))
                     .center_y()
-                    .child(step(m, "−", v > -6, adjusting))
-                    .child(value_el(m, &shown, 96.0, sub))
-                    .child(step(m, "+", v < 6, adjusting))
+                    .child(step(m, &id, "−", v > -6, adjusting))
+                    .child(value)
+                    .child(step(m, &id, "+", v < 6, adjusting))
             }
             _ => {
                 let shown = if item == PauseItem::Singers && v == 0 {
@@ -2468,34 +2501,20 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
                 } else {
                     format!("{v}%")
                 };
-                let fill = 220.0 * v as f32 / 100.0;
-                let track = el()
-                    .size(m.px(220.0), m.px(28.0))
-                    .child(
-                        el().size(m.px(220.0), m.px(6.0))
-                            .absolute(0.0, m.px(11.0))
-                            .radius(m.px(3.0))
-                            .fill(tokens::raised_2()),
-                    )
-                    .child(
-                        el().size(m.px(fill), m.px(6.0))
-                            .absolute(0.0, m.px(11.0))
-                            .radius(m.px(3.0))
-                            .fill(tokens::ivory()),
-                    )
-                    .child(
-                        el().size(m.px(18.0), m.px(18.0))
-                            .absolute(m.px(fill - 9.0), m.px(5.0))
-                            .radius(R_PILL)
-                            .fill(tokens::ivory()),
-                    );
+                let value = value_el(m, &id, v, &shown, 76.0, None);
                 row()
                     .gap(m.px(10.0))
                     .center_y()
-                    .child(step(m, "−", v > 0, adjusting))
-                    .child(track)
-                    .child(step(m, "+", v < 100, adjusting))
-                    .child(value_el(m, &shown, 76.0, None))
+                    .child(step(m, &id, "−", v > 0, adjusting))
+                    .child(slider_track(
+                        m,
+                        220.0,
+                        v as f32 / 100.0,
+                        tokens::raised_2(),
+                        tokens::ivory(),
+                    ))
+                    .child(step(m, &id, "+", v < 100, adjusting))
+                    .child(value)
             }
         };
         let control = if adjusting {
@@ -2505,7 +2524,7 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
         } else {
             control
         };
-        r = r.child(control);
+        r = r.child(motion::bumping(m, control, adjusting));
     }
     if adjusting {
         r.focus_outline(m.px(3.0), m.px(3.0), tokens::text_3())

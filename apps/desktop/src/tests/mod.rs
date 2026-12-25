@@ -4,6 +4,7 @@
 //! process of its own, with the real backend on folders of its own.
 
 mod mics;
+mod motion;
 mod own;
 mod plugins;
 mod rounds;

@@ -4,8 +4,8 @@ use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
 use crate::design::kit::{
-    button, focus_ring, hint_el, icon, screen_frame, screen_top, stage_shell, star, ButtonKind,
-    ButtonSize,
+    button, focus_ring, hint_el, icon, ringed_button, screen_frame, screen_top, stage_shell, star,
+    ButtonKind, ButtonSize,
 };
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
@@ -712,13 +712,8 @@ fn hub(m: StageMetrics, input: &InputState, st: &EventsState, dialog_open: bool)
             .color(c)
     };
     let btn = |label: &str, kind: ButtonKind, ic: Option<&str>, h: Hub| {
-        focus_ring(
-            m,
-            input,
-            button(m, label, kind, ButtonSize::L, ic),
-            *focus == h,
-        )
-        .on_press(move |a: &mut EncoreApp| act(a, h.clone()))
+        ringed_button(m, input, label, kind, ic, *focus == h)
+            .on_press(move |a: &mut EncoreApp| act(a, h.clone()))
     };
     let mut now = col()
         .w(m.px(now_w))

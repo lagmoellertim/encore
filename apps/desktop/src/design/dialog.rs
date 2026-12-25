@@ -4,9 +4,7 @@
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::kit::MouseEnter;
-use crate::design::kit::{
-    button, focus_ring, glyph_el, hint_el, ButtonKind, ButtonSize, GlyphKind,
-};
+use crate::design::kit::{glyph_el, hint_el, ringed_button, ButtonKind, GlyphKind};
 use crate::design::motion;
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{self, body, display_tracked, hexa, lh, R_CARD, R_L};
@@ -272,7 +270,7 @@ pub fn overlay(
     } else {
         el().w_full().h_full().absolute(0.0, 0.0)
     };
-    motion::fade_in(m, veil.key("overlay"), 0.2)
+    motion::layer(veil.key("overlay"))
         .backdrop_blur(m.px(18.0))
         .fill(hexa("#14110F", 0.82))
         .center()
@@ -284,7 +282,13 @@ pub fn overlay(
                 .opacity(0.42)
                 .absolute(0.0, 0.0),
         )
-        .child(panel.on_press(|_: &mut EncoreApp| {}))
+        .child(motion::arriving(
+            m,
+            "panel",
+            panel.on_press(|_: &mut EncoreApp| {}),
+            (0.0, 12.0),
+            rune::tok::motion::pair::SETTLE,
+        ))
 }
 
 /// The panel the name, mic and text prompts share.
@@ -336,20 +340,15 @@ pub fn render(
             ..
         } => {
             let b = |label: &str, kind: ButtonKind, on: bool, yes: bool| {
-                focus_ring(
-                    m,
-                    input,
-                    button(m, label, kind, ButtonSize::L, None)
-                        .flex_basis(0.0)
-                        .grow(1.0),
-                    on,
-                )
-                .on_mouse_enter(move |a| {
-                    if let Some(Dialog::Confirm { on_confirm, .. }) = &mut a.dialog {
-                        *on_confirm = yes;
-                    }
-                })
-                .on_press(move |a: &mut EncoreApp| finish(a, yes))
+                ringed_button(m, input, label, kind, None, on)
+                    .flex_basis(0.0)
+                    .grow(1.0)
+                    .on_mouse_enter(move |a| {
+                        if let Some(Dialog::Confirm { on_confirm, .. }) = &mut a.dialog {
+                            *on_confirm = yes;
+                        }
+                    })
+                    .on_press(move |a: &mut EncoreApp| finish(a, yes))
             };
             let main = if *danger {
                 ButtonKind::Danger
