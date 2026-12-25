@@ -57,5 +57,5 @@ case $(uname) in
     nohup python "$(cygpath -w "$HERE/release-page.py")" "$(cygpath -w "$PWD")" > "$(cygpath "$RUNNER_TEMP")/release-page.log" 2>&1 &
     ;;
 esac
-sleep 3
-curl -sS --cacert ca.crt --ssl-no-revoke https://github.com/lagmoellertim/encore/releases/latest/download/latest.json | head -c 100
+# The server takes a while on a slow machine
+curl -sS --retry 30 --retry-delay 1 --retry-connrefused --cacert ca.crt --ssl-no-revoke https://github.com/lagmoellertim/encore/releases/latest/download/latest.json | head -c 100
