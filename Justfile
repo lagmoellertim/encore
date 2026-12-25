@@ -20,9 +20,9 @@ default:
 install:
     pnpm install
 
-# Build the frontend and run the app (debug build)
+# Run the app (debug build)
 [group('run')]
-run: onnxruntime build-frontend
+run: onnxruntime
     cargo run --bin encore
 
 # Download and unpack Encore's ONNX Runtime for this computer (or `just onnxruntime --target <triple>`)
@@ -158,12 +158,7 @@ dmg: onnxruntime
 flatpak: onnxruntime
     node scripts/build-flatpak.ts
 
-# Regenerate the TypeScript IPC bindings in apps/desktop/src/ipc/
-[group('build')]
-bindings: onnxruntime
-    cargo run --bin export_bindings
-
-# Regenerate the licence list Settings › About › Licences shows (apps/desktop/src-tauri/about/licences.json)
+# Regenerate the licence list Settings › About › Licences shows (apps/desktop/about/licences.json)
 [group('build')]
 licences:
     cargo fetch --locked

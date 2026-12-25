@@ -6,10 +6,9 @@ members = [
     "crates/encore-stretch",
     "crates/encore-plugins",
     "crates/encore-stems",
-    "crates/encore-bindings",
     "crates/encore-plugins/test-plugins/echo",
     "crates/encore-plugins/test-plugins/fake-source",
-    "apps/desktop/src-tauri",
+    "apps/desktop",
 ]
 resolver = "2"
 
@@ -18,7 +17,6 @@ version = "0.5.0"
 edition = "2021"
 authors = ["Tim-Luca Lagmöller"]
 license = "MIT"
-repository = "https://github.com/lagmoellertim/encore"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -32,15 +30,17 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 # Gamepads: SDL3 built from source and linked statically, with only the subsystems pads need.
 sdl3-sys = { version = "0.7", default-features = false, features = ["build-from-source-static", "no-default-subsystems", "sdl-unix-console-build", "sdl-joystick", "sdl-hidapi", "sdl-haptic", "sdl-sensor"] }
-specta = { version = "=2.0.0-rc.26", features = ["derive"] }
-specta-typescript = "=0.0.13"
-tauri-specta = { version = "2.0.0-rc.26", features = ["javascript", "typescript", "derive"] }
 
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencies are optimised, or drawing a frame in a debug run takes longer than the frame lasts.
 [profile.dev.package."*"]
 debug = false
+opt-level = 3
+
+[profile.dev.package.encore]
+opt-level = 2
 
 [profile.dev.package.encore-audio]
 opt-level = 3
@@ -54,6 +54,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.encore-stems]
+opt-level = 3
+
+[profile.dev.package.encore-stretch]
 opt-level = 3
 
 [profile.dev.package.realfft]

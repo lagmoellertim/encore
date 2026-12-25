@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SongStatus {
     Ok,
@@ -43,7 +43,7 @@ impl fmt::Display for SongStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongRecord {
     pub id: String,
     pub notes_fingerprint: String,
@@ -92,13 +92,13 @@ pub struct SongRecord {
     pub stems_instrumental_file: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryFolderRecord {
     pub path: String,
     pub added_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MicRecord {
     pub number: u32,
     pub device_id: String,
@@ -109,13 +109,13 @@ pub struct MicRecord {
     pub color: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FavoriteRecord {
     pub song_id: String,
     pub added_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongPrefsRecord {
     pub song_id: String,
     pub last_key: i32,
@@ -124,7 +124,7 @@ pub struct SongPrefsRecord {
     pub last_played_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScoreRecord {
     pub id: String,
     pub song_id: String,
@@ -144,7 +144,7 @@ pub struct ScoreRecord {
     pub rating: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchMatchField {
     Title,
@@ -152,7 +152,7 @@ pub enum SearchMatchField {
     Lyrics,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongSummary {
     pub id: String,
     pub path: String,
@@ -171,7 +171,6 @@ pub struct SongSummary {
     pub language: Option<String>,
     pub edition: Option<String>,
     pub has_video: bool,
-    #[specta(type = u32)]
     pub note_count: usize,
     pub has_golden_notes: bool,
     pub is_duet: bool,
@@ -193,7 +192,7 @@ pub struct SongSummary {
 }
 
 /// A song on its way into the library, written by the download manager (doc-33 part 9).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PendingSong {
     pub job_id: String,
     pub title: String,
@@ -213,14 +212,14 @@ impl PendingSong {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShelfInfo {
     pub id: String,
     pub label: String,
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BestScoreInfo {
     pub score: u32,
     pub singer_name: Option<String>,
@@ -228,7 +227,7 @@ pub struct BestScoreInfo {
     pub played_at: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongDetail {
     pub song: SongRecord,
     pub best_score: Option<BestScoreInfo>,
@@ -237,28 +236,28 @@ pub struct SongDetail {
     pub play_count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibrarySection {
     pub label: String,
     pub offset: u32,
     pub count: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibrarySectionArgs {
     pub shelf: String,
     pub sort: String,
     pub text: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryPositionArgs {
     pub song_id: String,
     pub shelf: String,
     pub sort: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LibraryQueryArgs {
     pub shelf: String,
     pub sort: String,
@@ -267,13 +266,13 @@ pub struct LibraryQueryArgs {
     pub limit: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LibraryQueryResult {
     pub songs: Vec<SongSummary>,
     pub total: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongSourceRecord {
     pub source_id: String,

@@ -15,7 +15,7 @@ use crate::sources::merge::StoreSong;
 use encore_core::ultrastar::writer::SongWriter;
 use encore_store::{PendingSong, Store};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadState {
     Waiting,
@@ -24,7 +24,7 @@ pub enum DownloadState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadJob {
     pub id: String,
@@ -41,7 +41,7 @@ pub struct DownloadJob {
     pub song_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SongAddedEvent {
     pub song_id: String,

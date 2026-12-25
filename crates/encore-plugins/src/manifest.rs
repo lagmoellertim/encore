@@ -25,13 +25,13 @@ pub enum CommandResolutionError {
     NotFound(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChoiceSpec {
     pub value: String,
     pub label: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OptionType {
     Checkbox,
@@ -56,7 +56,7 @@ impl std::str::FromStr for OptionType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OptionSpec {
     pub key: String,
     pub r#type: OptionType,
@@ -92,7 +92,7 @@ pub struct PluginMeta {
     pub icon: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceSpec {
     #[serde(default)]
     pub sorts: Vec<String>,
@@ -789,7 +789,7 @@ fn extract_svg_attr(svg: &str, attr: &str) -> Option<f64> {
     num_str.parse().ok()
 }
 
-/// Tools that release builds ship next to the app executable, as Tauri sidecars
+/// Tools that release builds ship next to the app executable
 /// (Platforms doc §3.2), with the environment variable that overrides each.
 /// A plugin command naming one of them runs the app's copy before one on `PATH`.
 pub const BUNDLED_TOOLS: &[(&str, &str)] = &[("uv", "ENCORE_UV")];
@@ -829,7 +829,7 @@ pub fn bundled_tool_candidate(
 
 /// The folders a bundled tool can be in, for an app executable in `exe_dir`: `exe_dir`
 /// itself, in every package (the macOS `.app`, the Windows installer, the AppImage, the Linux
-/// tarball and the Flatpak; Tauri sidecars and copies next to `encore`).
+/// tarball and the Flatpak; copies next to `encore`).
 pub fn bundled_tool_dirs(exe_dir: &Path) -> Vec<PathBuf> {
     vec![exe_dir.to_path_buf()]
 }

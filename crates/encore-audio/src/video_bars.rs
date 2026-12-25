@@ -7,8 +7,7 @@
 //! measurement settled, in some videos for most of a minute. Keyframes spread over the whole
 //! file give the final answer at once (about 0.7 s for a song), and it is kept per file.
 //!
-//! The measurement is the screen's own (`detectFrameBars` in `videoBackdropUtils.ts`): keep the
-//! two in step.
+//! The Sing screen measures the frames it shows with the same `detect_frame_bars`.
 
 use std::collections::HashMap;
 use std::path::Path;
