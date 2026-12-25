@@ -188,7 +188,7 @@ impl LiveStems {
     pub fn new(total_frames: usize, sample_rate: u32, fallback_mix: StreamingAudio) -> Self {
         let stream = || StreamingAudio {
             sample_rate,
-            samples: Arc::new(parking_lot::RwLock::new(vec![0f32; total_frames * 2])),
+            samples: Arc::new(parking_lot::RwLock::new(touched(total_frames * 2))),
             decoded_frames: Arc::new(AtomicUsize::new(total_frames)),
             is_finished: Arc::new(AtomicBool::new(false)),
             total_frames: Arc::new(AtomicUsize::new(total_frames)),
@@ -283,6 +283,7 @@ impl LiveStems {
         while f < part.end {
             let stop = (f + COVERAGE_BLOCK_FRAMES).min(part.end);
             for (stream, src) in streams.iter() {
+                let _urgent = crate::urgent::Urgent::begin();
                 let mut buf = stream.samples.write();
                 for frame in f..stop {
                     let s = frame - ext_start;
@@ -332,6 +333,7 @@ impl LiveStems {
         let streams: [(&StreamingAudio, [&[f32]; 2]); 2] =
             [(&self.instrumental, instrumental), (&self.vocals, vocals)];
         for (stream, src) in streams.iter() {
+            let _urgent = crate::urgent::Urgent::begin();
             let mut buf = stream.samples.write();
             for i in 0..tail {
                 let frame = end + i;
@@ -460,6 +462,18 @@ pub fn clear_append_samples_hook() {
     *APPEND_HOOK.lock() = None;
 }
 
+/// `len` zeros in memory that is really there. Memory that is only reserved is handed over by the system at the first
+/// write, which can take several ms while the app maps covers and video: too long under a lock the audio callback
+/// waits for.
+fn touched(len: usize) -> Vec<f32> {
+    let mut samples = std::hint::black_box(Vec::with_capacity(len));
+    samples.resize(len, 0.0);
+    std::hint::black_box(samples)
+}
+
+/// The most samples written under one hold of a lock the audio callback reads under.
+const LOCKED_SAMPLES: usize = 4096;
+
 /// Appends interleaved samples to a stream's sample storage without reallocating under the write lock.
 /// Returns the new total frame count (samples / 2).
 ///
@@ -479,15 +493,15 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
     };
 
     if fits {
-        let mut lock = store.write();
-        let cur_len = lock.len();
-        if lock.capacity().saturating_sub(cur_len) >= data.len() {
-            lock.extend_from_slice(data);
-            let frames = (cur_len + data.len()) / 2;
-            drop(lock);
-            return frames;
+        // A piece at a time, so the audio callback never waits long for one of them.
+        let mut frames = cur_len / 2;
+        for piece in data.chunks(LOCKED_SAMPLES) {
+            let _urgent = crate::urgent::Urgent::begin();
+            let mut lock = store.write();
+            lock.extend_from_slice(piece);
+            frames = lock.len() / 2;
         }
-        drop(lock);
+        return frames;
     }
 
     // Slow path: allocate and build the larger Vec outside the write lock.
@@ -505,6 +519,7 @@ pub fn append_samples(store: &parking_lot::RwLock<Vec<f32>>, data: &[f32]) -> us
     }
     new_vec.extend_from_slice(data);
 
+    let _urgent = crate::urgent::Urgent::begin();
     let mut lock = store.write();
     #[cfg(test)]
     if let Some(ref hook) = *APPEND_HOOK.lock() {
@@ -774,11 +789,13 @@ pub fn open_audio_stream_with_pitch<P: AsRef<Path>>(
     }
 
     let initial_samples = if let Some(ref mut s) = shifter {
-        let mut shifted = Vec::with_capacity(estimated_frames * 2);
+        let mut shifted = touched(estimated_frames * 2);
+        shifted.clear();
         s.process_interleaved(&initial_raw, &mut shifted);
         shifted
     } else {
-        let mut unshifted = Vec::with_capacity(estimated_frames * 2);
+        let mut unshifted = touched(estimated_frames * 2);
+        unshifted.clear();
         unshifted.extend_from_slice(&initial_raw);
         unshifted
     };
@@ -961,7 +978,8 @@ pub fn open_preview_stream<P: AsRef<Path>>(
     let expected_frames = file_frames
         .unwrap_or(sample_rate as usize * 300)
         .saturating_sub(start_frame);
-    let mut samples = Vec::with_capacity(expected_frames * 2 + 16 * 1024);
+    let mut samples = touched(expected_frames * 2 + 16 * 1024);
+    samples.clear();
 
     let mut more = true;
     while more && samples.len() < sample_rate as usize * 2 {
@@ -1054,7 +1072,7 @@ struct OffsetTarget {
 impl OffsetTarget {
     fn new(total_frames: usize) -> Self {
         Self {
-            samples: Arc::new(parking_lot::RwLock::new(vec![0.0; total_frames * 2])),
+            samples: Arc::new(parking_lot::RwLock::new(touched(total_frames * 2))),
             decoded: Arc::new(AtomicUsize::new(0)),
             finished: Arc::new(AtomicBool::new(false)),
             total: total_frames,
@@ -1068,8 +1086,11 @@ impl OffsetTarget {
             return 0;
         }
         let frames = (data.len() / 2).min(limit - frame);
-        let mut lock = self.samples.write();
-        lock[frame * 2..(frame + frames) * 2].copy_from_slice(&data[..frames * 2]);
+        for (i, piece) in data[..frames * 2].chunks(LOCKED_SAMPLES).enumerate() {
+            let at = frame * 2 + i * LOCKED_SAMPLES;
+            let _urgent = crate::urgent::Urgent::begin();
+            self.samples.write()[at..at + piece.len()].copy_from_slice(piece);
+        }
         frames
     }
 
