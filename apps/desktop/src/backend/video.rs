@@ -14,10 +14,11 @@ use rune::native_surface::{ByteFrame, ColorInfo, Format, PlaneRecycler};
 use rune::NativeSurface;
 use std::collections::VecDeque;
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, OnceLock};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 /// How long the first frame waits for the bars measured before: usually Get Ready has done it, and the answer is kept.
@@ -47,7 +48,8 @@ struct Bars {
 }
 
 impl Bars {
-    fn measure(ffmpeg: &std::path::Path, source: &str, known: SeenBars) -> Self {
+    /// `found`: the bars found before a seek. With them no frame waits for the measured ones.
+    fn measure(ffmpeg: &std::path::Path, source: &str, found: Option<SeenBars>) -> Self {
         let (tx, rx) = mpsc::channel();
         let (bin, path) = (ffmpeg.to_path_buf(), source.to_string());
         if let Some(rt) = RUNTIME.get() {
@@ -56,12 +58,14 @@ impl Bars {
             });
         }
         let mut bars = Self {
-            known,
+            known: found.unwrap_or(SeenBars { x: None, y: None }),
             scan: Some(rx),
             since: Instant::now(),
             checked: None,
         };
-        bars.listen(BARS_KEPT);
+        if found.is_none() {
+            bars.listen(BARS_KEPT);
+        }
         bars
     }
 
@@ -154,9 +158,18 @@ const LONG_WAIT: Duration = Duration::from_secs(3);
 /// Frames decoded ahead.
 const QUEUED: usize = 8;
 
+/// The processor decodes the first pictures after a start or a seek, then the graphics chip takes over, which needs
+/// far less power but about 300 ms to get going (the processor 90 ms, both on an M1 Pro).
+const QUICK_START: Duration = Duration::from_secs(2);
+/// Videos larger than this start on the graphics chip: the processor may be too slow for them.
+const QUICK_START_PIXELS: u32 = 1920 * 1088;
+
+/// A video's size and its own frame rate.
+type About = (u32, u32, f64);
+
 /// What ffmpeg says about a video: its size and its own frame rate (forcing 30 fps on a 25 fps video repeats every
 /// fifth frame, a visible judder).
-fn parse_video(description: &str) -> Option<(u32, u32, f64)> {
+fn parse_video(description: &str) -> Option<About> {
     let line = description.lines().find(|l| l.contains("Video:"))?;
     let size = line.split([' ', ',']).find_map(|t| {
         let (w, h) = t.split_once('x')?;
@@ -220,6 +233,13 @@ struct QueuedNv12Frame {
     planes: [Vec<u8>; 2],
 }
 
+/// What was found out about a video, so a seek doesn't have to ask again.
+#[derive(Default, Clone, Copy)]
+struct Known {
+    about: Option<About>,
+    bars: Option<SeenBars>,
+}
+
 /// What of a video is on the screen. It outlives the stream: after a seek the last picture stays until the next.
 #[derive(Clone, Default)]
 pub struct Shown {
@@ -229,8 +249,7 @@ pub struct Shown {
     soft_blur: Arc<Mutex<Option<SoftBlur>>>,
     /// The size of the frame on show, and when the first came.
     size: Arc<Mutex<Option<((u32, u32), Instant)>>>,
-    /// The bars found so far.
-    bars: Arc<Mutex<Option<SeenBars>>>,
+    known: Arc<Mutex<Known>>,
     last_id: Arc<AtomicU64>,
 }
 
@@ -239,11 +258,9 @@ pub struct FfmpegVideoStream {
     shown: Shown,
     started: Instant,
     queue: Arc<Mutex<VecDeque<QueuedNv12Frame>>>,
-    stop: Arc<AtomicBool>,
-    child: Arc<Mutex<Option<Child>>>,
+    decoders: Arc<Decoders>,
     pool: Arc<Nv12Pool>,
     last_presented_id: AtomicU64,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl FfmpegVideoStream {
@@ -256,56 +273,38 @@ impl FfmpegVideoStream {
         shown: Shown,
     ) -> Result<Self, String> {
         let ffmpeg = ffmpeg_path().ok_or_else(|| "FFmpeg not found on system PATH".to_string())?;
-        let source = source_path.to_string();
         let queue = Arc::new(Mutex::new(VecDeque::<QueuedNv12Frame>::with_capacity(
             QUEUED,
         )));
-        let stop = Arc::new(AtomicBool::new(false));
-        let child = Arc::new(Mutex::new(None));
+        let decoders = Arc::new(Decoders {
+            ffmpeg,
+            source: source_path.to_string(),
+            stopped: AtomicBool::new(false),
+            running: Mutex::default(),
+        });
         let pool = Arc::new(Nv12Pool::default());
-        let worker = {
-            let (queue, stop, child, pool) =
-                (queue.clone(), stop.clone(), child.clone(), pool.clone());
-            let found = shown.bars.clone();
+        {
+            let (queue, decoders, pool, known) = (
+                queue.clone(),
+                decoders.clone(),
+                pool.clone(),
+                shown.known.clone(),
+            );
             thread::Builder::new()
                 .name("encore-ffmpeg-nv12".into())
                 .spawn(move || {
-                    let known = found.lock().unwrap_or(SeenBars { x: None, y: None });
-                    let mut bars = Bars::measure(&ffmpeg, &source, known);
-                    if stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    // Where the graphics chip can't decode it, the processor does
-                    for hw in [os_hwaccel_name(), None] {
-                        if decode(
-                            &ffmpeg,
-                            &source,
-                            &mut bars,
-                            &found,
-                            videogap_ms,
-                            start_ms,
-                            hw,
-                            &queue,
-                            &stop,
-                            &child,
-                            &pool,
-                        ) || hw.is_none()
-                        {
-                            break;
-                        }
-                    }
+                    decode(&decoders, &known, videogap_ms, start_ms, &queue, &pool);
+                    decoders.close_all();
                 })
-                .map_err(|e| format!("Failed to spawn ffmpeg reader thread: {e}"))?
-        };
+                .map_err(|e| format!("Failed to spawn ffmpeg reader thread: {e}"))?;
+        }
         Ok(Self {
             shown,
             started: Instant::now(),
             queue,
-            stop,
-            child,
+            decoders,
             pool,
             last_presented_id: AtomicU64::new(0),
-            worker: Some(worker),
         })
     }
 
@@ -416,19 +415,10 @@ impl FfmpegVideoStream {
         false
     }
 
+    /// Ends the decoding. Doesn't wait for it, so a seek never holds up the screen.
     pub fn stop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(mut child) = self.child.lock().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
-        }
-        let mut q = self.queue.lock();
-        while let Some(frame) = q.pop_front() {
-            self.pool.recycle(frame.planes);
-        }
+        self.decoders.stop();
+        self.queue.lock().clear();
     }
 }
 
@@ -597,70 +587,176 @@ fn box_blur(
     }
 }
 
-/// Reads the frames into the queue until the end. False when not one came.
-#[allow(clippy::too_many_arguments)]
+/// The ffmpeg processes of one stream: usually one, two while one takes over from the other.
+struct Decoders {
+    ffmpeg: PathBuf,
+    source: String,
+    stopped: AtomicBool,
+    running: Mutex<Vec<Child>>,
+}
+
+/// The pictures one ffmpeg sends.
+struct Frames {
+    process: u32,
+    out: ChildStdout,
+}
+
+impl Frames {
+    /// Reads the next whole frame. False at the end.
+    fn read(&mut self, into: &mut [Vec<u8>; 2]) -> bool {
+        self.out
+            .read_exact(&mut into[0])
+            .and_then(|_| self.out.read_exact(&mut into[1]))
+            .is_ok()
+    }
+}
+
+impl Decoders {
+    fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+
+    /// The video's size and frame rate, or None when ffmpeg can't read it.
+    fn ask_about(&self) -> Option<About> {
+        let about = ffmpeg_command(&self.ffmpeg)
+            .args(["-hide_banner", "-i", &self.source])
+            .stdin(Stdio::null())
+            .output();
+        parse_video(&String::from_utf8_lossy(&about.ok()?.stderr))
+    }
+
+    /// Starts an ffmpeg that sends frames of `size` from `from_s` of the video.
+    fn open(
+        &self,
+        from_s: f64,
+        fps: f64,
+        size: (u32, u32),
+        hwaccel: Option<&str>,
+    ) -> Option<Frames> {
+        let mut cmd = ffmpeg_command(&self.ffmpeg);
+        cmd.args(["-hide_banner", "-loglevel", "error"]);
+        if let Some(hw) = hwaccel {
+            cmd.args(["-hwaccel", hw]);
+        }
+        cmd.args(["-ss", &format!("{from_s:.6}"), "-i", &self.source])
+            .args(["-an", "-vf"])
+            .arg(format!("fps={fps},scale={}:{}", size.0, size.1))
+            .args(["-f", "rawvideo", "-pix_fmt", "nv12", "pipe:1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        // Under the lock, so `stop` either sees this one or keeps it from starting
+        let mut running = self.running.lock();
+        if self.is_stopped() {
+            return None;
+        }
+        let mut child = cmd.spawn().ok()?;
+        let out = child.stdout.take()?;
+        let process = child.id();
+        running.push(child);
+        Some(Frames { process, out })
+    }
+
+    fn close(&self, frames: Frames) {
+        let mut running = self.running.lock();
+        let at = running.iter().position(|c| c.id() == frames.process);
+        let child = at.map(|at| running.swap_remove(at));
+        drop(running);
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    fn stop(&self) {
+        self.stopped.store(true, Ordering::Relaxed);
+        for child in self.running.lock().iter_mut() {
+            let _ = child.kill();
+        }
+    }
+
+    /// Ends every ffmpeg and waits until they are gone.
+    fn close_all(&self) {
+        self.stop();
+        for mut child in self.running.lock().drain(..) {
+            let _ = child.wait();
+        }
+    }
+}
+
+/// The graphics chip's frames and the first of them.
+type Relief = (Frames, [Vec<u8>; 2]);
+
+/// Reads the frames into the queue until the end.
 fn decode(
-    ffmpeg: &std::path::Path,
-    source: &str,
-    bars: &mut Bars,
-    found: &Mutex<Option<SeenBars>>,
+    decoders: &Arc<Decoders>,
+    known: &Mutex<Known>,
     videogap_ms: f64,
     start_ms: f64,
-    hwaccel: Option<&str>,
     queue: &Mutex<VecDeque<QueuedNv12Frame>>,
-    stop: &AtomicBool,
-    slot: &Mutex<Option<Child>>,
-    pool: &Nv12Pool,
-) -> bool {
-    let about = ffmpeg_command(ffmpeg)
-        .args(["-hide_banner", "-i", source])
-        .stdin(Stdio::null())
-        .output();
-    let Some((w, h, fps)) = about
-        .ok()
-        .and_then(|o| parse_video(&String::from_utf8_lossy(&o.stderr)))
-    else {
-        tracing::warn!("ffmpeg can't read the video {source}");
-        return true;
+    pool: &Arc<Nv12Pool>,
+) {
+    let before = *known.lock();
+    let mut bars = Bars::measure(&decoders.ffmpeg, &decoders.source, before.bars);
+    let Some(about) = before.about.or_else(|| decoders.ask_about()) else {
+        tracing::warn!("ffmpeg can't read the video {}", decoders.source);
+        return;
     };
+    known.lock().about = Some(about);
+    let (w, h, fps) = about;
     let size = frame_size(w, h);
     let from_s = (start_ms + videogap_ms).max(0.0) / 1000.0;
-    let mut cmd = ffmpeg_command(ffmpeg);
-    cmd.args(["-hide_banner", "-loglevel", "error"]);
-    if let Some(hw) = hwaccel {
-        cmd.args(["-hwaccel", hw]);
-    }
-    cmd.args(["-ss", &format!("{from_s:.3}"), "-i", source, "-an", "-vf"])
-        .arg(format!("fps={fps},scale={}:{}", size.0, size.1))
-        .args(["-f", "rawvideo", "-pix_fmt", "nv12", "pipe:1"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let Ok(mut child) = cmd.spawn() else {
-        return true;
-    };
-    let Some(mut out) = child.stdout.take() else {
-        return true;
-    };
-    if let Some(mut old) = slot.lock().replace(child) {
-        let _ = old.wait();
-    }
     let origin_ms = from_s * 1000.0 - videogap_ms;
+
+    let quick = w * h <= QUICK_START_PIXELS;
+    let mut hwaccel = os_hwaccel_name().filter(|_| !quick);
+    let Some(mut frames) = decoders.open(from_s, fps, size, hwaccel) else {
+        return;
+    };
+    // The frame the graphics chip takes over at
+    let relief_at = (QUICK_START.as_secs_f64() * fps).round() as u64;
+    let mut relief: Option<mpsc::Receiver<Relief>> = None;
+
     let mut n: u64 = 0;
     let mut whole = pool.take(size.0, size.1);
-    while !stop.load(Ordering::Relaxed) {
+    while !decoders.is_stopped() {
         if queue.lock().len() >= QUEUED {
-            thread::sleep(std::time::Duration::from_millis(6));
+            thread::sleep(Duration::from_millis(6));
             continue;
         }
-        let read = out
-            .read_exact(&mut whole[0])
-            .and_then(|_| out.read_exact(&mut whole[1]));
-        if read.is_err() {
-            return n > 0 || stop.load(Ordering::Relaxed);
+        let ready = relief
+            .as_ref()
+            .filter(|_| n >= relief_at)
+            .and_then(|rx| rx.try_recv().ok());
+        let relieved = ready.is_some_and(|(mut next, first)| {
+            relief = None;
+            pool.recycle(std::mem::replace(&mut whole, first));
+            // It may come late: on to the frame that is due
+            let in_step = (relief_at..n).all(|_| next.read(&mut whole));
+            if in_step {
+                std::mem::swap(&mut frames, &mut next);
+            }
+            decoders.close(next);
+            in_step
+        });
+        if !relieved && !frames.read(&mut whole) {
+            // Where the graphics chip can't decode it, the processor does
+            if n == 0 && hwaccel.take().is_some() {
+                if let Some(next) = decoders.open(from_s, fps, size, None) {
+                    decoders.close(std::mem::replace(&mut frames, next));
+                    continue;
+                }
+            }
+            return;
+        }
+        if n == 0 && quick {
+            relief = os_hwaccel_name().and_then(|hw| {
+                let at_s = from_s + relief_at as f64 / fps;
+                start_relief(decoders.clone(), pool.clone(), at_s, fps, size, hw)
+            });
         }
         let part = bars.cut(&whole[0], size);
-        *found.lock() = Some(bars.known);
+        known.lock().bars = Some(bars.known);
         let mut planes = pool.take(part.w, part.h);
         copy_cut(&whole, size.0, part, &mut planes);
         let song_ms = origin_ms + n as f64 * 1000.0 / fps;
@@ -672,7 +768,34 @@ fn decode(
             planes,
         });
     }
-    true
+}
+
+/// Gets the graphics chip going in the background, up to its first frame. Nothing comes when it can't decode the
+/// video, or when the video ends before `at_s`.
+fn start_relief(
+    decoders: Arc<Decoders>,
+    pool: Arc<Nv12Pool>,
+    at_s: f64,
+    fps: f64,
+    size: (u32, u32),
+    hwaccel: &'static str,
+) -> Option<mpsc::Receiver<Relief>> {
+    let (tx, rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("encore-ffmpeg-relief".into())
+        .spawn(move || {
+            let Some(mut frames) = decoders.open(at_s, fps, size, Some(hwaccel)) else {
+                return;
+            };
+            let mut first = pool.take(size.0, size.1);
+            if !frames.read(&mut first) {
+                decoders.close(frames);
+            } else if let Err(mpsc::SendError((frames, _))) = tx.send((frames, first)) {
+                decoders.close(frames);
+            }
+        })
+        .ok()?;
+    Some(rx)
 }
 
 #[cfg(test)]
@@ -788,5 +911,43 @@ mod tests {
             "{:?}",
             &px[..4]
         );
+    }
+
+    #[test]
+    fn every_picture_comes_once_while_the_graphics_chip_takes_over() {
+        let Some(ffmpeg) = ffmpeg_path() else { return };
+        // Ten frames a second, each a little brighter than the one before
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("brighter.mp4");
+        let made = ffmpeg_command(&ffmpeg)
+            .args(["-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg("color=black:s=320x180:r=10:d=5,geq=lum='36+4*N':cb=128:cr=128")
+            .args(["-c:v", "mpeg4", "-q:v", "2", "-g", "50"])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(made.success());
+
+        let stream =
+            FfmpegVideoStream::start(clip.to_str().unwrap(), 500.0, 500.0, Shown::default())
+                .unwrap();
+        // From 1 s of the video to its end, slowly enough for the graphics chip to get ready
+        let mut seen = Vec::new();
+        let since = Instant::now();
+        while seen.len() < 40 && since.elapsed() < Duration::from_secs(20) {
+            if let Some(f) = stream.queue.lock().pop_front() {
+                seen.push((f.song_ms.round() as i64, f.planes[0][f.planes[0].len() / 2]));
+            }
+            thread::sleep(Duration::from_millis(40));
+        }
+        assert_eq!(seen.len(), 40);
+        for (n, (song_ms, luma)) in seen.into_iter().enumerate() {
+            assert_eq!(song_ms, 500 + 100 * n as i64);
+            let drawn = 36 + 4 * (10 + n as i32);
+            assert!(
+                (luma as i32 - drawn).abs() <= 1,
+                "frame {n}: {luma}, not {drawn}"
+            );
+        }
     }
 }
