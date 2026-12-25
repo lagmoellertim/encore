@@ -331,11 +331,20 @@ pub fn match_song_candidate(
         artist_hits.extend(m.artist_hits);
     }
 
+    // A whole-field match outranks even a popular song with a matching word.
+    let exact = |field: &[WordToken]| field.iter().map(|t| &t.norm).eq(words);
+    let tier = if exact(&artist_toks) {
+        0
+    } else if exact(&title_toks) {
+        1
+    } else {
+        2 + overall_tier
+    };
     Some(MatchedSongCandidate {
         id: id.to_string(),
         title: title.to_string(),
         plays,
-        tier: overall_tier,
+        tier,
         dist: total_dist,
         title_matches: merge_ranges(title_hits),
         artist_matches: merge_ranges(artist_hits),
@@ -379,7 +388,7 @@ pub fn search_catalog(conn: &Connection, query: &str) -> Result<Vec<SearchHit>, 
     }
 
     // Rank:
-    // 1. Tier asc (0: title start, 1: artist start, 2: word part, 3: typo)
+    // 1. Exact artist, exact title, then the existing word match tiers
     // 2. Closeness (dist asc, applies to typo tier where dist > 0)
     // 3. Play count desc
     // 4. Title asc
@@ -530,8 +539,8 @@ mod tests {
         let c1 = match_song_candidate("1", "Dancing Queen", "ABBA", 0, &words_both);
         assert!(c1.is_some());
         let res = c1.unwrap();
-        // "abba" is artist word start (tier 1), "dancing" is title word start (tier 0) -> worst tier is 1
-        assert_eq!(res.tier, 1);
+        // The query spans both fields, so the weaker artist word match decides.
+        assert_eq!(res.tier, 3);
         assert_eq!(res.title_matches.len(), 1);
         assert_eq!(res.artist_matches.len(), 1);
 
@@ -545,19 +554,19 @@ mod tests {
     fn test_tier_ordering_and_ties() {
         let qw = query_words("dance");
 
-        // Song 1: Title word start (tier 0)
+        // Song 1: Title word start
         let s1 = match_song_candidate("1", "Dance Queen", "ABBA", 5, &qw).unwrap();
-        // Song 2: Artist word start (tier 1)
+        // Song 2: Artist word start
         let s2 = match_song_candidate("2", "Waterloo", "Dance Crew", 10, &qw).unwrap();
-        // Song 3: Word part (tier 2)
+        // Song 3: Word part
         let s3 = match_song_candidate("3", "Sundance", "Band", 20, &qw).unwrap();
-        // Song 4: Typo (tier 3, dist 1: "dacne" -> "dance")
+        // Song 4: Typo (dist 1: "dacne" -> "dance")
         let s4 = match_song_candidate("4", "Dacne Girl", "Band", 50, &qw).unwrap();
 
-        assert_eq!(s1.tier, 0);
-        assert_eq!(s2.tier, 1);
-        assert_eq!(s3.tier, 2);
-        assert_eq!(s4.tier, 3);
+        assert_eq!(s1.tier, 2);
+        assert_eq!(s2.tier, 3);
+        assert_eq!(s3.tier, 4);
+        assert_eq!(s4.tier, 5);
 
         let mut list = [s4, s3, s2, s1];
         list.sort_by(|a, b| {
