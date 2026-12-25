@@ -544,7 +544,11 @@ pub fn render(m: StageMetrics, app: &EncoreApp) -> El {
 
     // The field
     let font = display_tracked(m.px(36.0), 800.0, -0.02);
-    let ghost = display_tracked(m.px(28.0), 600.0, -0.02);
+    // As high as a typed line, so it is in the middle too
+    let ghost = rune::TextStyle {
+        line_height: font.line_height,
+        ..display_tracked(m.px(28.0), 600.0, -0.02)
+    };
     let query = if typing {
         rune::text_input(&app.search_edit, font)
             .key(FIELD)
