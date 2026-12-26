@@ -193,7 +193,8 @@ fn springing(e: El, spring: Spring) -> El {
         .frame_motion(spring)
         .scale_motion(spring)
         .offset_motion(spring)
-        // It is there whole when a screen or a row of covers comes in
+        // It and its children are there whole when a screen or a row of covers comes in
+        .instant_entrances()
         .transition(Transition::none())
 }
 

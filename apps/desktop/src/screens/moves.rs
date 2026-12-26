@@ -120,7 +120,6 @@ pub fn time(app: &EncoreApp, m: &Move) -> f32 {
 /// Which pieces of the Library or Get Ready are drawn, how opaque, and how far they are moved (design px).
 #[derive(Debug, Clone, Copy)]
 pub struct Parts {
-    pub ground: bool,
     /// The top line and the hints.
     pub bands: f32,
     pub body: f32,
@@ -133,7 +132,6 @@ pub struct Parts {
 
 impl Parts {
     pub const REST: Parts = Parts {
-        ground: true,
         bands: 1.0,
         body: 1.0,
         body_x: 0.0,
@@ -142,7 +140,6 @@ impl Parts {
         rows_away: false,
     };
     const NONE: Parts = Parts {
-        ground: false,
         bands: 0.0,
         body: 0.0,
         body_x: 0.0,
@@ -181,7 +178,6 @@ pub fn glide(t: f32, to_library: bool) -> Glide {
     };
     Glide {
         leaving: Parts {
-            ground: true,
             bands: 1.0 - at(t, 0.0, 0.22, EASE),
             body: 1.0 - at(t, 0.08, 0.42, EASE),
             body_x: out_drift * cam,
@@ -210,7 +206,6 @@ pub fn glide(t: f32, to_library: bool) -> Glide {
 pub fn under_flight(t: f32) -> Parts {
     let o = 1.0 - at(t, 0.0, 0.26, EASE);
     Parts {
-        ground: true,
         bands: o,
         body: o,
         rows_away: true,

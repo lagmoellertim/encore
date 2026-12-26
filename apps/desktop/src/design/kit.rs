@@ -696,25 +696,29 @@ pub fn modal_card(m: StageMetrics, title: &str, body_el: El, width_px: f32) -> E
         )
 }
 
+/// The `#14110f` ground with the soft grain over it, drawn once and kept.
+pub fn stage_ground(assets: &AssetBank) -> El {
+    // The grain is drawn once and kept: tiled anew it takes most of a frame's GPU time
+    el().key("stage_ground")
+        .w_full()
+        .h_full()
+        .absolute(0.0, 0.0)
+        .fill(tokens::stage())
+        .child(
+            el().w_full()
+                .h_full()
+                .absolute(0.0, 0.0)
+                .pixels_tile(&assets.grain, [256.0, 256.0])
+                .opacity(0.42),
+        )
+        .cache()
+}
+
 /// The whole stage: the `#14110f` ground with the soft grain over it.
 pub fn stage_shell(assets: &AssetBank, show_grain: bool, content: El) -> El {
     let mut root = el().key("stage_root").w_full().h_full();
     if show_grain {
-        // The grain is drawn once and kept: tiled anew it takes most of a frame's GPU time
-        let ground = el()
-            .key("stage_ground")
-            .w_full()
-            .h_full()
-            .absolute(0.0, 0.0)
-            .fill(tokens::stage())
-            .child(
-                el().w_full()
-                    .h_full()
-                    .absolute(0.0, 0.0)
-                    .pixels_tile(&assets.grain, [256.0, 256.0])
-                    .opacity(0.42),
-            );
-        root = root.child(ground.cache());
+        root = root.child(stage_ground(assets));
     } else {
         root = root.fill(tokens::stage());
     }

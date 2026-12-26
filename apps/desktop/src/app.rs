@@ -1163,11 +1163,27 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
     use screens::moves::{self, MenuParts, MoveKind, Parts};
     let layer = |key: &'static str| el().key(key).w_full().h_full().absolute(0.0, 0.0);
     let route = &app.shell.route;
-    let root = el()
+    let uses_shared_ground = |r: &ScreenRoute| {
+        matches!(
+            r,
+            ScreenRoute::Library { .. } | ScreenRoute::GetReady { .. }
+        )
+    };
+    let shared_ground = uses_shared_ground(route)
+        || app
+            .route_move
+            .as_ref()
+            .is_some_and(|mv| uses_shared_ground(&mv.from));
+    let mut root = el()
         .w_full()
         .h_full()
         .fill(crate::design::tokens::stage())
         .clip_rounded(0.0);
+    if shared_ground {
+        // Keep the cached grain ground at a stable node across Library ↔ Get Ready glides so
+        // ending the move neither remounts the screen root nor misses the grain GPU cache.
+        root = root.child(crate::design::kit::stage_ground(&app.assets));
+    }
     let Some(mv) = app.route_move.as_ref() else {
         let menu = app.quitting.map_or(MenuParts::REST, |t0| {
             MenuParts::quitting((app.last_t - t0) as f32)
@@ -1248,13 +1264,15 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
             } else {
                 MenuParts::REST
             };
-            r.child(
-                layer("leaving")
-                    .inert()
-                    .child(screen_el(m, app, &mv.from, menu, Parts::REST, None))
-                    .opacity(o)
-                    .scale(s),
-            )
+            let mut leaving = layer("leaving")
+                .inert()
+                .child(screen_el(m, app, &mv.from, menu, Parts::REST, None))
+                .opacity(o)
+                .scale(s);
+            if kind == MoveKind::ToMenu && uses_shared_ground(&mv.from) {
+                leaving = leaving.fill(crate::design::tokens::stage());
+            }
+            r.child(leaving)
         }
     }
 }
