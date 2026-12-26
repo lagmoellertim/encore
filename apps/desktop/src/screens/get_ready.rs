@@ -8,9 +8,7 @@ use crate::backend::LibrarySongItem;
 use crate::commands::stems;
 use crate::design::assets::AssetBank;
 use crate::design::emojis;
-use crate::design::kit::{
-    emoji, glyph_el, hint_el, icon, mic_glyph, slider_track, stage_shell, GlyphKind,
-};
+use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, slider_track, GlyphKind};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
@@ -2144,11 +2142,7 @@ pub fn render(
             parts.bands,
             0.0,
         ));
-    let root = el().w_full().h_full().child(frame);
-    if !parts.ground {
-        return root;
-    }
-    stage_shell(assets, true, root)
+    el().w_full().h_full().child(frame)
 }
 
 #[cfg(test)]

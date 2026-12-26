@@ -4,7 +4,7 @@ use crate::app::EncoreApp;
 use crate::backend::shelves::{sorts_for, CardDetail, Section, DEFAULT_SHELVES, DOWNLOADS_SHELF};
 use crate::backend::{AppBackend, LibrarySongItem};
 use crate::design::assets::AssetBank;
-use crate::design::kit::{glyph_el, hint_el, icon, stage_shell, GlyphKind};
+use crate::design::kit::{glyph_el, hint_el, icon, GlyphKind};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
@@ -2251,8 +2251,5 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     if let Some((s, at)) = &lib.search.versions {
         root = root.child(store_card::versions_overlay(m, assets, input, s, *at));
     }
-    if !parts.ground {
-        return root;
-    }
-    stage_shell(assets, true, root)
+    root
 }
