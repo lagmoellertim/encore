@@ -68,6 +68,24 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.6.0" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Install Encore with one click</li>
+          <li>Encore is a native app now, without a web view</li>
+          <li>Small animations, and Vocal splitting as its own Settings section</li>
+          <li>No crackling while covers and videos load</li>
+          <li>Splitting vocals takes far less memory and gives it back</li>
+          <li>The sound is clear again when headphones leave their call mode</li>
+          <li>A click on the timeline jumps there again</li>
+          <li>Stop controls from blinking after screen transitions</li>
+          <li>Keep highway note colors steady and dim borders at the now-line</li>
+          <li>Remove the step bar above the screen</li>
+          <li>The video follows almost at once when you skip</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.6.0</url>
+    </release>
     <release version="0.5.0" date="2026-12-18">
       <description>
         <ul>
