@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 (2026-12-26)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Features
+* feat(windows): install Encore with one click by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/95
+* feat(desktop): Encore is a native app now, without a web view by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/96
+* feat(ui): small animations, and Vocal splitting as its own Settings section by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/106
+### 🐛 Bug fixes
+* fix(audio): no crackling while covers and videos load by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/93
+* fix(stems): splitting vocals takes far less memory and gives it back by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/94
+* fix(audio): the sound is clear again when headphones leave their call mode by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/101
+* fix(sing): a click on the timeline jumps there again by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/107
+* fix(ui): stop controls from blinking after screen transitions by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/109
+* fix(sing): keep highway note colors steady and dim borders at the now-line by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/110
+* fix(get-ready): remove the step bar above the screen by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/108
+### ⚡ Performance
+* perf(sing): the video follows almost at once when you skip by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/105
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 (2026-12-18)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
