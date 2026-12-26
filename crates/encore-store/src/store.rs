@@ -5,6 +5,7 @@ use crate::schema::{
     LibraryQueryResult, LibrarySection, LibrarySectionArgs, MicRecord, PendingSong, ScoreRecord,
     ShelfInfo, SongDetail, SongPrefsRecord, SongRecord, SongSourceRecord, SongStatus, SongSummary,
 };
+use crate::sessions;
 use crate::settings::{Settings, SettingsPatch};
 use crate::StoreError;
 use encore_core::{Difficulty, GetReadySlot};
@@ -1543,16 +1544,18 @@ impl Store {
         })
     }
 
+    /// Get Ready's setup, for the next song: the running session's, or the one for singing without a session.
     pub fn save_last_setup(&self, slots: &[GetReadySlot]) -> Result<(), StoreError> {
         let slots = slots.to_vec();
         self.with_conn(move |conn| {
             let tx = conn.transaction()?;
-            tx.execute("DELETE FROM last_setup_slots;", [])?;
+            let table = setup_table(&tx)?;
+            tx.execute(&format!("DELETE FROM {table};"), [])?;
             {
-                let mut stmt = tx.prepare(
-                    "INSERT INTO last_setup_slots (slot_index, mic_number, part_index, singer, difficulty)
+                let mut stmt = tx.prepare(&format!(
+                    "INSERT INTO {table} (slot_index, mic_number, part_index, singer, difficulty)
                      VALUES (?1, ?2, ?3, ?4, ?5);",
-                )?;
+                ))?;
                 for (idx, slot) in slots.iter().enumerate() {
                     stmt.execute(params![
                         idx as i64,
@@ -1570,9 +1573,10 @@ impl Store {
 
     pub fn get_last_setup(&self) -> Result<Option<Vec<GetReadySlot>>, StoreError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                "SELECT mic_number, part_index, singer, difficulty FROM last_setup_slots ORDER BY slot_index ASC;",
-            )?;
+            let table = setup_table(conn)?;
+            let mut stmt = conn.prepare(&format!(
+                "SELECT mic_number, part_index, singer, difficulty FROM {table} ORDER BY slot_index ASC;",
+            ))?;
             let rows = stmt.query_map([], |row| {
                 let mic_number: u32 = row.get(0)?;
                 let part_index: usize = row.get::<_, i64>(1)? as usize;
@@ -1603,8 +1607,18 @@ impl Store {
         })
     }
 
+    /// The names to pick from, whoever sang last first: the running session's people, or the names used without a
+    /// session. The other `names_` functions keep to the same people.
     pub fn names_list(&self) -> Result<Vec<String>, StoreError> {
         self.with_conn(|conn| {
+            if let Some(session) = sessions::running(conn)? {
+                let mut stmt = conn.prepare(
+                    "SELECT name FROM session_singers WHERE session_id = ?1 AND is_here = 1
+                     ORDER BY last_used_at DESC, name;",
+                )?;
+                let rows = stmt.query_map(params![session], |row| row.get(0))?;
+                return Ok(rows.collect::<Result<_, _>>()?);
+            }
             let mut stmt =
                 conn.prepare("SELECT name FROM singer_names ORDER BY last_used_at DESC;")?;
             let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
@@ -1626,6 +1640,9 @@ impl Store {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as i64;
+            if let Some(session) = sessions::running(conn)? {
+                return Ok(sessions::join(conn, &session, &trimmed, now)?);
+            }
             conn.execute(
                 "INSERT INTO singer_names (name, last_used_at)
                  VALUES (?1, ?2)
@@ -1639,6 +1656,15 @@ impl Store {
     /// Every name that has an emoji, with it (names without one aren't listed).
     pub fn names_emojis(&self) -> Result<Vec<(String, String)>, StoreError> {
         self.with_conn(|conn| {
+            if let Some(session) = sessions::running(conn)? {
+                let mut stmt = conn.prepare(
+                    "SELECT name, emoji FROM session_singers
+                     WHERE session_id = ?1 AND emoji IS NOT NULL AND emoji != '';",
+                )?;
+                let rows =
+                    stmt.query_map(params![session], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                return Ok(rows.collect::<Result<_, _>>()?);
+            }
             let mut stmt = conn.prepare(
                 "SELECT name, emoji FROM singer_names WHERE emoji IS NOT NULL AND emoji != '';",
             )?;
@@ -1668,6 +1694,15 @@ impl Store {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as i64;
+            if let Some(session) = sessions::running(conn)? {
+                conn.execute(
+                    "INSERT INTO session_singers (session_id, name, last_used_at, emoji)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(session_id, name) DO UPDATE SET emoji = ?4;",
+                    params![session, name, now, emoji],
+                )?;
+                return Ok(());
+            }
             conn.execute(
                 "INSERT INTO singer_names (name, last_used_at, emoji)
                  VALUES (?1, ?2, ?3)
@@ -1678,10 +1713,18 @@ impl Store {
         })
     }
 
-    /// Takes a name off the name list. Scores keep the name they were sung under.
+    /// Takes a name off the name list, or someone out of the running session. Scores keep the name they were sung
+    /// under.
     pub fn names_remove(&self, name: &str) -> Result<(), StoreError> {
         let name = name.to_string();
         self.with_conn(move |conn| {
+            if let Some(session) = sessions::running(conn)? {
+                conn.execute(
+                    "UPDATE session_singers SET is_here = 0 WHERE session_id = ?1 AND name = ?2;",
+                    params![session, name],
+                )?;
+                return Ok(());
+            }
             conn.execute("DELETE FROM singer_names WHERE name = ?1;", params![name])?;
             Ok(())
         })
@@ -1951,11 +1994,48 @@ fn shelf_status_sql(shelf: &str) -> &'static str {
 
 const DOWNLOADS_SHELF: &str = "downloads";
 
-/// Never sung, for a song `s`: while an event runs, not sung at that event yet (a song sung on another day is fair
+/// Where Get Ready's setup is kept: the running session has its own.
+fn setup_table(conn: &Connection) -> rusqlite::Result<&'static str> {
+    Ok(match sessions::running(conn)? {
+        Some(_) => "session_setup_slots",
+        None => "last_setup_slots",
+    })
+}
+
+/// The best score sung on a song with a name: in the running session, or of all time without one.
+fn best_score(conn: &Connection, song_id: &str) -> rusqlite::Result<Option<BestScoreInfo>> {
+    let best = |row: &rusqlite::Row<'_>| {
+        Ok(BestScoreInfo {
+            score: row.get(0)?,
+            singer_name: row.get(1)?,
+            rating: row.get(2)?,
+            played_at: row.get(3)?,
+        })
+    };
+    match sessions::running(conn)? {
+        Some(session) => conn.query_row(
+            "SELECT s.score, s.singer_name, s.rating, r.played_at
+             FROM session_scores s JOIN session_rounds r ON r.id = s.round_id
+             WHERE r.session_id = ?1 AND r.song_id = ?2 AND s.singer_name IS NOT NULL
+             ORDER BY s.score DESC LIMIT 1;",
+            params![session, song_id],
+            best,
+        ),
+        None => conn.query_row(
+            "SELECT score, singer_name, rating, played_at FROM scores
+             WHERE song_id = ?1 AND is_guest = 0 ORDER BY score DESC LIMIT 1;",
+            params![song_id],
+            best,
+        ),
+    }
+    .optional()
+}
+
+/// Never sung, for a song `s`: while a session runs, not sung at that session yet (a song sung on another day is fair
 /// game again); otherwise never scored and never played.
-const NEVER_SUNG_SQL: &str = "CASE WHEN EXISTS (SELECT 1 FROM events WHERE ended_at IS NULL)
-    THEN NOT EXISTS (SELECT 1 FROM event_rounds er WHERE er.song_id = s.id AND er.event_id =
-        (SELECT id FROM events WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1))
+const NEVER_SUNG_SQL: &str = "CASE WHEN EXISTS (SELECT 1 FROM sessions WHERE ended_at IS NULL)
+    THEN NOT EXISTS (SELECT 1 FROM session_rounds er WHERE er.song_id = s.id AND er.session_id =
+        (SELECT id FROM sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1))
     ELSE NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.song_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM song_prefs sp WHERE sp.song_id = s.id AND sp.play_count > 0)
     END";
@@ -2831,23 +2911,7 @@ impl Store {
                 None => return Ok(None),
             };
 
-            // Query best score (skipping guests)
-            let best_score: Option<BestScoreInfo> = {
-                let mut stmt = conn.prepare(
-                    "SELECT score, singer_name, rating, played_at FROM scores WHERE song_id = ?1 AND is_guest = 0 ORDER BY score DESC LIMIT 1;",
-                )?;
-                let mut rows = stmt.query(params![id])?;
-                if let Some(row) = rows.next()? {
-                    Some(BestScoreInfo {
-                        score: row.get(0)?,
-                        singer_name: row.get(1)?,
-                        rating: row.get(2)?,
-                        played_at: row.get(3)?,
-                    })
-                } else {
-                    None
-                }
-            };
+            let best_score = best_score(conn, &id)?;
 
             // Check if favorite
             let is_favorite: bool = {
@@ -3709,8 +3773,8 @@ mod tests {
             .unwrap();
         assert_eq!(q_never.total, 2); // song-1 and song-3 have never been sung
 
-        // While an event runs, Never sung is what hasn't been sung at it yet: song-2, sung before, is back on it, and a
-        // song sung at the event leaves it. Ended, the shelf is about ever again.
+        // While a session runs, Never sung is what hasn't been sung at it yet: song-2, sung before, is back on it, and a
+        // song sung at the session leaves it. Ended, the shelf is about ever again.
         let never = |store: &Store| {
             let q = store
                 .library_query(&LibraryQueryArgs {
@@ -3737,10 +3801,10 @@ mod tests {
             );
             ids
         };
-        let event = store.event_start("Tonight").unwrap();
+        let session = store.session_start("Tonight", None).unwrap();
         assert_eq!(never(&store), vec!["song-1", "song-2", "song-3"]);
         store
-            .event_add_round(&crate::EventRoundInput {
+            .session_add_round(&crate::SessionRoundInput {
                 id: "round-1".into(),
                 song_id: "song-3".into(),
                 title: "Song".into(),
@@ -3753,7 +3817,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(never(&store), vec!["song-1", "song-2"]);
-        store.event_end(&event.id).unwrap();
+        store.session_end(&session.id).unwrap();
         assert_eq!(never(&store), vec!["song-1", "song-3"]);
 
         // 7. Query shelf "decade:1980"
@@ -4619,6 +4683,87 @@ mod tests {
         assert_eq!(summary.p1_name, Some("Lead".to_string()));
         assert_eq!(summary.p2_name, None);
         assert_eq!(summary.screen_color, Some("#123456".to_string()));
+    }
+
+    #[test]
+    fn test_best_score_is_the_sessions_own_and_counts_a_name_given_later() {
+        let store = Store::open_in_memory().unwrap();
+        let song = create_test_song("song", "Title", "Artist", None, 100, false);
+        store.insert_song(&song).unwrap();
+        let best = |store: &Store| {
+            let song = store.library_song("song").unwrap().unwrap();
+            song.best_score
+                .map(|b| (b.score, b.singer_name.unwrap_or_default()))
+        };
+        // A round as a sing session saves it
+        let sing = |round: &str, name: Option<&str>, points: u32| {
+            let score = ScoreRecord {
+                id: crate::score_id(round, 1),
+                song_id: "song".into(),
+                played_at: 1,
+                mic_number: 1,
+                part: 0,
+                singer_name: name.map(str::to_string),
+                profile_id: None,
+                is_guest: name.is_none(),
+                difficulty: "normal".into(),
+                key_shift: 0,
+                score: points,
+                notes_hit: 1,
+                notes_total: 2,
+                golden_hit: 0,
+                golden_total: 0,
+                rating: "Hopeful".into(),
+            };
+            store.finish_sing_session("song", 0, &[score]).unwrap();
+            store
+                .session_add_round(&crate::SessionRoundInput {
+                    id: round.into(),
+                    song_id: "song".into(),
+                    title: "Title".into(),
+                    artist: "Artist".into(),
+                    is_duet: false,
+                    duration_ms: 1000,
+                    key_shift: 0,
+                    played_at: 1,
+                    scores: vec![crate::SessionScore {
+                        mic_number: 1,
+                        part: 0,
+                        singer_name: name.map(str::to_string),
+                        profile_id: None,
+                        difficulty: "normal".into(),
+                        score: points,
+                        notes_hit: 1,
+                        notes_total: 2,
+                        golden_hit: 0,
+                        golden_total: 0,
+                        max_combo: 1,
+                        accuracy: 0.5,
+                        rating: "Hopeful".into(),
+                        best_line_text: None,
+                        best_line_ratio: None,
+                    }],
+                })
+                .unwrap();
+        };
+        sing("r1", Some("Anna"), 9000);
+        assert_eq!(best(&store), Some((9000, "Anna".into())));
+        // A guest's score counts once it has a name, also without a session
+        sing("r2", None, 9500);
+        assert_eq!(best(&store), Some((9000, "Anna".into())));
+        assert!(!store.round_name_singer("r2", 1, "Ben").unwrap());
+        assert_eq!(best(&store), Some((9500, "Ben".into())));
+
+        let party = store.session_start("Party", None).unwrap();
+        assert_eq!(best(&store), None, "nobody has sung it here yet");
+        sing("r3", Some("Kevin"), 4000);
+        sing("r4", None, 6000);
+        assert_eq!(best(&store), Some((4000, "Kevin".into())));
+        assert!(store.round_name_singer("r4", 1, "Jana").unwrap());
+        assert_eq!(best(&store), Some((6000, "Jana".into())));
+
+        store.session_end(&party.id).unwrap();
+        assert_eq!(best(&store), Some((9500, "Ben".into())));
     }
 
     #[test]

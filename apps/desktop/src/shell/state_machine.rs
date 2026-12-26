@@ -5,7 +5,7 @@ pub enum TabRoute {
     Library,
     Settings,
     GetSongs,
-    Events,
+    Sessions,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,8 +55,8 @@ pub enum ScreenRoute {
     GetSongs {
         tab: Option<GetSongsTab>,
     },
-    Events {
-        event_id: Option<String>,
+    Sessions {
+        session_id: Option<String>,
     },
     GetReady {
         song_id: String,
@@ -80,7 +80,7 @@ impl ScreenRoute {
             Self::Library { .. } => "library",
             Self::Settings { .. } => "settings",
             Self::GetSongs { .. } => "get-songs",
-            Self::Events { .. } => "events",
+            Self::Sessions { .. } => "sessions",
             Self::GetReady { .. } => "get-ready",
             Self::Sing { .. } => "sing",
             Self::Results { .. } => "results",
@@ -112,7 +112,7 @@ pub enum ShellTransition {
         get_songs_tab: Option<GetSongsTab>,
         section: Option<String>,
         shelf: Option<String>,
-        event_id: Option<String>,
+        session_id: Option<String>,
     },
     OpenGetReady {
         song_id: String,
@@ -155,17 +155,22 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
                     get_songs_tab,
                     section,
                     shelf,
-                    event_id,
+                    session_id,
                 } => {
                     if matches!(
                         cur,
-                        "main-menu" | "library" | "settings" | "get-songs" | "get-ready" | "events"
+                        "main-menu"
+                            | "library"
+                            | "settings"
+                            | "get-songs"
+                            | "get-ready"
+                            | "sessions"
                     ) {
                         next.route = match tab {
                             TabRoute::Library => ScreenRoute::Library { shelf },
                             TabRoute::Settings => ScreenRoute::Settings { section },
                             TabRoute::GetSongs => ScreenRoute::GetSongs { tab: get_songs_tab },
-                            TabRoute::Events => ScreenRoute::Events { event_id },
+                            TabRoute::Sessions => ScreenRoute::Sessions { session_id },
                         };
                         next.overlays.clear();
                     }
@@ -241,8 +246,10 @@ pub fn shell_reducer(state: &ShellState, action: ShellAction) -> ShellState {
                 return next;
             }
             next.route = match &state.route {
-                ScreenRoute::Events { event_id: Some(_) } => ScreenRoute::Events { event_id: None },
-                ScreenRoute::Events { event_id: None } => ScreenRoute::MainMenu,
+                ScreenRoute::Sessions {
+                    session_id: Some(_),
+                } => ScreenRoute::Sessions { session_id: None },
+                ScreenRoute::Sessions { session_id: None } => ScreenRoute::MainMenu,
                 ScreenRoute::Settings { .. } | ScreenRoute::Library { .. } => ScreenRoute::MainMenu,
                 ScreenRoute::Results { .. } | ScreenRoute::GetSongs { .. } => {
                     ScreenRoute::Library { shelf: None }
@@ -363,7 +370,7 @@ mod tests {
                 get_songs_tab: None,
                 section: None,
                 shelf: None,
-                event_id: None,
+                session_id: None,
             }),
         );
         assert_eq!(ignored.route.screen_name(), "sing");
@@ -384,16 +391,16 @@ mod tests {
     }
 
     #[test]
-    fn events_detail_back_returns_to_events_then_main_menu() {
+    fn session_back_returns_to_sessions_then_main_menu() {
         let detail = ShellState {
-            route: ScreenRoute::Events {
-                event_id: Some("e1".into()),
+            route: ScreenRoute::Sessions {
+                session_id: Some("e1".into()),
             },
             overlays: vec![],
             toasts: vec![],
         };
         let list = shell_reducer(&detail, ShellAction::Back);
-        assert_eq!(list.route, ScreenRoute::Events { event_id: None });
+        assert_eq!(list.route, ScreenRoute::Sessions { session_id: None });
         let root = shell_reducer(&list, ShellAction::Back);
         assert_eq!(root.route, ScreenRoute::MainMenu);
         // Back at root stays at root

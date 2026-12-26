@@ -13,7 +13,7 @@ use rune::{col, el, row, text, BlendMode, Color, Cursor, El, SurfaceFit};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MainMenuEntry {
     Sing,
-    Events,
+    Sessions,
     Settings,
     Quit,
 }
@@ -21,7 +21,7 @@ pub enum MainMenuEntry {
 impl MainMenuEntry {
     pub const ALL: [MainMenuEntry; 4] = [
         MainMenuEntry::Sing,
-        MainMenuEntry::Events,
+        MainMenuEntry::Sessions,
         MainMenuEntry::Settings,
         MainMenuEntry::Quit,
     ];
@@ -29,7 +29,7 @@ impl MainMenuEntry {
     pub fn index(self) -> usize {
         match self {
             Self::Sing => 0,
-            Self::Events => 1,
+            Self::Sessions => 1,
             Self::Settings => 2,
             Self::Quit => 3,
         }
@@ -42,7 +42,7 @@ impl MainMenuEntry {
     pub fn label(self) -> &'static str {
         match self {
             Self::Sing => "Sing",
-            Self::Events => "Event",
+            Self::Sessions => "Session",
             Self::Settings => "Settings",
             Self::Quit => "Quit",
         }
@@ -51,7 +51,7 @@ impl MainMenuEntry {
     pub fn icon_name(self) -> &'static str {
         match self {
             Self::Sing => "play",
-            Self::Events => "party",
+            Self::Sessions => "party",
             Self::Settings => "gear",
             Self::Quit => "close",
         }
