@@ -305,7 +305,7 @@
         },
         {
           "name": "getrandom",
-          "version": "0.2.17, 0.3.4, 0.4.3",
+          "version": "0.2.17, 0.4.3",
           "copyright": "Copyright (c) 2018-2026 The rust-random Project Developers"
         },
         {
@@ -607,11 +607,6 @@
           "copyright": "Copyright 2023 Jacob Pratt et al."
         },
         {
-          "name": "ppv-lite86",
-          "version": "0.2.21",
-          "copyright": "Copyright 2019 The CryptoCorrosion Contributors"
-        },
-        {
           "name": "primal-check",
           "version": "0.3.4",
           "copyright": "Copyright (c) 2014 Huon Wilson"
@@ -653,21 +648,16 @@
         },
         {
           "name": "r-efi",
-          "version": "5.3.0, 6.0.0"
+          "version": "6.0.0"
         },
         {
           "name": "rand",
-          "version": "0.10.4, 0.9.5",
-          "copyright": "Copyright 2018 Developers of the Rand project"
-        },
-        {
-          "name": "rand_chacha",
-          "version": "0.9.0",
+          "version": "0.10.4",
           "copyright": "Copyright 2018 Developers of the Rand project"
         },
         {
           "name": "rand_core",
-          "version": "0.10.1, 0.9.5",
+          "version": "0.10.1",
           "copyright": "Copyright (c) 2018-2026 The Rand Project Developers"
         },
         {
@@ -804,11 +794,6 @@
           "copyright": "Copyright (c) Individual contributors"
         },
         {
-          "name": "sha1",
-          "version": "0.10.7",
-          "copyright": "Copyright (c) 2006-2009 Graydon Hoare"
-        },
-        {
           "name": "sha2",
           "version": "0.10.9",
           "copyright": "Copyright (c) 2006-2009 Graydon Hoare"
@@ -929,11 +914,6 @@
           "copyright": "Copyright 2022 The transpose developers"
         },
         {
-          "name": "tungstenite",
-          "version": "0.29.0",
-          "copyright": "Copyright (c) 2017 Alexey Galakhov"
-        },
-        {
           "name": "typenum",
           "version": "1.20.1",
           "copyright": "Copyright 2014 Paho Lurie-Gregg"
@@ -981,10 +961,6 @@
           "name": "wasi",
           "version": "0.11.1+wasi-snapshot-preview1",
           "copyright": "The Cranelift Project Developers"
-        },
-        {
-          "name": "wasip2",
-          "version": "1.0.4+wasi-0.2.12"
         },
         {
           "name": "wasm-bindgen",
@@ -1132,21 +1108,6 @@
           "copyright": "Copyright (c) Microsoft Corporation."
         },
         {
-          "name": "wit-bindgen",
-          "version": "0.57.1",
-          "copyright": "Alex Crichton"
-        },
-        {
-          "name": "zerocopy",
-          "version": "0.8.63",
-          "copyright": "Copyright 2023 The Fuchsia Authors"
-        },
-        {
-          "name": "zerocopy-derive",
-          "version": "0.8.63",
-          "copyright": "Copyright 2023 The Fuchsia Authors"
-        },
-        {
           "name": "zeroize",
           "version": "1.9.1",
           "copyright": "Copyright (c) 2018-2026 The RustCrypto Project Developers"
@@ -1214,11 +1175,6 @@
           "name": "cookie-factory",
           "version": "0.3.3",
           "copyright": "Geoffroy Couprie, Pierre Chifflier"
-        },
-        {
-          "name": "data-encoding",
-          "version": "2.11.1",
-          "copyright": "Copyright (c) 2015-2020 Julien Cretin"
         },
         {
           "name": "endi",
@@ -1726,11 +1682,6 @@
           "name": "tokio-macros",
           "version": "2.7.2",
           "copyright": "Copyright (c) 2019 Yoshua Wuyts"
-        },
-        {
-          "name": "tokio-tungstenite",
-          "version": "0.29.0",
-          "copyright": "Copyright (c) 2017 Daniel Abramov"
         },
         {
           "name": "tokio-util",
