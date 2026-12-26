@@ -30,6 +30,8 @@ const SAFE_BOTTOM_MARGIN: f32 = 44.0;
 const SCORE_BAR_H: f32 = 88.0;
 const GAP_SCORE_OVERVIEW: f32 = 8.0;
 const OV_H: f32 = 14.0;
+/// How far above and below the overview a click still counts.
+const OV_REACH: f32 = 7.0;
 const GAP_OVERVIEW_LANES: f32 = 10.0;
 const GAP: f32 = 14.0;
 const LANE_GAP: f32 = 8.0;
@@ -965,6 +967,7 @@ fn resume(app: &mut EncoreApp) {
 
 fn seek(app: &mut EncoreApp, ms: f64) {
     let to = ms.clamp(0.0, app.sing.duration_ms.max(0.0));
+    app.sing.count_until = None;
     app.backend.sing_seek(to);
     seek_local(app, to);
 }
@@ -1907,8 +1910,9 @@ fn lyric_block(
         )
 }
 
-/// The song overview under the score bar (SongOverview): every phrase on a thin track, sung ones ivory.
-fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
+/// The song overview under the score bar (SongOverview): every phrase on a thin track, sung ones ivory. While `live`, a
+/// click jumps there.
+fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState, live: bool) -> El {
     let w = stage_w() - 2.0 * SAFE_X;
     let total = if st.duration_ms > 0.0 {
         st.duration_ms
@@ -1978,7 +1982,8 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
         bar(a, b, 0.15, true);
     }
     let mx = SAFE_X + at as f32 * w;
-    el().size(m.px(stage_w()), m.px(OV_Y + 30.0))
+    let strip = el()
+        .size(m.px(stage_w()), m.px(OV_Y + 30.0))
         .absolute(0.0, 0.0)
         .child(track)
         .child(
@@ -1987,7 +1992,22 @@ fn overview(m: StageMetrics, song: &Song, st: &SingRuntimeState) -> El {
                 .radius(m.px(3.0))
                 .fill(tokens::ivory())
                 .outline(m.px(3.0), 0.0, tokens::stage()),
-        )
+        );
+    if !live {
+        return strip;
+    }
+    // Higher than the track, so it is easy to hit. It takes no focus: Space and Enter stay with Skip.
+    strip.child(
+        el().key("encs_overview")
+            .size(m.px(w), m.px(OV_H + 2.0 * OV_REACH))
+            .absolute(m.px(SAFE_X), m.px(OV_Y - OV_REACH))
+            .cursor(Cursor::Pointer)
+            .on_background_press(move |a: &mut EncoreApp, tx: &mut rune::Tx| {
+                if let Some(p) = tx.press_point() {
+                    seek(a, f64::from(p.x / p.w.max(1.0)).clamp(0.0, 1.0) * total);
+                }
+            }),
+    )
 }
 
 /// The score bar (ScoreBar): one card per singer, and the time.
@@ -2673,8 +2693,9 @@ pub fn render(
     for b in &layout.lyrics {
         root = root.child(risen(m, lyric_block(m, chart, st, b, title_up), fly_t));
     }
+    let live = fly.is_none() && !st.paused_menu;
     root = root
-        .child(risen(m, overview(m, chart, st), fly_t))
+        .child(risen(m, overview(m, chart, st, live), fly_t))
         .child(score_bar(m, assets, st, &layout, fly));
     if fly.is_some() {
         root = root.child(song_title(m, assets, song, fly_t));

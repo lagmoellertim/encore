@@ -327,6 +327,38 @@ fn a_song_waits_for_the_speakers() {
 }
 
 #[test]
+fn a_click_on_the_overview_jumps_there() {
+    let mut s = singing();
+    // The song stands still, so only a jump moves it
+    s.app().sing.playing = false;
+    let song = s.app().sing.duration_ms;
+    let mut shown = s.shown().into_iter();
+    let strip = shown.find(|p| p.key.as_deref() == Some("encs_overview"));
+    let [x, y, w, h] = strip.expect("the overview").rect;
+    let is_at = |s: &mut Screen, part: f64| {
+        let now = s.app().sing.song_ms / song;
+        assert!((now - part).abs() < 0.01, "at {now} instead of {part}");
+    };
+
+    s.app().sing.count_until = Some(3000.0);
+    s.click_at(x + w * 0.75, y + h / 2.0);
+    is_at(&mut s, 0.75);
+    assert_eq!(s.app().sing.count_until, None, "a jump ends the count-in");
+    // Back, just above the track
+    s.click_at(x + w * 0.25, y + 1.0);
+    is_at(&mut s, 0.25);
+    // The lanes below don't jump
+    s.click_at(x + w * 0.75, y + h + 30.0);
+    is_at(&mut s, 0.25);
+    // The pause menu lies over it
+    s.key(Escape);
+    assert!(s.app().sing.paused_menu);
+    s.click_at(x + w * 0.75, y + h / 2.0);
+    is_at(&mut s, 0.25);
+    assert!(s.app().sing.paused_menu);
+}
+
+#[test]
 fn a_smaller_window_keeps_the_screen_and_a_click_opens_a_song() {
     let mut s = on(TabRoute::Library, FULL_HD);
     s.resize(SMALL);
