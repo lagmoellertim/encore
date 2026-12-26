@@ -599,6 +599,9 @@ impl EncoreApp {
     /// An action of the keyboard or a pad: does it and plays its sound.
     pub fn handle_action(&mut self, action: SemanticAction) {
         let sound = self.ui_sound(&action);
+        if action == SemanticAction::Confirm {
+            crate::design::motion::press(self.last_t);
+        }
         self.act(action);
         if let Some(kind) = sound {
             self.backend.play_ui_sound(kind);
@@ -788,6 +791,8 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     );
     crate::driver::poll(app);
     let mut dirty = app.drain_backend_events();
+    dirty |= crate::design::motion::poll(t, tx);
+    let mut lands = false;
     dirty |= app.assets.covers_came();
     // Something moves by itself: a window only draws when asked to
     let mut moving = placing || crate::design::motion::pills_moving();
@@ -840,11 +845,11 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     } else if !app.toast_since.is_empty() {
         app.toast_since.clear();
     }
-    screens::settings::poll(app);
+    dirty |= screens::settings::poll(app);
     if let Some((scroller, row)) = app.settings_ui.reveal.take() {
         // A list that just opened is simply there; within one it glides
         if app.settings_ui.revealed_in != scroller || crate::design::motion::still() {
-            tx.instant();
+            lands = true;
             app.settings_ui.revealed_in = scroller.clone();
         }
         tx.scroll_into_view_in(scroller, row);
@@ -888,6 +893,13 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         tx.wake_after(std::time::Duration::ZERO);
     }
     app.polled.set(dirty || moving);
+    if lands {
+        tx.instant();
+    } else if dirty || moving {
+        // Rune only moves what an input in its window asked for. The pad comes in here, and so do the mics' levels
+        // and what the backend has to say; what moves by them says so itself (`design/motion.rs`).
+        tx.animated();
+    }
     dirty || moving
 }
 
@@ -1003,71 +1015,58 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
         };
     }
 
-    let mut screen = moving_screen(m, app);
-
+    use crate::design::motion;
+    // What lies over the screen comes and goes beside it, so it can fade out and the screen stays as it is
+    let mut layers = el()
+        .key("layers")
+        .w_full()
+        .h_full()
+        .child(moving_screen(m, app));
     if let Some(st) = &app.file_picker {
-        screen = el()
-            .w_full()
-            .h_full()
-            .child(screen)
-            .child(screens::file_picker::render(
-                m,
-                &app.assets,
-                &app.input,
-                st,
-                app.last_t,
-            ));
+        motion::covered();
+        layers = layers.child(motion::layer(
+            screens::file_picker::render(m, &app.assets, &app.input, st, app.last_t)
+                .key("file_picker"),
+        ));
+    }
+    if app.about_card.is_some() {
+        motion::covered();
     }
     if let Some(e) = screens::about_cards::render(m, &app.assets, app) {
-        screen = el().w_full().h_full().child(screen).child(e);
+        layers = layers.child(motion::layer(e.key("about_card")));
+    }
+    if app.mic_setup.is_some() {
+        motion::covered();
     }
     if let Some(e) = screens::mic_setup::render(m, &app.assets, app) {
-        screen = el().w_full().h_full().child(screen).child(e);
+        layers = layers.child(motion::layer(e.key("mic_setup")));
     }
     if let Some(p) = &app.picker {
-        screen = el()
-            .w_full()
-            .h_full()
-            .child(screen)
-            .child(crate::design::pickers::render(
-                m,
-                &app.assets,
-                &app.input,
-                p,
-            ));
+        motion::covered();
+        layers = layers
+            .child(crate::design::pickers::render(m, &app.assets, &app.input, p).key("picker"));
     }
     if let Some(d) = &app.dialog {
+        motion::covered();
         // On a kit screen the overlay covers the body under the top line, elsewhere the whole stage
         let in_body = matches!(
             app.shell.route,
             ScreenRoute::Sessions { .. } | ScreenRoute::GetSongs { .. }
         );
-        screen = el()
-            .w_full()
-            .h_full()
-            .child(screen)
-            .child(crate::design::dialog::render(
-                m,
-                &app.assets,
-                &app.input,
-                d,
-                &app.secret,
-                in_body,
-            ));
-    }
-    if !app.shell.toasts.is_empty()
-        && !matches!(app.shell.route, ScreenRoute::Sing { .. })
-        && app.dialog.is_none()
-    {
-        let left = matches!(
-            app.shell.route,
-            ScreenRoute::GetReady { .. } | ScreenRoute::Library { .. }
+        layers = layers.child(
+            crate::design::dialog::render(m, &app.assets, &app.input, d, &app.secret, in_body)
+                .key("dialog"),
         );
-        screen =
-            el().w_full()
-                .h_full()
-                .child(screen)
-                .child(toast_stack(m, &app.shell.toasts, left));
+    }
+    let quiet = matches!(app.shell.route, ScreenRoute::Sing { .. }) || app.dialog.is_some();
+    let toasts: &[_] = if quiet { &[] } else { &app.shell.toasts };
+    let left = matches!(
+        app.shell.route,
+        ScreenRoute::GetReady { .. } | ScreenRoute::Library { .. }
+    );
+    let screen = layers.child(toast_stack(m, toasts, left));
+    if let (true, Some(wake)) = (motion::wants_poll(), &app.waker) {
+        wake();
     }
 
     // Every screen hears the mouse here first: a real move or a click brings the mouse mode back
@@ -1617,7 +1616,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         }),
         ("settings-stems", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
-            a.settings_ui.section = screens::settings::AUDIO;
+            a.settings_ui.section = screens::settings::VOCALS;
         }),
         ("settings-plugins", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
@@ -1666,7 +1665,7 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         }),
         ("settings-stems-queue", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };
-            a.settings_ui.section = screens::settings::AUDIO;
+            a.settings_ui.section = screens::settings::VOCALS;
         }),
         ("settings-plugin-page", |a| {
             a.shell.route = ScreenRoute::Settings { section: None };

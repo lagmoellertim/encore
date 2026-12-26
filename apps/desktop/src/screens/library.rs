@@ -951,6 +951,19 @@ fn heart_icon(m: StageMetrics, filled: bool, color: Color, size: f32) -> El {
     canvas(s).size(m.px(size), m.px(size))
 }
 
+/// The heart of the song `id`: it pops as the song becomes a favorite, and only fades when it no longer is one.
+fn heart(m: StageMetrics, id: &str, on: bool, color: Color, size: f32) -> El {
+    let full = motion::fading(
+        heart_icon(m, true, color, size).key(format!("heart:{id}")),
+        if on { 1.0 } else { 0.0 },
+    );
+    let heart = el()
+        .key("heart")
+        .child(heart_icon(m, false, color, size))
+        .child(full.absolute(0.0, 0.0));
+    motion::popping(heart, &format!("fav:{id}"), on)
+}
+
 fn chevron(m: StageMetrics, up: bool, color: Color) -> El {
     let d = if up { "M6 15l6-6 6 6" } else { "M6 9l6 6 6-6" };
     canvas(
@@ -1116,6 +1129,7 @@ fn song_card(
     song: Option<&LibrarySongItem>,
     detail: Option<&CardDetail>,
     previewing: bool,
+    takes: bool,
     pos_ms: f64,
     now: f64,
 ) -> El {
@@ -1273,7 +1287,9 @@ fn song_card(
         .cursor(Cursor::Pointer)
         .on_press(toggle_favorite)
         .child(fav_glyph)
-        .child(heart_icon(m, s.favorite, ink, 30.0));
+        .child(heart(m, &s.id, s.favorite, ink, 30.0));
+    let sing = motion::gives(sing, "lib_sing", takes);
+    let fav = motion::gives(fav, "lib_fav", false);
 
     col()
         .w(card_w)
@@ -1515,6 +1531,8 @@ fn tile(
         };
         art = art.focus_outline(m.px(4.0), m.px(5.0), c);
     }
+    // The focused cover stands out a little; its ring still fits the shelf's 14 px of room
+    let art = motion::scaling(art, if on { 1.025 } else { 1.0 });
     let under = match &job {
         Some(j) => match j.state {
             DownloadState::Failed => "Failed".to_string(),
@@ -2110,6 +2128,8 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
                 song,
                 detail.as_ref(),
                 since.is_some(),
+                // While a menu is open, Confirm is for the menu
+                lib.sort_menu.is_none() && lib.song_menu.is_none(),
                 pos_ms,
                 app.last_t,
             )

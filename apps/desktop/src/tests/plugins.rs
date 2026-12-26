@@ -4,7 +4,7 @@ use super::{own, Home, Screen};
 use crate::backend::gamepad::PadButton::{East as B, South as A};
 use crate::commands::{plugins, stems};
 use crate::drive::Key::{self, Down, Enter, Escape, Left, Right};
-use crate::screens::{settings, vocal_splitting};
+use crate::screens::settings;
 use crate::shell::TabRoute;
 use encore_store::StemsMode;
 use serde_json::{json, Value};
@@ -181,16 +181,13 @@ fn vocal_splitting_is_set_up_used_and_removed() {
         home.run("set up", &[]);
         return home.run("use", &[]);
     };
-    const NONE: &str = "Gives every song a guide vocal you can turn down";
+    const NONE: &str = "Choose one to give your songs a guide vocal";
     let mut s = Screen::real();
     let st = s.state();
     let overview = || st.stems_controller.overview();
-    section(&mut s, settings::AUDIO);
+    section(&mut s, settings::VOCALS);
     if run == "set up" {
         s.until_said(NONE);
-        vocal_splitting::open(s.app());
-        s.settle();
-        s.says("Choose one to give your songs a guide vocal");
         s.key(Enter);
         s.until_said("Fake");
         s.keys(&[Down, Down, Down, Enter]);
@@ -212,14 +209,14 @@ fn vocal_splitting_is_set_up_used_and_removed() {
         stems::SplitMode::AllSongs,
         "kept over a restart"
     );
-    s.until_said("Fake · Split automatically: All songs");
+    s.until_said("Fake");
+    s.says("All songs");
     s.until("split song", 25, |_| overview().library.ready == 1);
-    vocal_splitting::open(s.app());
     s.keys(&[Enter, Key::Text("f".into())]);
     s.says("Remove Fake?");
     s.keys(&[Left, Enter]);
     s.until("removed model", 10, |_| overview().settings.model.is_none());
-    s.keys(&[Escape, Escape]);
+    s.key(Escape);
     s.until_said(NONE);
 }
 

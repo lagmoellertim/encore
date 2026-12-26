@@ -6,8 +6,9 @@ use crate::design::assets::AssetBank;
 use crate::design::dialog;
 use crate::design::emojis::emoji_of;
 use crate::design::kit::{
-    button, cover_art, emoji, focus_ring, hint_bar_el, icon, mic_glyph, screen_frame, screen_top,
-    section_overline, stage_shell, star, ButtonKind, ButtonSize, MouseEnter,
+    button, cover_art, emoji, focus_ring, hint_bar_el, icon, mic_glyph, ringed_button,
+    screen_frame, screen_top, section_overline, stage_shell, star, ButtonKind, ButtonSize,
+    MouseEnter,
 };
 use crate::design::motion::{self, Tabs};
 use crate::design::pickers;
@@ -974,15 +975,10 @@ fn hub(
     };
     let btn = |label: &str, kind: ButtonKind, ic: Option<&str>, h: Hub| {
         let hovered = h.clone();
-        focus_ring(
-            m,
-            input,
-            button(m, label, kind, ButtonSize::L, ic),
-            focus == h && !covered,
-        )
-        .key(format!("session_{h:?}"))
-        .on_mouse_enter(move |a| a.sessions_ui.at = hovered.clone())
-        .on_press(move |a: &mut EncoreApp| act(a, h.clone()))
+        ringed_button(m, input, label, kind, ic, focus == h && !covered)
+            .key(format!("session_{h:?}"))
+            .on_mouse_enter(move |a| a.sessions_ui.at = hovered.clone())
+            .on_press(move |a: &mut EncoreApp| act(a, h.clone()))
     };
     let mut now = col()
         .w(m.px(now_w))
@@ -1368,7 +1364,11 @@ fn summary(
         focus_ring(
             m,
             input,
-            button(m, end, ButtonKind::Secondary, ButtonSize::M, None),
+            motion::gives(
+                button(m, end, ButtonKind::Secondary, ButtonSize::M, None),
+                "session_end",
+                at == Top::Action && !covered,
+            ),
             at == Top::Action && !covered,
         )
         .key("session_action")

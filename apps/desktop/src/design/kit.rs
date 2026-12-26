@@ -75,6 +75,20 @@ pub fn button(
     b.child(text(label).font(body(m.px(font), 700.0)).color(fg).nowrap())
 }
 
+/// A [`button`] that gives under a press and wears the [`focus_ring`] when it has the focus.
+pub fn ringed_button(
+    m: StageMetrics,
+    input: &InputState,
+    label: &str,
+    kind: ButtonKind,
+    icon_name: Option<&str>,
+    on: bool,
+) -> El {
+    let b = button(m, label, kind, ButtonSize::L, icon_name);
+    let b = crate::design::motion::gives(b, &format!("button_{label}"), on);
+    focus_ring(m, input, b, on)
+}
+
 /// The ring around what has the focus: `width` thick, `gap` off the element. The tests and the dev harness find it by this name.
 pub trait FocusRing {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self;
@@ -94,6 +108,42 @@ pub fn focus_ring(m: StageMetrics, input: &InputState, e: El, on: bool) -> El {
     } else {
         e
     }
+}
+
+/// A slider's track with its fill and thumb, `w` design px wide and `at` (0 to 1) of the way along; both glide there.
+pub fn slider_track(m: StageMetrics, w: f32, at: f32, ground: Color, color: Color) -> El {
+    use crate::design::motion::sliding;
+    // The whole thumb stays on the track, clear of what is beside it
+    const THUMB: f32 = 18.0;
+    let x = (w - THUMB) * at;
+    let bar = |w: f32| {
+        el().absolute(0.0, m.px(11.0))
+            .size(m.px(w), m.px(6.0))
+            .radius(m.px(3.0))
+    };
+    el().size(m.px(w), m.px(28.0))
+        .child(bar(w).fill(ground))
+        .child(sliding(bar(x + THUMB / 2.0).key("fill").fill(color)))
+        .child(sliding(
+            el().key("thumb")
+                .absolute(m.px(x), m.px(5.0))
+                .size(m.px(THUMB), m.px(THUMB))
+                .radius(R_PILL)
+                .fill(color),
+        ))
+}
+
+/// A dot for each of a picker's `n` options; the lit one glides to the option `at`.
+pub fn option_dots(m: StageMetrics, n: usize, at: usize) -> El {
+    let dot = |c: Color| el().size(m.px(6.0), m.px(6.0)).radius(R_PILL).fill(c);
+    let mut dots = row().gap(m.px(5.0));
+    for _ in 0..n {
+        dots = dots.child(dot(tokens::raised_2()));
+    }
+    let lit = dot(tokens::ivory())
+        .key("lit")
+        .absolute(m.px(at as f32 * 11.0), 0.0);
+    dots.child(crate::design::motion::sliding(lit))
 }
 
 /// The round back button, the title, and `status` on the right.
@@ -583,7 +633,6 @@ pub fn toast_stack(m: StageMetrics, toasts: &[ToastItem], left: bool) -> El {
         };
         let id = t.id.clone();
         let mut r = row()
-            .key(format!("toast_{}", t.id))
             .min_h(m.px(56.0))
             .gap(m.px(12.0))
             .pl(m.px(18.0))
@@ -604,12 +653,12 @@ pub fn toast_stack(m: StageMetrics, toasts: &[ToastItem], left: bool) -> El {
                 .color(tokens::ivory())
                 .nowrap(),
         );
-        stack = stack.child(crate::design::motion::enter(
+        stack = stack.child(crate::design::motion::arriving(
             m,
+            format!("toast_{}", t.id),
             r,
             (0.0, 16.0),
-            0.35,
-            crate::design::motion::EASE_OUT,
+            motion::pair::SETTLE,
         ));
     }
     let (l, r) = if left {

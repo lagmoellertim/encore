@@ -1560,6 +1560,7 @@ fn button(
                 })
                 .nowrap(),
         );
+    let b = crate::design::motion::gives(b, &format!("res_{label}"), focused);
     if focused {
         b.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
     } else {

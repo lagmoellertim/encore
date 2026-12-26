@@ -6,7 +6,7 @@ use crate::backend::about::{self, AboutInfo, ChangeKind, Credits, Licences, Rele
 use crate::backend::commands;
 use crate::design::assets::AssetBank;
 use crate::design::dialog::overlay;
-use crate::design::kit::{button, focus_ring, hint_el, icon, ButtonKind, ButtonSize};
+use crate::design::kit::{focus_ring, hint_el, icon, ringed_button, ButtonKind};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
@@ -634,7 +634,13 @@ fn pager_button(m: StageMetrics, input: &InputState, b: Btn, on: bool, focus: bo
     if !on {
         return r.opacity(0.35);
     }
-    focus_ring(m, input, hover_button(r, b), focus)
+    let id = if b == Btn::Older {
+        "abt_older"
+    } else {
+        "abt_newer"
+    };
+    let r = crate::design::motion::gives(hover_button(r.key(id), b), id, focus);
+    focus_ring(m, input, r, focus)
         .cursor(Cursor::Pointer)
         .on_press(move |app: &mut EncoreApp| press(app, b))
 }
@@ -653,15 +659,10 @@ fn hover_button(e: El, b: Btn) -> El {
 }
 
 fn foot(m: StageMetrics, input: &InputState, focus: bool) -> El {
-    row().w_full().justify_end().child(
-        focus_ring(
-            m,
-            input,
-            button(m, "Done", ButtonKind::Primary, ButtonSize::L, None),
-            focus,
-        )
-        .on_press(close),
-    )
+    row()
+        .w_full()
+        .justify_end()
+        .child(ringed_button(m, input, "Done", ButtonKind::Primary, None, focus).on_press(close))
 }
 
 fn whats_new(
@@ -802,16 +803,8 @@ fn install(
                 .nowrap(),
         );
     let choice = |label: &str, kind, b| {
-        hover_button(
-            focus_ring(
-                m,
-                input,
-                button(m, label, kind, ButtonSize::L, None),
-                btn == b,
-            ),
-            b,
-        )
-        .on_press(move |app: &mut EncoreApp| press(app, b))
+        hover_button(ringed_button(m, input, label, kind, None, btn == b), b)
+            .on_press(move |app: &mut EncoreApp| press(app, b))
     };
     card(m, 1160.0, false)
         .child(head)

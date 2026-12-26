@@ -8,7 +8,9 @@ use crate::backend::LibrarySongItem;
 use crate::commands::stems;
 use crate::design::assets::AssetBank;
 use crate::design::emojis;
-use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, stage_shell, GlyphKind};
+use crate::design::kit::{
+    emoji, glyph_el, hint_el, icon, mic_glyph, slider_track, stage_shell, GlyphKind,
+};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
@@ -141,7 +143,7 @@ impl GetReadyState {
     }
 
     /// After every change of the slots or the held row: the rows glide to their new places.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         let held = self.held.as_ref().map(|h| h.0);
         self.rows.settle(
             &self.data.slots,
@@ -667,7 +669,11 @@ fn drag_row(app: &mut EncoreApp, mic: u32, d: &rune::Drag, k: f32, x: f32) {
             }
         }
         rune::Phase::Up => {
-            if !app.get_ready.rows.let_go(motion::still()) {
+            if !app
+                .get_ready
+                .rows
+                .let_go(app.get_ready.data.parts.len(), motion::still())
+            {
                 return;
             }
             let held = app.get_ready.held.take();
@@ -714,6 +720,15 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                     Direction::Right => 1,
                     _ => return,
                 };
+                let g = &app.get_ready;
+                let (v, min, max) = match a {
+                    Adjust::Key => (g.key_shift, -KEY_RANGE, KEY_RANGE),
+                    Adjust::Vocals => (g.guide_vocal_pct, 0, 100),
+                    Adjust::Singers => (g.singers_pct, 0, 100),
+                };
+                if v == if d < 0 { min } else { max } {
+                    motion::stop(d, app.last_t);
+                }
                 match a {
                     Adjust::Key => set_key(app, app.get_ready.key_shift + d),
                     Adjust::Vocals => {
@@ -844,6 +859,7 @@ fn key_label(v: i32) -> String {
 /// A step button in ink on the card: a 40 px circle with − or +.
 fn step_btn(
     m: StageMetrics,
+    id: &str,
     label: &str,
     enabled: bool,
     filled: bool,
@@ -865,7 +881,23 @@ fn step_btn(
     } else {
         b = b.opacity(0.3);
     }
-    b
+    motion::stepping(b, id, if label == "+" { 1 } else { -1 })
+}
+
+/// The words of the value `v` of the control `id`.
+fn value_text(m: StageMetrics, id: &str, v: i32, words: String) -> El {
+    let draw = |s: &str| {
+        text(s)
+            .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
+            .color(tokens::ink())
+            .nowrap()
+    };
+    el().min_w(m.px(90.0))
+        .center()
+        .instant_changes()
+        .child(motion::turning_to(
+            m, id, v as f32, None, &words, 18.0, draw,
+        ))
 }
 
 /// A song without a guide vocal yet (`VocalSplitState`).
@@ -973,7 +1005,9 @@ pub fn on_split_state(app: &mut EncoreApp, song_id: &str, state: SongStemsState)
 /// The clock of the split pill runs on. True while it needs drawing.
 pub fn poll(app: &mut EncoreApp) -> bool {
     app.get_ready.now = app.last_t;
-    app.get_ready.rows.tick(app.last_t)
+    // A singer who was just added comes in once the question for the name is out of the way
+    let covered = app.picker.is_some() || app.dialog.is_some();
+    app.get_ready.rows.tick(app.last_t, covered)
         || (app.get_ready.preview_playing && !motion::still())
         || (matches!(app.get_ready.split, Some(Split::Waiting { .. }))
             && !app.get_ready.data.has_vocal_track)
@@ -1081,21 +1115,17 @@ fn setting_row(
 }
 
 fn stepper(m: StageMetrics, v: i32, adjusting: bool) -> El {
+    const ID: &str = "gr_key";
+    // The value comes first: the buttons go in as it moves
+    let value = value_text(m, ID, v, key_label(v));
     let mut s = row()
         .gap(m.px(10.0))
         .center_y()
-        .child(step_btn(m, "−", v > -KEY_RANGE, adjusting, |a| {
+        .child(step_btn(m, ID, "−", v > -KEY_RANGE, adjusting, |a| {
             set_key(a, a.get_ready.key_shift - 1)
         }))
-        .child(
-            el().min_w(m.px(90.0)).center().child(
-                text(key_label(v))
-                    .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
-                    .color(tokens::ink())
-                    .nowrap(),
-            ),
-        )
-        .child(step_btn(m, "+", v < KEY_RANGE, adjusting, |a| {
+        .child(value)
+        .child(step_btn(m, ID, "+", v < KEY_RANGE, adjusting, |a| {
             set_key(a, a.get_ready.key_shift + 1)
         }));
     if adjusting {
@@ -1103,7 +1133,7 @@ fn stepper(m: StageMetrics, v: i32, adjusting: bool) -> El {
             .radius(R_PILL)
             .outline(m.px(3.0), m.px(1.0), tokens::ink());
     }
-    s
+    motion::bumping(m, s, adjusting)
 }
 
 fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
@@ -1111,58 +1141,38 @@ fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
         Adjust::Vocals => set_vocals(a, a.get_ready.guide_vocal_pct + d),
         _ => set_singers(a, a.get_ready.singers_pct + d),
     };
+    let id = match which {
+        Adjust::Vocals => "gr_vocals",
+        _ => "gr_singers",
+    };
     let ink = tokens::ink();
-    let track_w = 100.0;
-    let fill_w = track_w * v as f32 / 100.0;
-    let track = el()
-        .w(m.px(track_w))
-        .h(m.px(28.0))
-        .child(
-            el().w_full()
-                .h(m.px(6.0))
-                .radius(m.px(3.0))
-                .fill(tokens::on_song_faint())
-                .absolute(0.0, m.px(11.0)),
-        )
-        .child(
-            el().w(m.px(fill_w))
-                .h(m.px(6.0))
-                .radius(m.px(3.0))
-                .fill(ink)
-                .absolute(0.0, m.px(11.0)),
-        )
-        .child(
-            el().size(m.px(18.0), m.px(18.0))
-                .radius(R_PILL)
-                .fill(ink)
-                .absolute(m.px(fill_w - 9.0), m.px(5.0)),
-        );
+    let words = if v == 0 {
+        "Off".to_string()
+    } else {
+        format!("{v}%")
+    };
+    let value = value_text(m, id, v, words);
     let mut s = row()
         .gap(m.px(8.0))
         .center_y()
-        .child(step_btn(m, "−", v > 0, adjusting, move |a| {
+        .child(step_btn(m, id, "−", v > 0, adjusting, move |a| {
             set(a, -VOCAL_STEP)
         }))
-        .child(track)
-        .child(step_btn(m, "+", v < 100, adjusting, move |a| {
+        .child(slider_track(
+            m,
+            100.0,
+            v as f32 / 100.0,
+            tokens::on_song_faint(),
+            ink,
+        ))
+        .child(step_btn(m, id, "+", v < 100, adjusting, move |a| {
             set(a, VOCAL_STEP)
         }))
-        .child(
-            el().min_w(m.px(90.0)).center().child(
-                text(if v == 0 {
-                    "Off".to_string()
-                } else {
-                    format!("{v}%")
-                })
-                .font(tokens::tnum(display_tracked(m.px(22.0), 800.0, -0.02)))
-                .color(ink)
-                .nowrap(),
-            ),
-        );
+        .child(value);
     if adjusting {
         s = s.radius(R_PILL).outline(m.px(3.0), m.px(1.0), ink);
     }
-    s
+    motion::bumping(m, s, adjusting)
 }
 
 fn card(
@@ -1435,7 +1445,7 @@ pub fn singer_row(
             ..Default::default()
         }
     } else {
-        st.rows.pose(slot.mic_number, st.data.parts.len())
+        st.rows.pose(slot.mic_number)
     };
     let level = level_of(slot.difficulty);
     let who = slot.singer.clone().unwrap_or_else(|| "Guest".into());
@@ -1496,15 +1506,13 @@ pub fn singer_row(
     }
     let mut bars = row().gap(m.px(3.0));
     for k in 0..3 {
-        bars = bars.child(
-            el().size(m.px(16.0), m.px(4.0))
-                .radius(m.px(2.0))
-                .fill(if k <= level {
-                    tokens::ivory()
-                } else {
-                    hex("#3a342f")
-                }),
-        );
+        bars = bars.child(el().size(m.px(16.0), m.px(4.0)).radius(m.px(2.0)).fill(
+            if k <= level && pose.bars > k as f32 {
+                tokens::ivory()
+            } else {
+                hex("#3a342f")
+            },
+        ));
     }
     let diff = row()
         .w(m.px(176.0))
@@ -1652,7 +1660,9 @@ pub fn singer_row(
         r = r.focus_outline(m.px(3.0), m.px(2.0), tokens::ivory());
     }
     if pose != Default::default() {
-        r = r.offset(m.px(pose.x), m.px(pose.y - 4.0 * pose.lift));
+        r = r
+            .offset(m.px(pose.x), m.px(pose.y - 4.0 * pose.lift))
+            .opacity(pose.shown);
     }
     r
 }
@@ -1799,7 +1809,7 @@ fn singers(
             let mic = s.mic_number;
             let dragged = copy.is_some_and(|c| c.0 == mic);
             let r = if dragged {
-                let at = st.rows.pose(mic, n);
+                let at = st.rows.pose(mic);
                 gap_row(
                     m,
                     st.mic(mic)
@@ -1961,7 +1971,11 @@ fn singers(
     if focused == Some(GrFocus::Start) {
         start_btn = start_btn.focus_outline(m.px(4.0), m.px(4.0), tokens::ivory());
     }
-    bench = bench.child(start_btn);
+    bench = bench.child(motion::gives(
+        start_btn,
+        "gr_start",
+        focused == Some(GrFocus::Start),
+    ));
 
     col()
         .w_full()

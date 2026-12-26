@@ -181,6 +181,34 @@ fn the_shelf_scrolls_for_keys_and_the_wheel_but_not_for_hovering() {
 }
 
 #[test]
+fn vocal_splitting_is_a_section_like_the_others() {
+    let mut s = on(TabRoute::Settings, FULL_HD);
+    s.keys(&[Left, Down, Down]);
+    assert_eq!(s.app().settings_ui.section, screens::settings::VOCALS);
+    s.says("Split automatically");
+    s.says("Splits each song into the singer");
+    // Into its rows, into a page of them, and all the way back
+    s.keys(&[Right, Down, Enter]);
+    s.says("Split while singing");
+    s.key(Escape);
+    s.says("Split automatically");
+    s.key(Left);
+    s.key(Down);
+    s.says("Line rating messages");
+    s.key(Up);
+    s.says("Split automatically");
+    s.key(Key::PageDown);
+    s.says("Line rating messages");
+    s.key(Key::PageUp);
+    s.says("Split automatically");
+    s.keys(&[Escape, Escape]);
+    assert_eq!(s.name(), "main-menu");
+    s.app().switch_tab(TabRoute::Settings);
+    s.settle();
+    s.says("Split automatically");
+}
+
+#[test]
 fn about_opens_its_cards_and_escape_closes_them() {
     let mut s = on(TabRoute::Settings, FULL_HD);
     s.app().settings_ui.section = screens::settings::ABOUT;

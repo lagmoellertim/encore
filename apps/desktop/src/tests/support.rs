@@ -1,6 +1,10 @@
 use crate::app::EncoreApp;
 use crate::backend::gamepad::{PadButton, PadFamily, PadInputEvent};
-use crate::drive::{self, rune::Windowless, Frontend, Key, Mouse, Part, Target};
+use crate::drive::{
+    self,
+    rune::{Drawn, Windowless},
+    Frontend, Key, Mouse, Part, Target,
+};
 
 pub const FULL_HD: (f32, f32) = (1920.0, 1080.0);
 pub const SMALL: (f32, f32) = (1280.0, 720.0);
@@ -72,11 +76,29 @@ impl Screen {
         self.settle();
     }
 
+    /// Presses a key and draws the frame after it, before anything has come to rest.
+    #[track_caller]
+    pub fn key_now(&mut self, key: Key) {
+        self.0.key(&key.into()).unwrap();
+        self.frame(1.0 / 60.0);
+    }
+
+    /// Like [`Self::key_now`], on the pad.
+    pub fn pad_now(&mut self, button: PadButton) {
+        self.press_pad(PadFamily::Xbox, button);
+        self.frame(1.0 / 60.0);
+    }
+
     pub fn pad(&mut self, button: PadButton) {
         self.pad_of(PadFamily::Xbox, button);
     }
 
     pub fn pad_of(&mut self, family: PadFamily, button: PadButton) {
+        self.press_pad(family, button);
+        self.settle();
+    }
+
+    fn press_pad(&mut self, family: PadFamily, button: PadButton) {
         for pressed in [true, false] {
             let value = if pressed { 1.0 } else { 0.0 };
             let ev = PadInputEvent {
@@ -87,9 +109,8 @@ impl Screen {
             };
             let events = self.app().backend.events.clone();
             events.emit(crate::backend::events::AppEvent::PadInput(ev));
-            self.frame(0.05);
+            self.frame(1.0 / 60.0);
         }
-        self.settle();
     }
 
     #[track_caller]
@@ -119,6 +140,34 @@ impl Screen {
     pub fn resize(&mut self, size: (f32, f32)) {
         self.0.resize(size).unwrap();
         self.settle();
+    }
+
+    /// The one thing drawn with that key, unless it is leaving.
+    #[track_caller]
+    pub fn drawn(&self, key: &str) -> Drawn {
+        let all = self.all_drawn(key);
+        let mut there = all.iter().filter(|d| !d.leaving);
+        *there
+            .next()
+            .unwrap_or_else(|| panic!("no {key:?} in:\n{}", self.text()))
+    }
+
+    /// Everything drawn with that key, also what is just leaving.
+    pub fn all_drawn(&self, key: &str) -> Vec<Drawn> {
+        self.0.drawn(key)
+    }
+
+    /// Whether anything is on its way.
+    pub fn moving(&self) -> bool {
+        self.0.sight().moving
+    }
+
+    /// Presses the mouse there and holds it.
+    #[track_caller]
+    pub fn hold_mouse(&mut self, [x, y, w, h]: [f32; 4]) {
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        self.0.mouse(Mouse::Move(x, y)).unwrap();
+        self.0.mouse(Mouse::Down(x, y)).unwrap();
     }
 
     /// What is on screen and can be seen.
