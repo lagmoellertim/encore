@@ -1996,35 +1996,6 @@ pub fn render(
 ) -> El {
     // The mouse shows no rings here
     let show_focus = st.held.is_none() && input.show_focus_ring();
-    let steps = {
-        let rule = || el().size(m.px(28.0), m.px(2.0)).fill(tokens::rule());
-        let step = |l: &str| {
-            text(l)
-                .font(body(m.px(18.0), 600.0))
-                .color(tokens::text_4())
-                .nowrap()
-        };
-        row()
-            .gap(m.px(14.0))
-            .center_y()
-            .child(step("Pick a song"))
-            .child(rule())
-            .child(
-                el().px(m.px(18.0))
-                    .py(m.px(8.0))
-                    .radius(R_PILL)
-                    .fill(tokens::raised_2())
-                    .child(
-                        text("Get ready")
-                            .font(body(m.px(18.0), 600.0))
-                            .color(tokens::ivory())
-                            .nowrap(),
-                    ),
-            )
-            .child(rule())
-            .child(step("Sing"))
-    };
-    let top = el().w_full().h(m.px(64.0)).center().child(steps);
     let main = row()
         .w_full()
         .grow(1.0)
@@ -2127,13 +2098,8 @@ pub fn render(
         .px(m.px(96.0))
         .pb(m.px(44.0))
         .gap(m.px(36.0))
-        .child(stage_part(
-            m,
-            el().w_full().h(m.px(64.0)),
-            top,
-            parts.bands,
-            0.0,
-        ))
+        // Keep the top band's height so the song card stays aligned with Library during the glide
+        .child(el().w_full().h(m.px(64.0)))
         .child(main)
         .child(stage_part(
             m,
