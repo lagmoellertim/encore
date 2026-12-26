@@ -132,6 +132,17 @@ impl Screen {
         self.settle();
     }
 
+    #[track_caller]
+    pub fn click_at(&mut self, x: f32, y: f32) {
+        let point = Target {
+            x: Some(x),
+            y: Some(y),
+            ..Target::default()
+        };
+        drive::click(&mut self.0, &point).unwrap();
+        self.settle();
+    }
+
     pub fn name(&self) -> &'static str {
         self.0.app().shell.route.screen_name()
     }
