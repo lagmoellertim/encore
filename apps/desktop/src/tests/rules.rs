@@ -52,6 +52,19 @@ const SCREENS: &[Rules] = &[
         walk: &[Down, Down, Right, Left, Down, Up, Up, Up],
     },
     Rules {
+        name: "sessions",
+        open: |s| tab(s, TabRoute::Sessions),
+        walk: EVERYWHERE,
+    },
+    Rules {
+        name: "session",
+        open: |s| {
+            tab(s, TabRoute::Sessions);
+            s.key(Key::Enter);
+        },
+        walk: EVERYWHERE,
+    },
+    Rules {
         name: "settings",
         open: |s| tab(s, TabRoute::Settings),
         walk: &[

@@ -1,11 +1,11 @@
-//! Picking who sings: the name picker Get Ready and Results share, Which mic? and a player's emoji. While one is open it
-//! has the input.
+//! Picking who sings: the name picker Get Ready and Results share, Which mic?, a player's emoji and who is at a new
+//! session. While one is open it has the input.
 
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::dialog::{self, letter_grid, move_letters, type_letter};
 use crate::design::emojis;
-use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, GlyphKind};
+use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, section_overline, GlyphKind};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion::{self, Tabs};
 use crate::design::stage::StageMetrics;
@@ -14,6 +14,7 @@ use crate::design::tokens::{
     R_PILL,
 };
 use crate::input::{Direction, InputDevice, InputState, SemanticAction};
+use encore_store::SessionRecord;
 use rune::{canvas, col, el, row, text, Color, Cursor, El, GesturePhase, LineCap, Shape, TextEdit};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -30,6 +31,9 @@ const GAP: f32 = 10.0;
 /// Five rows of names, and of emojis with the grid's 6 px padding.
 const NAMES_VIEW: f32 = 5.0 * NAME_H + 4.0 * GAP;
 const EMOJIS_VIEW: f32 = 5.0 * EMOJI_H + 4.0 * GAP + 12.0;
+const PEOPLE_H: f32 = 88.0;
+/// Five earlier sessions.
+const PEOPLE_VIEW: f32 = 5.0 * PEOPLE_H + 4.0 * GAP;
 const FADE: f32 = 36.0;
 
 pub enum NameEvent {
@@ -97,10 +101,21 @@ pub struct Emojis {
     y: f32,
 }
 
+/// Who's here?, as a session starts: nobody yet, or the people of an earlier one.
+pub struct People {
+    pub sessions: Vec<SessionRecord>,
+    /// The session whose people come along, or none to start empty.
+    pub on: Rc<dyn Fn(&mut EncoreApp, Option<String>)>,
+    /// 0: Start empty, then the sessions.
+    at: usize,
+    y: f32,
+}
+
 pub enum Picker {
     Names(Names),
     Mics(Mics),
     Emojis(Emojis),
+    People(People),
 }
 
 /* ---------------- Moving ---------------- */
@@ -266,6 +281,28 @@ impl Emojis {
     }
 }
 
+fn people_content(n: usize) -> f32 {
+    (n as f32 * (PEOPLE_H + GAP) - GAP).max(0.0)
+}
+
+impl People {
+    fn focus(&mut self, at: usize) {
+        self.at = at.min(self.sessions.len());
+        let content = people_content(self.sessions.len());
+        self.y = match self.at.checked_sub(1) {
+            None => 0.0,
+            Some(k) => nearest(
+                self.y,
+                k as f32 * (PEOPLE_H + GAP),
+                PEOPLE_H,
+                0.0,
+                PEOPLE_VIEW.min(content),
+                content,
+            ),
+        };
+    }
+}
+
 /* ---------------- Opening and input ---------------- */
 
 #[allow(clippy::too_many_arguments)]
@@ -358,6 +395,19 @@ pub fn open_emojis(
     app.picker = Some(Picker::Emojis(e));
 }
 
+pub fn open_people(
+    app: &mut EncoreApp,
+    sessions: Vec<SessionRecord>,
+    on: impl Fn(&mut EncoreApp, Option<String>) + 'static,
+) {
+    app.picker = Some(Picker::People(People {
+        sessions,
+        on: Rc::new(on),
+        at: 0,
+        y: 0.0,
+    }));
+}
+
 /// Whether a picker's text field takes the typing.
 pub fn field_wanted(app: &EncoreApp) -> bool {
     app.input.glyph_is_key()
@@ -441,6 +491,16 @@ fn choose_mic(app: &mut EncoreApp, i: usize) {
     on(app, n);
 }
 
+fn choose_people(app: &mut EncoreApp, i: usize) {
+    let Some(Picker::People(p)) = &app.picker else {
+        return;
+    };
+    let from = i.checked_sub(1).and_then(|k| p.sessions.get(k));
+    let (on, from) = (p.on.clone(), from.map(|s| s.id.clone()));
+    app.picker = None;
+    on(app, from);
+}
+
 fn choose_emoji(app: &mut EncoreApp, i: usize) {
     let Some(Picker::Emojis(p)) = &app.picker else {
         return;
@@ -471,6 +531,10 @@ fn typed(app: &mut EncoreApp) {
     match &mut app.picker {
         Some(Picker::Names(n)) if n.typing => {
             let name = n.edit.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            // Someone on the list stays spelled as they are there
+            let lower = name.to_lowercase();
+            let known = n.names.iter().find(|x| x.to_lowercase() == lower);
+            let name = known.cloned().unwrap_or(name);
             if !name.is_empty() {
                 name_event(app, NameEvent::Pick(Some(name)));
             }
@@ -512,7 +576,7 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
         None => return false,
         Some(Picker::Names(n)) => n.typing,
         Some(Picker::Emojis(p)) => p.typing,
-        Some(Picker::Mics(_)) => false,
+        Some(Picker::Mics(_) | Picker::People(_)) => false,
     };
     if *action == SemanticAction::Back {
         back(app);
@@ -574,6 +638,15 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
             SemanticAction::Confirm => {
                 let at = p.at;
                 choose_mic(app, at);
+            }
+            _ => {}
+        },
+        Some(Picker::People(p)) => match action {
+            SemanticAction::Move(Direction::Up) => p.focus(p.at.saturating_sub(1)),
+            SemanticAction::Move(Direction::Down) => p.focus(p.at + 1),
+            SemanticAction::Confirm => {
+                let at = p.at;
+                choose_people(app, at);
             }
             _ => {}
         },
@@ -755,6 +828,7 @@ fn scroller(m: StageMetrics, key: &str, w: f32, view: f32, content: f32, y: f32)
                 match &mut a.picker {
                     Some(Picker::Names(n)) => n.y = (n.y - e.dy / m.scale).clamp(0.0, max),
                     Some(Picker::Emojis(p)) => p.y = (p.y - e.dy / m.scale).clamp(0.0, max),
+                    Some(Picker::People(p)) => p.y = (p.y - e.dy / m.scale).clamp(0.0, max),
                     _ => {}
                 }
             }
@@ -926,7 +1000,7 @@ fn names(m: StageMetrics, assets: &AssetBank, input: &InputState, n: &Names) -> 
     }
     let mut h: Vec<(&[&str], &str)> = vec![(&["move"], "Move"), (&["confirm"], "Choose")];
     if can_delete {
-        h.push((&["search"], "Delete name"));
+        h.push((&["search"], "Take off the list"));
     }
     h.push((&["back"], "Cancel"));
     p.child(hints(m, input, &h))
@@ -1018,6 +1092,99 @@ fn mics(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Mics) -> El
                 .nowrap(),
         )
         .child(grid)
+        .child(hints(
+            m,
+            input,
+            &[
+                (&["move"], "Move"),
+                (&["confirm"], "Choose"),
+                (&["back"], "Cancel"),
+            ],
+        ))
+}
+
+/// "Anna, Ben, Cleo +3".
+fn some_names(s: &SessionRecord) -> String {
+    let names: Vec<&str> = s.here().map(|p| p.name.as_str()).collect();
+    let few = names[..names.len().min(3)].join(", ");
+    match names.len().saturating_sub(3) {
+        0 => few,
+        more => format!("{few} +{more}"),
+    }
+}
+
+fn people(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &People) -> El {
+    let line = |i: usize, title: &str, note: String, end: El| {
+        let on = i == p.at;
+        let (fg, quiet) = if on {
+            (tokens::ink(), with_alpha(tokens::ink(), 0.7))
+        } else {
+            (tokens::ivory(), tokens::text_3())
+        };
+        row()
+            .key(format!("people_{i}"))
+            .size(m.px(780.0), m.px(PEOPLE_H))
+            .px(m.px(24.0))
+            .gap(m.px(20.0))
+            .radius(m.px(R_L))
+            .fill(if on {
+                tokens::ivory()
+            } else {
+                tokens::raised()
+            })
+            .center_y()
+            .cursor(Cursor::Pointer)
+            .on_mouse_enter(move |s: &mut EncoreApp| {
+                if let Some(Picker::People(p)) = &mut s.picker {
+                    p.at = i;
+                }
+            })
+            .on_press(move |s: &mut EncoreApp| choose_people(s, i))
+            .child(
+                col()
+                    .grow(1.0)
+                    .flex_basis(0.0)
+                    .min_w(0.0)
+                    .child(
+                        text(title)
+                            .w_full()
+                            .font(display_tracked(m.px(26.0), 700.0, -0.01))
+                            .color(fg)
+                            .nowrap()
+                            .truncate(),
+                    )
+                    .child(
+                        text(note)
+                            .w_full()
+                            .font(body(m.px(20.0), 400.0))
+                            .color(quiet)
+                            .nowrap()
+                            .truncate(),
+                    ),
+            )
+            .child(end)
+    };
+    let content = people_content(p.sessions.len());
+    let view = content.min(PEOPLE_VIEW);
+    let mut list = scroller(m, "people_list", 780.0, view, content, p.y);
+    for (k, s) in p.sessions.iter().enumerate() {
+        let top = k as f32 * (PEOPLE_H + GAP) - p.y;
+        if top > view || top + PEOPLE_H < 0.0 {
+            continue;
+        }
+        let mut faces = row().gap(m.px(8.0)).center_y();
+        for e in s.here().filter_map(|p| p.emoji.as_deref()).take(5) {
+            faces = faces.child(emoji_at(m, assets, e, 28.0));
+        }
+        let r = line(k + 1, &s.name, some_names(s), faces);
+        list = list.child(r.absolute(0.0, m.px(top)));
+    }
+    let empty = "Everyone gets a name as they sing";
+    panel(m, 860.0, 24.0)
+        .child(heading(m, None, "Who’s here?"))
+        .child(line(0, "Start empty", empty.into(), el()))
+        .child(section_overline(m, "OR THE PEOPLE OF AN EARLIER SESSION"))
+        .child(list.mt(m.px(-8.0)))
         .child(hints(
             m,
             input,
@@ -1345,6 +1512,7 @@ pub fn render(m: StageMetrics, assets: &AssetBank, input: &InputState, p: &Picke
         Picker::Names(n) => ("names", names(m, assets, input, n)),
         Picker::Mics(p) => ("mics", mics(m, assets, input, p)),
         Picker::Emojis(p) => ("emojis", emoji_panel(m, assets, input, p)),
+        Picker::People(p) => ("people", people(m, assets, input, p)),
     };
     let body = body.key(kind);
     // Following another picker, the veil and the panel stay and only the content comes in

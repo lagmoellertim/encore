@@ -1532,7 +1532,6 @@ fn tile(
         art = art.focus_outline(m.px(4.0), m.px(5.0), c);
     }
     // The focused cover stands out a little; its ring still fits the shelf's 14 px of room
-    let art = art.key(format!("cover_{}", s.id));
     let art = motion::scaling(art, if on { 1.025 } else { 1.0 });
     let under = match &job {
         Some(j) => match j.state {
@@ -1597,38 +1596,30 @@ fn tile(
         )
 }
 
-/// The event running now; a press opens its scores.
-fn event_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
+/// The session running now; a press opens its scores.
+fn session_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
     let id = id.to_string();
     row()
-        .key("lib_event")
+        .key("lib_session")
         .h(m.px(44.0))
         .max_w(m.px(360.0))
-        .pl(m.px(16.0))
-        .pr(m.px(8.0))
+        .px(m.px(16.0))
         .gap(m.px(10.0))
         .radius(R_PILL)
-        .fill(hexa(tokens::GREEN_HEX, 0.14))
+        .fill(tokens::raised())
+        .hover_fill(tokens::raised_2())
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(move |a: &mut EncoreApp| {
             a.dispatch(ShellAction::Navigate(ShellTransition::SwitchTab {
-                tab: TabRoute::Events,
+                tab: TabRoute::Sessions,
                 get_songs_tab: None,
                 section: None,
                 shelf: None,
-                event_id: Some(id.clone()),
+                session_id: Some(id.clone()),
             }))
         })
-        .child(motion::pulse(
-            el().key("lib_event_dot")
-                .size(m.px(9.0), m.px(9.0))
-                .radius(R_PILL)
-                .fill(tokens::green()),
-            1.6,
-            0.35,
-            1.0,
-        ))
+        .child(icon("party", m.px(20.0), tokens::accent_bright()))
         .child(
             text(name)
                 .font(body(m.px(16.0), 700.0))
@@ -1637,23 +1628,15 @@ fn event_chip(m: StageMetrics, id: &str, name: &str, songs: u32) -> El {
                 .min_w(0.0),
         )
         .child(
-            el().min_w(m.px(30.0))
-                .h(m.px(30.0))
-                .px(m.px(8.0))
-                .radius(R_PILL)
-                .fill(tokens::green())
-                .center()
-                .child(
-                    text(songs.to_string())
-                        .font(tnum(body(m.px(16.0), 700.0)))
-                        .color(tokens::ink())
-                        .nowrap(),
-                ),
+            text(songs.to_string())
+                .font(tnum(body(m.px(16.0), 700.0)))
+                .color(tokens::text_3())
+                .nowrap(),
         )
 }
 
 fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
-    // Q, the bar (search stop, then the shelves), E; the event and the downloads on the right
+    // Q, the bar (search stop, then the shelves), E; the session and the downloads on the right
     let (lib, input) = (&app.library, &app.input);
     const SEARCH: &str = "\u{0}search";
     let active = if search {
@@ -1741,8 +1724,8 @@ fn top_line(m: StageMetrics, app: &EncoreApp, search: bool) -> El {
             tokens::text_3(),
         ));
     let mut right = row().h(m.px(64.0)).gap(m.px(12.0)).center_y();
-    if let Some(e) = app.events.iter().find(|e| e.active) {
-        right = right.child(event_chip(m, &e.id, &e.name, e.songs_sung));
+    if let Some(e) = app.sessions.iter().find(|e| e.active) {
+        right = right.child(session_chip(m, &e.id, &e.name, e.songs_sung));
     }
     if let Some(chip) =
         store_card::downloads_chip(m, &lib.jobs, lib.shelf == DOWNLOADS_SHELF && !search)

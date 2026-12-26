@@ -1,5 +1,4 @@
 pub mod about_cards;
-pub mod events;
 pub mod file_picker;
 pub mod finale;
 pub mod get_ready;
@@ -12,6 +11,7 @@ pub mod mic_setup;
 pub mod moves;
 pub mod plugins_section;
 pub mod results;
+pub mod sessions;
 pub mod settings;
 pub mod sing;
 pub mod singer_rows;

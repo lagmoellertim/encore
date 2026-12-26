@@ -1,5 +1,4 @@
 pub mod color;
-pub mod events;
 pub mod identity;
 pub mod loudness;
 pub mod migrations;
@@ -8,13 +7,11 @@ pub mod rescan;
 pub mod scan;
 pub mod schema;
 pub mod search;
+pub mod sessions;
 pub mod settings;
 pub mod stems;
 pub mod store;
 
-pub use events::{
-    EventDetail, EventRecord, EventRound, EventRoundInput, EventScore, EVENT_NAME_MAX,
-};
 pub use identity::{
     compute_meta_key, compute_notes_fingerprint, compute_sort_key, normalise_text, strip_diacritics,
 };
@@ -32,6 +29,10 @@ pub use schema::{
     SongStatus, SongSummary,
 };
 pub use search::{SearchHit, SearchIndex, SqliteSearchIndex};
+pub use sessions::{
+    score_id, SessionDetail, SessionRecord, SessionRound, SessionRoundInput, SessionScore,
+    SessionSinger, SESSION_NAME_MAX,
+};
 pub use settings::{
     ConfirmButton, LaneMode, Settings, SettingsPatch, StemsMode, StemsRunOn, StemsSpeed, WindowMode,
 };

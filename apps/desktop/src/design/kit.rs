@@ -31,7 +31,6 @@ pub fn star(size: f32, color: Color) -> El {
 pub enum ButtonKind {
     Primary,
     Secondary,
-    Ghost,
     Danger,
 }
 
@@ -56,7 +55,6 @@ pub fn button(
     let (bg, fg) = match kind {
         ButtonKind::Primary => (tokens::ivory(), tokens::ink()),
         ButtonKind::Secondary => (tokens::raised_2(), tokens::ivory()),
-        ButtonKind::Ghost => (tokens::TRANSPARENT, tokens::text_2()),
         ButtonKind::Danger => (hex("#ff6b4a"), tokens::ink()),
     };
     let mut b = row()
@@ -176,7 +174,9 @@ pub fn screen_top(
                     1.0,
                 ))
                 .color(tokens::ivory())
-                .nowrap(),
+                .min_w(0.0)
+                .nowrap()
+                .truncate(),
         )
         .child(el().grow(1.0));
     if let Some(s) = status {

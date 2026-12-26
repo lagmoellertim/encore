@@ -34,6 +34,7 @@ pub const MIGRATIONS: &[(i32, &str)] = &[
     ),
     (16, include_str!("../migrations/0016_audio_loudness.sql")),
     (17, include_str!("../migrations/0017_video_bars.sql")),
+    (18, include_str!("../migrations/0018_sessions.sql")),
 ];
 
 /// Get current database user_version.
@@ -75,17 +76,17 @@ mod tests {
 
         // Run migrations
         run_migrations(&mut conn).expect("run migrations");
-        assert_eq!(get_user_version(&conn).unwrap(), 17);
+        assert_eq!(get_user_version(&conn).unwrap(), 18);
 
         // Verify tables exist
         let count: i32 = conn
             .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs', 'device_latencies', 'last_setup_slots', 'singer_names', 'plugin_state', 'plugin_options', 'song_sources', 'stem_models', 'events', 'event_rounds', 'event_scores', 'video_bars');",
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings', 'songs', 'mics', 'scores', 'favorites', 'song_prefs', 'device_latencies', 'last_setup_slots', 'singer_names', 'plugin_state', 'plugin_options', 'song_sources', 'stem_models', 'sessions', 'session_rounds', 'session_scores', 'session_singers', 'session_setup_slots', 'video_bars');",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(count, 17);
+        assert_eq!(count, 19);
 
         // Verify FTS5 virtual tables exist
         let fts_count: i32 = conn
@@ -99,7 +100,7 @@ mod tests {
 
         // Running again is idempotent
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 17);
+        assert_eq!(get_user_version(&conn).unwrap(), 18);
     }
 
     #[test]
@@ -124,8 +125,8 @@ mod tests {
         )
         .unwrap();
 
-        run_migrations(&mut conn).expect("run migrations 0009 to 0017");
-        assert_eq!(get_user_version(&conn).unwrap(), 17);
+        run_migrations(&mut conn).expect("run migrations 0009 to 0018");
+        assert_eq!(get_user_version(&conn).unwrap(), 18);
 
         // Migration 0010 adds the per-provider speed column; existing rows keep NULL.
         let columns: Vec<String> = conn
@@ -155,6 +156,72 @@ mod tests {
 
         // Running again is idempotent.
         run_migrations(&mut conn).expect("run migrations again");
-        assert_eq!(get_user_version(&conn).unwrap(), 17);
+        assert_eq!(get_user_version(&conn).unwrap(), 18);
+    }
+
+    #[test]
+    fn test_migration_0018_keeps_events_as_sessions() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        for &(version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v <= 17) {
+            conn.execute_batch(sql).unwrap();
+            conn.execute(&format!("PRAGMA user_version = {version};"), [])
+                .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO singer_names (name, last_used_at, emoji) VALUES ('Mila', 5, '🐼'), ('Tim', 6, NULL);
+             INSERT INTO last_setup_slots VALUES (0, 1, 0, 'Tim', 'hard');
+             INSERT INTO events VALUES ('event-1', 'Birthday', 1, 2), ('event-2', 'Now', 3, NULL);
+             INSERT INTO event_rounds VALUES ('r1', 'event-1', 's', 'Song', 'Artist', 0, 1000, 0, 7);
+             INSERT INTO event_scores (round_id, mic_number, part, singer_name, difficulty, score, notes_hit,
+                 notes_total, golden_hit, golden_total, max_combo, accuracy, rating)
+             VALUES ('r1', 1, 0, 'mila', 'normal', 5000, 1, 2, 0, 0, 1, 0.5, 'Hopeful'),
+                    ('r1', 2, 0, NULL, 'normal', 4000, 1, 2, 0, 0, 1, 0.5, 'Hopeful');",
+        )
+        .unwrap();
+
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run_migrations(&mut conn).expect("run migration 0018");
+
+        let text = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            text("SELECT group_concat(id || name) FROM sessions"),
+            "event-1Birthday,event-2Now"
+        );
+        assert_eq!(
+            text("SELECT session_id || title FROM session_rounds"),
+            "event-1Song"
+        );
+        assert_eq!(
+            text("SELECT group_concat(round_id || mic_number || ifnull(singer_name, '-') || score) FROM session_scores"),
+            "r11mila5000,r12-4000"
+        );
+        // Whoever sang is in the session, with their emoji; a score without a name is nobody
+        assert_eq!(
+            text("SELECT group_concat(session_id || name || emoji) FROM session_singers"),
+            "event-1mila🐼"
+        );
+        // The names used without a session stay, and so does their setup; the running one starts without names
+        assert_eq!(
+            text("SELECT group_concat(name) FROM (SELECT name FROM singer_names ORDER BY name)"),
+            "Mila,Tim"
+        );
+        assert_eq!(text("SELECT singer FROM last_setup_slots"), "Tim");
+        assert_eq!(
+            text("SELECT difficulty || ifnull(singer, '-') FROM session_setup_slots"),
+            "hard-"
+        );
+
+        // Deleting a session takes everything of it along
+        conn.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM sessions WHERE id = 'event-1';")
+            .unwrap();
+        let left: i32 = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM session_rounds) + (SELECT count(*) FROM session_scores)
+                      + (SELECT count(*) FROM session_singers)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }

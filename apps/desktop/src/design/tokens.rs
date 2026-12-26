@@ -38,7 +38,6 @@ pub const TEXT_4_HEX: &str = "#8c847a";
 pub const TEXT_OFF_HEX: &str = "#5e5750";
 pub const LINE_HEX: &str = "#6e675f";
 pub const RULE_HEX: &str = "#2e2925";
-pub const GREEN_HEX: &str = "#3ecf8e"; // an event that is on
 
 pub const WHITE: Color = Color {
     r: 1.0,
@@ -103,9 +102,6 @@ pub fn line() -> Color {
 }
 pub fn rule() -> Color {
     hex(RULE_HEX)
-}
-pub fn green() -> Color {
-    hex(GREEN_HEX)
 }
 pub fn on_song_veil() -> Color {
     hexa(INK_HEX, 0.12)

@@ -164,26 +164,16 @@ fn a_toggles_knob_slides_across() {
 fn a_cover_lifts_as_the_focus_comes_to_it() {
     for pad in [false, true] {
         let mut s = on(TabRoute::Library);
-        let covers = |s: &Screen| {
-            s.shown()
-                .iter()
-                .filter_map(|p| p.key.clone())
-                .filter(|k| k.starts_with("cover_"))
-                .collect::<Vec<_>>()
-        };
-        let up = |s: &Screen| {
-            covers(s)
-                .into_iter()
-                .find(|k| s.drawn(k).scale > 1.0)
-                .expect("one is lifted")
-        };
-        let first = up(&s);
+        // The ring is around the focused cover
+        let cover = |s: &Screen| s.drawn("focus-ring:");
+        let first = cover(&s);
+        assert_eq!(first.scale, 1.025);
         press(&mut s, pad, Right, PadButton::Right);
-        let down = watch(&mut s, 12, |s| s.drawn(&first).scale);
+        assert!(cover(&s).rect[0] > first.rect[0] + 50.0);
+        let way = watch(&mut s, 12, |s| cover(s).scale);
         s.settle();
-        between(&down, 1.025, 1.0);
-        assert_eq!(s.drawn(&first).scale, 1.0);
-        assert_eq!(s.drawn(&up(&s)).scale, 1.025);
+        between(&way, 1.0, 1.025);
+        assert_eq!(cover(&s).scale, 1.025);
     }
 }
 

@@ -1673,7 +1673,7 @@ fn singers(
     input: &InputState,
     st: &GetReadyState,
     show_focus: bool,
-    event_name: Option<&str>,
+    session_name: Option<&str>,
     rows_away: bool,
 ) -> El {
     let focused = if show_focus { Some(st.focused()) } else { None };
@@ -1911,17 +1911,13 @@ fn singers(
             .nowrap()
             .grow(1.0),
         );
-    if let Some(ev) = event_name {
+    if let Some(ev) = session_name {
         let guests = st.data.slots.iter().any(|s| s.singer.is_none());
         bench = bench.child(
             row()
                 .gap(m.px(8.0))
                 .center_y()
-                .child(
-                    el().size(m.px(8.0), m.px(8.0))
-                        .radius(R_PILL)
-                        .fill(hex("#3ecf8e")),
-                )
+                .child(icon("party", m.px(18.0), tokens::accent_bright()))
                 .child(
                     text(if guests {
                         format!("Guests don't count for {ev}")
@@ -1997,7 +1993,7 @@ pub fn render(
     input: &InputState,
     song: &LibrarySongItem,
     st: &GetReadyState,
-    event_name: Option<&str>,
+    session_name: Option<&str>,
     parts: Parts,
 ) -> El {
     // The mouse shows no rings here
@@ -2052,7 +2048,7 @@ pub fn render(
                 input,
                 st,
                 show_focus,
-                event_name,
+                session_name,
                 parts.rows_away,
             ),
             parts.body,

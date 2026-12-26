@@ -277,17 +277,20 @@ mod in_a_test {
             }
         }
 
-        /// Everything drawn with that key now, also what is just leaving.
+        /// Everything drawn with that key now, or with a test id that starts with it, also what is just leaving.
         pub fn drawn(&self, key: &str) -> Vec<Drawn> {
             let all = self.0.elements().into_iter();
-            all.filter(|e| e.key.as_deref() == Some(key))
-                .map(|e| Drawn {
-                    rect: e.rect,
-                    scale: e.scale,
-                    opacity: e.opacity,
-                    leaving: e.exiting,
-                })
-                .collect()
+            all.filter(|e| {
+                let id = e.test_id.as_deref();
+                e.key.as_deref() == Some(key) || id.is_some_and(|id| id.starts_with(key))
+            })
+            .map(|e| Drawn {
+                rect: e.rect,
+                scale: e.scale,
+                opacity: e.opacity,
+                leaving: e.exiting,
+            })
+            .collect()
         }
 
         /// The focus rings on screen: how far each is from the edges that cut it (left, top, right, bottom; below 0 it
