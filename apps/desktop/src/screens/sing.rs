@@ -1413,7 +1413,10 @@ fn lane_el(
     } else {
         20.0
     };
-    let mut notes = el().size(m.px(w), m.px(h)).absolute(0.0, 0.0);
+    let mut notes = el()
+        .size(m.px(w), m.px(h))
+        .absolute(0.0, 0.0)
+        .motion(rune::Spring::NONE);
     let mut over = Shape::new().view_box(m.px(w), m.px(h));
     let mut has_over = false;
     for (li, line) in lines.iter().enumerate() {
@@ -1431,9 +1434,8 @@ fn lane_el(
             let ny = y_of(note.pitch as f32 + st.key_shift as f32);
             let gold = matches!(note.note_type, NoteType::Golden | NoteType::RapGolden);
             let free = note.note_type == NoteType::Freestyle;
-            let past = s1 < pos_s;
-            let mut any_hit = false;
             let mut cap = el()
+                .key(format!("n_{li}_{ni}"))
                 .size(m.px(ew), m.px(nh))
                 .absolute(m.px(nx), m.px(ny - nh / 2.0))
                 .radius(R_PILL)
@@ -1451,14 +1453,14 @@ fn lane_el(
                     .get(&s.mic)
                     .and_then(|c| c.get(&(lane.part, li, ni)))
                 {
-                    for &(a, b) in spans {
+                    for (span_i, &(a, b)) in spans.iter().enumerate() {
                         let fx =
                             |ms: f64| (((ms / 1000.0 - s0) / (s1 - s0).max(0.001)) as f32) * ew;
                         let (ax, bx) = (fx(a), fx(b.min(pos)));
                         if bx > ax {
-                            any_hit = true;
                             cap = cap.child(
-                                el().size(m.px(bx - ax), m.px(band))
+                                el().key(format!("c_{row_i}_{span_i}"))
+                                    .size(m.px(bx - ax), m.px(band))
                                     .absolute(m.px(ax), m.px(row_i as f32 * band))
                                     .fill(s.color),
                             );
@@ -1466,25 +1468,49 @@ fn lane_el(
                     }
                 }
             }
-            let stroke = if gold {
-                tokens::gold()
-            } else if past && !any_hit && !free {
-                hex("#5E5750")
+            if gold {
+                cap = cap.border(m.px(2.5), tokens::gold());
             } else if free {
-                hex("#8C847A")
-            } else {
-                hex("#CFC7BC")
-            };
-            cap = cap.border(m.px(2.5), stroke);
-            if free {
-                cap = cap.border_dash(m.px(8.0), m.px(8.0));
+                cap = cap
+                    .border(m.px(2.5), hex("#8C847A"))
+                    .border_dash(m.px(8.0), m.px(8.0));
             }
             notes = notes.child(cap);
+            // Regular notes dim continuously as they cross the now-line instead of popping at the end.
+            if !gold && !free {
+                let cut = (now - nx).clamp(0.0, ew);
+                let pill = |key: String, x_off: f32, color: Color| {
+                    el().key(key)
+                        .size(m.px(ew), m.px(nh))
+                        .absolute(m.px(x_off), 0.0)
+                        .radius(R_PILL)
+                        .border(m.px(2.5), color)
+                };
+                if cut > 0.0 {
+                    notes = notes.child(
+                        el().key(format!("bp_{li}_{ni}"))
+                            .size(m.px(cut), m.px(nh))
+                            .absolute(m.px(nx), m.px(ny - nh / 2.0))
+                            .clip_x()
+                            .child(pill(format!("bpi_{li}_{ni}"), 0.0, hex("#5E5750"))),
+                    );
+                }
+                if cut < ew {
+                    notes = notes.child(
+                        el().key(format!("bn_{li}_{ni}"))
+                            .size(m.px(ew - cut), m.px(nh))
+                            .absolute(m.px(nx + cut), m.px(ny - nh / 2.0))
+                            .clip_x()
+                            .child(pill(format!("bni_{li}_{ni}"), -cut, hex("#CFC7BC"))),
+                    );
+                }
+            }
             let word = note.lyric.replace('~', "");
             let word = word.trim();
             if !word.is_empty() {
                 notes = notes.child(
-                    el().size(m.px(ew), m.px(nh))
+                    el().key(format!("w_{li}_{ni}"))
+                        .size(m.px(ew), m.px(nh))
                         .absolute(m.px(nx), m.px(ny - nh / 2.0))
                         .center()
                         .child(
@@ -2813,4 +2839,128 @@ pub fn render(
     }
     // No grain on Sing (`data-bg="plain"`)
     stage_shell(assets, false, root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{poll, view, EncoreApp};
+    use crate::shell::ScreenRoute;
+    use encore_core::ultrastar::{Note, SongHeader, SongPart};
+    use rune::{Env, Runtime};
+
+    #[test]
+    fn highway_notes_keep_constant_color_when_earlier_notes_scroll_off() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut app = EncoreApp::new(false);
+        let note = |note_type, start_ms: f64, end_ms: f64, pitch, lyric: &str| Note {
+            note_type,
+            start_beat: 0,
+            duration_beats: 4,
+            pitch,
+            lyric: lyric.to_string(),
+            start_ms,
+            end_ms,
+            duration_ms: end_ms - start_ms,
+        };
+        // Note 0 is golden and scrolls off first; Note 1 is regular with an empty lyric (only
+        // 1 child); Note 2 is regular with a lyric (2 children), so when Note 0 leaves, Note 1
+        // takes Note 0's golden slot and Note 2's cap takes Note 1's/Note 0's word slot.
+        let line = Line {
+            start_beat: 0,
+            end_beat: 30,
+            start_ms: 0.0,
+            end_ms: 6000.0,
+            notes: vec![
+                note(NoteType::Golden, 500.0, 1000.0, 12, "Gold"),
+                note(NoteType::Regular, 1800.0, 2300.0, 12, ""),
+                note(NoteType::Regular, 2600.0, 3100.0, 12, "Reg"),
+            ],
+        };
+        app.chart = Song {
+            header: SongHeader {
+                bpm: 120.0,
+                gap: 0.0,
+                ..Default::default()
+            },
+            parts: vec![SongPart {
+                name: "Part 1".to_string(),
+                is_name_from_file: false,
+                lines: vec![line],
+            }],
+            is_duet: false,
+            min_pitch: 12,
+            max_pitch: 12,
+            total_duration_ms: 8000.0,
+            warnings: Vec::new(),
+        };
+        app.shell.route = ScreenRoute::Sing {
+            song_id: app.active_song_id.clone(),
+            duet: false,
+            key_shift: 0,
+        };
+        app.sing.still = false;
+        app.sing.playing = true;
+        app.sing.paused_menu = false;
+        app.sing.song_ms = 0.0;
+        let mut rt = Runtime::new(app, view, (1920.0, 1080.0), env);
+        rt.poll = Some(poll);
+        rt.core_mut().enable_motion_needs_cause();
+
+        let expected_fill = hexa("#2E2925", 0.92);
+        let expected_next_border = hex("#CFC7BC");
+        let expected_past_border = hex("#5E5750");
+        let close = |a: Color, b: Color| {
+            (a.r - b.r).abs() < 0.01
+                && (a.g - b.g).abs() < 0.01
+                && (a.b - b.b).abs() < 0.01
+                && (a.a - b.a).abs() < 0.01
+        };
+
+        // Advance past when Note 0 (500..1000 ms) scrolls off the left edge (now_x=456, pps=300
+        // => off-screen around song_ms ~ 2280 ms), while Note 1 (1800..2300 ms) is crossing the
+        // now-line and Note 2 (2600..3100 ms) is still upcoming.
+        let mut saw_scroll_off = false;
+        let mut saw_split = false;
+        for step in 0..160 {
+            rt.frame(1.0 / 60.0);
+            let pos = rt.state.sing.song_ms;
+            if pos >= 2200.0 && pos <= 2550.0 {
+                saw_scroll_off = true;
+                let els: Vec<_> = rt.elements().into_iter().filter(|e| !e.exiting).collect();
+                let by_key = |k: &str| els.iter().find(|e| e.key.as_deref() == Some(k));
+                // Check Note 1 and Note 2 fills never blink.
+                for key in ["n_0_1", "n_0_2"] {
+                    let cap = by_key(key).unwrap_or_else(|| panic!("missing {key} at pos={pos}"));
+                    assert!(
+                        close(cap.fill, expected_fill),
+                        "step {step} pos={pos:.1}ms: {key} fill blinked! {:?} (expected {:?})",
+                        cap.fill,
+                        expected_fill
+                    );
+                }
+                // Check Note 2's upcoming border stays bright ivory-gray.
+                let bn2 =
+                    by_key("bni_0_2").unwrap_or_else(|| panic!("missing bni_0_2 at pos={pos}"));
+                assert!(
+                    close(bn2.border_color.unwrap(), expected_next_border),
+                    "step {step} pos={pos:.1}ms: bni_0_2 border blinked! {:?} (expected {:?})",
+                    bn2.border_color,
+                    expected_next_border
+                );
+                // While Note 1 crosses the now-line, both its past and upcoming halves render.
+                if pos > 1900.0 && pos < 2250.0 {
+                    let bp1 = by_key("bpi_0_1").expect("past half of crossing note");
+                    let bn1 = by_key("bni_0_1").expect("upcoming half of crossing note");
+                    assert!(close(bp1.border_color.unwrap(), expected_past_border));
+                    assert!(close(bn1.border_color.unwrap(), expected_next_border));
+                    saw_split = true;
+                }
+            }
+        }
+        assert!(saw_scroll_off && saw_split);
+    }
 }
