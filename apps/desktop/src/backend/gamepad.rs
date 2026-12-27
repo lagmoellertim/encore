@@ -1,9 +1,13 @@
 use crate::backend::events::AppHandle;
 use crate::backend::events::EmitEvent;
+use crate::backend::stick::{ScrollStick, Stick, REPEAT_DELAY, REPEAT_EVERY};
+use crate::backend::trackpad::{PadNudgeEvent, PadSlideEvent, PadSwipeEvent, Trackpad};
+use parking_lot::Mutex;
 use sdl3_sys as sdl;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,6 +17,62 @@ const AXIS_PRESS_THRESHOLD: f32 = 0.5;
 const AXIS_RELEASE_THRESHOLD: f32 = 0.4;
 /// A press this soon after the same button's release is switch bounce: a person can't do it.
 const BUTTON_BOUNCE_WINDOW: Duration = Duration::from_millis(25);
+/// The thumb's offset on the trackpad, or the stick's, reaches the screen at most this often.
+const NUDGE_INTERVAL: Duration = Duration::from_millis(8);
+
+/// A held trigger jumps again this often: slowly enough to read the letters go by.
+const JUMP_EVERY: Duration = Duration::from_millis(180);
+
+/// What the trackpad makes the pad feel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Haptic {
+    /// The focus stepped.
+    Step,
+    /// A value ran into its end.
+    End,
+    /// The click went down...
+    Press,
+    /// ...and came back up.
+    Release,
+}
+
+impl Haptic {
+    /// On a Steam Controller: its own haptic (command, gain in dB), the ones Steam plays.
+    fn steam(self) -> (u8, i8) {
+        match self {
+            Haptic::Step => (STEAM_HAPTIC_TICK, -6),
+            Haptic::End => (STEAM_HAPTIC_CLICK, -3),
+            Haptic::Press => (STEAM_HAPTIC_CLICK, 0),
+            Haptic::Release => (STEAM_HAPTIC_CLICK, -9),
+        }
+    }
+
+    /// On any other pad: rumble (low motor, high motor, milliseconds).
+    fn rumble(self) -> (u16, u16, u32) {
+        match self {
+            Haptic::Step => (0, 0x1600, 10),
+            Haptic::End => (0x5000, 0x7000, 18),
+            Haptic::Press => (0x7000, 0x9000, 16),
+            Haptic::Release => (0, 0x4000, 8),
+        }
+    }
+}
+
+/// The Steam Controller's haptic commands (`haptic_type_t` in SDL's steam/controller_structs.h).
+const STEAM_HAPTIC_TICK: u8 = 1;
+const STEAM_HAPTIC_CLICK: u8 = 2;
+/// Its sides: the left stick and trackpad are on the left, the other trackpad on the right (0x03 is both).
+const STEAM_HAPTIC_LEFT: u8 = 0x01;
+const STEAM_HAPTIC_RIGHT: u8 = 0x02;
+/// The output report that plays one of its haptics (`ID_OUT_REPORT_HAPTIC_COMMAND`).
+const STEAM_HAPTIC_COMMAND_REPORT: u8 = 0x82;
+
+/// The output report that plays one of the new Steam Controller's haptics: report ID, then a
+/// `MsgHapticCommand` (side, command, gain in dB). SDL's notes: "Triton and derivatives utilize
+/// output reports for haptic commands".
+fn steam_haptic_report(side: u8, command: u8, gain_db: i8) -> [u8; 4] {
+    [STEAM_HAPTIC_COMMAND_REPORT, side, command, gain_db as u8]
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +107,8 @@ pub enum PadButton {
     Right,
     RStickUp,
     RStickDown,
+    /// A click of the trackpad, anywhere on it: selects, as on a TV remote.
+    TouchpadClick,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -63,6 +125,8 @@ pub enum PadFamily {
 pub struct PadInputEvent {
     pub button: PadButton,
     pub pressed: bool,
+    /// It is still held down from an earlier press.
+    pub repeat: bool,
     pub value: f32,
     /// Family of the pad that sent this, because glyphs follow the last pad used. `pad_devices`
     /// doesn't tell which that was.
@@ -207,39 +271,123 @@ fn normalize_axis(value: i16) -> f32 {
     (value as f32 / 32767.0).clamp(-1.0, 1.0)
 }
 
+/// What a held D-pad or trigger does again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Again {
+    Press(PadButton),
+    /// Two directions at once: to the right and down, and whether up or down was pressed last.
+    Diagonal([i32; 2], bool),
+}
+
+/// The D-pad and the triggers: directions or a jump that are held down go on.
+#[derive(Default)]
+struct HeldDirection {
+    /// Oldest first: at most one direction across and one up or down, or a trigger.
+    held: Vec<PadButton>,
+    next: Option<Instant>,
+}
+
+impl HeldDirection {
+    fn update(&mut self, button: PadButton, pressed: bool, now: Instant) {
+        use PadButton::{Down, Left, Lt, Right, Rt, Up};
+        let upright = |b: PadButton| matches!(b, Up | Down);
+        let direction = |b: PadButton| matches!(b, Up | Down | Left | Right);
+        if !pressed {
+            self.held.retain(|b| *b != button);
+            // Thumbs let go of a diagonal one by one: the other isn't a step yet
+            self.next = self.next.map(|next| next.max(now + REPEAT_EVERY));
+        } else if direction(button) || matches!(button, Lt | Rt) {
+            self.held
+                .retain(|b| direction(button) && direction(*b) && upright(*b) != upright(button));
+            self.held.push(button);
+            self.next = Some(now + REPEAT_DELAY);
+        } else {
+            // Another button may lead elsewhere
+            self.held.clear();
+        }
+    }
+
+    fn tick(&mut self, now: Instant) -> Option<Again> {
+        use PadButton::{Down, Left, Lt, Right, Rt, Up};
+        let last = *self.held.last()?;
+        if self.next.is_some_and(|next| now < next) {
+            return None;
+        }
+        let every = match last {
+            Lt | Rt => JUMP_EVERY,
+            _ => REPEAT_EVERY,
+        };
+        self.next = Some(now + every);
+        if self.held.len() < 2 {
+            return Some(Again::Press(last));
+        }
+        let way = |back: PadButton, on: PadButton| {
+            i32::from(self.held.contains(&on)) - i32::from(self.held.contains(&back))
+        };
+        Some(Again::Diagonal(
+            [way(Left, Right), way(Up, Down)],
+            matches!(last, Up | Down),
+        ))
+    }
+}
+
 #[derive(Default)]
 struct PadState {
     buttons: ButtonEdges,
-    left_x_pos: bool,
-    left_x_neg: bool,
-    left_y_pos: bool,
-    left_y_neg: bool,
-    right_y_pos: bool,
-    right_y_neg: bool,
+    direction: HeldDirection,
+    stick: Stick,
+    scroll: ScrollStick,
     left_trigger: bool,
     right_trigger: bool,
+    /// The left and the right one; a single one counts as the right.
+    trackpads: [Trackpad; 2],
+    /// Which of them moved or was clicked last.
+    trackpad_used: usize,
+    /// While a value is slid: which trackpad the thumb is on and where it was, and how far it went since that was sent.
+    slide_from: Option<(usize, f32)>,
+    slid: f32,
+    slid_at: Option<Instant>,
+    /// When a trackpad stepped, until the screen has told what became of it.
+    swiped_at: Option<Instant>,
+    /// The offset of the trackpad or the stick last sent, and when, so it's sent only when it changes.
+    sent_nudge: Option<[f32; 2]>,
+    sent_nudge_at: Option<Instant>,
 }
 
-/// Emits a stick direction when it crosses its threshold. `magnitude` is how far the stick is
-/// pushed in that direction, so it's negative when pushed the other way.
-fn emit_stick_edge(
-    app: &AppHandle,
-    was_pressed: &mut bool,
-    magnitude: f32,
-    button: PadButton,
-    family: PadFamily,
-) {
-    let pressed = axis_is_pressed(*was_pressed, magnitude);
-    if pressed != *was_pressed {
-        *was_pressed = pressed;
-        let _ = (PadInputEvent {
-            button,
-            pressed,
-            value: if pressed { magnitude } else { 0.0 },
-            family,
-        })
-        .emit(app);
-    }
+/// What became of a step of the trackpad or the left stick, which only the screen knows.
+#[derive(Debug, Clone, Copy)]
+pub struct StepDone {
+    /// It was the stick's.
+    pub stick: bool,
+    /// Nothing comes after the item that has the focus.
+    pub nowhere: bool,
+    /// The pad ticks for it.
+    pub felt: bool,
+    /// A value ran into its end: the pad bumps instead.
+    pub end: bool,
+}
+
+/// The last one, until the gamepad thread takes it.
+static STEP_DONE: Mutex<Option<StepDone>> = Mutex::new(None);
+/// The screen tells within a frame or two. Until then the trackpad's offset waits: it would stand the item up.
+const STEP_DONE_WAIT: Duration = Duration::from_millis(80);
+
+/// Set by the screen while a song is sung: thumbs brush over the trackpads then.
+static TRACKPADS_OFF: AtomicBool = AtomicBool::new(false);
+
+pub fn trackpads_off(off: bool) {
+    TRACKPADS_OFF.store(off, Ordering::Relaxed);
+}
+
+/// Set by the screen while a value is adjusted that the trackpad slides instead of stepping.
+static TRACKPADS_SLIDE: AtomicBool = AtomicBool::new(false);
+
+pub fn trackpads_slide(slide: bool) {
+    TRACKPADS_SLIDE.store(slide, Ordering::Relaxed);
+}
+
+pub fn step_done(done: StepDone) {
+    *STEP_DONE.lock() = Some(done);
 }
 
 /// Reads the gamepads for as long as Encore runs.
@@ -261,7 +409,35 @@ struct OpenPad {
     /// Steam Input's virtual pad. Under Steam the real pad is read too, for its touchpads and
     /// gyro; the virtual one then only counts while no real pad of its type is open.
     steam_virtual: bool,
+    /// How many touchpads it has.
+    touchpads: i32,
+    /// A Steam Controller with two trackpads, opened again as a HID device to play its own
+    /// haptics (see `haptic`). Null for other pads, or when that open failed.
+    steam_hid: *mut sdl::hidapi::SDL_hid_device,
     state: PadState,
+}
+
+impl OpenPad {
+    /// Which of its trackpads a touchpad is: SDL numbers a Steam Controller's left 0, right 1.
+    fn trackpad_of(&self, touchpad: i32) -> Option<usize> {
+        match (self.touchpads, touchpad) {
+            (1, 0) => Some(1),
+            (2.., 0 | 1) => Some(touchpad as usize),
+            _ => None,
+        }
+    }
+
+    /// Which of its trackpads a button is the click of. SDL maps the click of a PlayStation touchpad, and of a Steam
+    /// Controller's left pad, to TOUCHPAD; the click of the Steam Controller's right pad to MISC2.
+    fn trackpad_clicked(&self, button: u8) -> Option<usize> {
+        use sdl::gamepad::{SDL_GamepadButton as B, SDL_GamepadType as T};
+        match (self.touchpads, B(button as std::ffi::c_int)) {
+            (1, B::TOUCHPAD) => Some(1),
+            (2.., B::TOUCHPAD) if self.pad_type == T::STEAM => Some(0),
+            (2.., B::MISC2) if self.pad_type == T::STEAM => Some(1),
+            _ => None,
+        }
+    }
 }
 
 /// Whether a pad's input is used: a Steam virtual pad is shadowed by a real pad of its type.
@@ -285,6 +461,83 @@ fn sdl_error() -> String {
         .into_owned()
 }
 
+/// Lets the pad feel a trackpad step or click: a Steam Controller plays its own tick and click,
+/// as under Steam; other pads rumble briefly. Pads without either ignore it.
+fn haptic(pad: &mut OpenPad, haptic: Haptic) {
+    let side = steam_haptic_side(pad.state.trackpad_used);
+    haptic_on(pad, side, haptic);
+}
+
+fn haptic_on(pad: &mut OpenPad, side: u8, haptic: Haptic) {
+    if pad.handle.is_null() || steam_haptic(pad, side, haptic) {
+        return;
+    }
+    let (low, high, ms) = haptic.rumble();
+    // SAFETY: the handle is an open gamepad, used on the thread that opened it.
+    unsafe { sdl::gamepad::SDL_RumbleGamepad(pad.handle, low, high, ms) };
+}
+
+/// Plays a Steam Controller's own haptic. False for other pads, or when that failed.
+fn steam_haptic(pad: &mut OpenPad, side: u8, haptic: Haptic) -> bool {
+    if pad.steam_hid.is_null() {
+        return false;
+    }
+    let (command, gain) = haptic.steam();
+    let report = steam_haptic_report(side, command, gain);
+    // SAFETY: steam_hid is an open SDL HID device, used on the thread that opened it; the
+    // report outlives the call.
+    let written =
+        unsafe { sdl::hidapi::SDL_hid_write(pad.steam_hid, report.as_ptr(), report.len()) };
+    if written == report.len() as std::ffi::c_int {
+        return true;
+    }
+    tracing::warn!(error = %sdl_error(), "Steam Controller haptics failed; rumbling instead");
+    close_steam_hid(pad);
+    false
+}
+
+/// Which side plays the trackpad's haptics on a Steam Controller. Debug builds read ENCORE_HAPTIC_SIDE (1 left,
+/// 2 right, 3 both) to try them out.
+fn steam_haptic_side(trackpad: usize) -> u8 {
+    #[cfg(debug_assertions)]
+    if let Some(side) = std::env::var("ENCORE_HAPTIC_SIDE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return side;
+    }
+    [STEAM_HAPTIC_LEFT, STEAM_HAPTIC_RIGHT][trackpad]
+}
+
+/// Opens the Steam Controller's HID device a second time, for the haptic output reports SDL has
+/// no call for. Null when it can't (another program may hold the device).
+fn open_steam_hid(handle: *mut sdl::gamepad::SDL_Gamepad) -> *mut sdl::hidapi::SDL_hid_device {
+    // SAFETY: called on the gamepad thread with an open gamepad; SDL owns the path string.
+    unsafe {
+        let path = sdl::gamepad::SDL_GetGamepadPath(handle);
+        if path.is_null() {
+            tracing::info!("Steam Controller has no HID path; its haptics fall back to rumble");
+            return std::ptr::null_mut();
+        }
+        let device = sdl::hidapi::SDL_hid_open_path(path);
+        let path = CStr::from_ptr(path).to_string_lossy();
+        if device.is_null() {
+            tracing::warn!(%path, error = %sdl_error(), "couldn't open the Steam Controller for haptics; rumbling instead");
+        } else {
+            tracing::info!(%path, "Steam Controller haptics ready");
+        }
+        device
+    }
+}
+
+fn close_steam_hid(pad: &mut OpenPad) {
+    if !pad.steam_hid.is_null() {
+        // SAFETY: opened by SDL_hid_open_path and closed once, here.
+        unsafe { sdl::hidapi::SDL_hid_close(pad.steam_hid) };
+        pad.steam_hid = std::ptr::null_mut();
+    }
+}
+
 fn open_pad(id: sdl::joystick::SDL_JoystickID) -> Option<OpenPad> {
     use sdl::gamepad::*;
     // SAFETY: called on the thread that initialised SDL; the handle is checked before use.
@@ -306,7 +559,8 @@ fn open_pad(id: sdl::joystick::SDL_JoystickID) -> Option<OpenPad> {
         let real_type = SDL_GetRealGamepadType(handle);
         let family = family_from_sdl_type(pad_type, (vendor != 0).then_some(vendor), &name);
 
-        // What SDL can reach on this pad, for support logs. Encore uses none of it yet.
+        let touchpads = SDL_GetNumGamepadTouchpads(handle);
+        // What SDL can reach on this pad, for support logs.
         let steam_handle = SDL_GetGamepadSteamHandle(handle);
         let props = SDL_GetGamepadProperties(handle);
         let cap = |key| sdl::properties::SDL_GetBooleanProperty(props, key, false);
@@ -318,7 +572,7 @@ fn open_pad(id: sdl::joystick::SDL_JoystickID) -> Option<OpenPad> {
             pad_type = pad_type.0,
             real_type = real_type.0,
             ?family,
-            touchpads = SDL_GetNumGamepadTouchpads(handle),
+            touchpads,
             gyro = SDL_GamepadHasSensor(handle, sdl::sensor::SDL_SENSOR_GYRO),
             accel = SDL_GamepadHasSensor(handle, sdl::sensor::SDL_SENSOR_ACCEL),
             rumble = cap(SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN),
@@ -334,6 +588,12 @@ fn open_pad(id: sdl::joystick::SDL_JoystickID) -> Option<OpenPad> {
             family,
             pad_type,
             steam_virtual: steam_handle != 0,
+            touchpads,
+            steam_hid: if pad_type == SDL_GamepadType::STEAM && touchpads == 2 {
+                open_steam_hid(handle)
+            } else {
+                std::ptr::null_mut()
+            },
             state: PadState::default(),
         })
     }
@@ -398,6 +658,8 @@ fn run_gamepad_loop(app: AppHandle) {
     let is_headless = crate::window::is_headless();
     let mut pads: HashMap<sdl::joystick::SDL_JoystickID, OpenPad> = HashMap::new();
     let mut first_pass = true;
+    // The pad that stepped last
+    let mut stepped = None;
 
     loop {
         let mut devices_changed = first_pass;
@@ -422,7 +684,18 @@ fn run_gamepad_loop(app: AppHandle) {
                 }
                 SDL_EventType::GAMEPAD_REMOVED => {
                     let id = unsafe { event.gdevice.which };
-                    if let Some(pad) = pads.remove(&id) {
+                    if let Some(mut pad) = pads.remove(&id) {
+                        close_steam_hid(&mut pad);
+                        if pad.state.sent_nudge.is_some() {
+                            // Nobody holds it any more
+                            let _ = (PadNudgeEvent {
+                                x: 0.0,
+                                y: 0.0,
+                                touching: false,
+                                stick: false,
+                            })
+                            .emit(&app);
+                        }
                         // SAFETY: the handle was opened by SDL_OpenGamepad and is closed once.
                         unsafe { sdl::gamepad::SDL_CloseGamepad(pad.handle) };
                         devices_changed = true;
@@ -434,13 +707,49 @@ fn run_gamepad_loop(app: AppHandle) {
                     let Some(pad) = pads.get_mut(&b.which) else {
                         continue;
                     };
+                    if let Some(k) = pad.trackpad_clicked(b.button) {
+                        // One click at a time
+                        if b.down && pad.state.trackpads[1 - k].clicking() {
+                            continue;
+                        }
+                        if let Some((button, pressed)) = pad.state.trackpads[k].click(b.down) {
+                            pad.state.trackpad_used = k;
+                            if focused && active && !TRACKPADS_OFF.load(Ordering::Relaxed) {
+                                haptic(
+                                    pad,
+                                    if pressed {
+                                        Haptic::Press
+                                    } else {
+                                        Haptic::Release
+                                    },
+                                );
+                                let _ = (PadInputEvent {
+                                    button,
+                                    pressed,
+                                    repeat: false,
+                                    value: if pressed { 1.0 } else { 0.0 },
+                                    family: pad.family,
+                                })
+                                .emit(&app);
+                            }
+                        }
+                        continue;
+                    }
                     if let Some(button) = map_sdl_button(b.button) {
+                        // It may take the focus elsewhere
+                        pad.state.trackpads.iter_mut().for_each(Trackpad::went_on);
                         // Track while unfocused too, or a release we missed would swallow the next press.
                         let changed = pad.state.buttons.update(button, b.down, Instant::now());
+                        if changed {
+                            let now = Instant::now();
+                            pad.state.direction.update(button, b.down, now);
+                            stepped = Some(b.which);
+                        }
                         if changed && focused && active {
                             let _ = (PadInputEvent {
                                 button,
                                 pressed: b.down,
+                                repeat: false,
                                 value: if b.down { 1.0 } else { 0.0 },
                                 family: pad.family,
                             })
@@ -448,92 +757,296 @@ fn run_gamepad_loop(app: AppHandle) {
                         }
                     }
                 }
-                SDL_EventType::GAMEPAD_AXIS_MOTION if focused => {
-                    let a = unsafe { event.gaxis };
-                    if !pad_is_active(&pads, a.which) {
+                SDL_EventType::GAMEPAD_TOUCHPAD_DOWN
+                | SDL_EventType::GAMEPAD_TOUCHPAD_MOTION
+                | SDL_EventType::GAMEPAD_TOUCHPAD_UP => {
+                    let t = unsafe { event.gtouchpad };
+                    let active = pad_is_active(&pads, t.which);
+                    let Some(pad) = pads.get_mut(&t.which) else {
+                        continue;
+                    };
+                    let Some(k) = pad.trackpad_of(t.touchpad).filter(|_| t.finger == 0) else {
+                        continue;
+                    };
+                    let down = kind != SDL_EventType::GAMEPAD_TOUCHPAD_UP;
+                    if pad.state.trackpads[1 - k].clicking() {
+                        // The other thumb only holds the pad while this one clicks
+                        if !down {
+                            pad.state.trackpads[k].lift();
+                        }
                         continue;
                     }
+                    if TRACKPADS_SLIDE.load(Ordering::Relaxed) {
+                        let state = &mut pad.state;
+                        if down {
+                            state.trackpads[k].slide([t.x, t.y], Instant::now());
+                            match state.slide_from {
+                                Some((on, x)) if on == k => state.slid += t.x - x,
+                                // The other thumb is at it
+                                Some(_) => continue,
+                                None if focused && active => {
+                                    // A new touch stops what still coasts
+                                    let _ = (PadSlideEvent {
+                                        dx: 0.0,
+                                        touching: true,
+                                        speed: 0.0,
+                                        family: pad.family,
+                                    })
+                                    .emit(&app);
+                                }
+                                None => {}
+                            }
+                            state.trackpad_used = k;
+                            state.slide_from = Some((k, t.x));
+                        } else {
+                            let speed = state.trackpads[k].slide_off(Instant::now());
+                            if state.slide_from.is_some_and(|(on, _)| on == k) {
+                                state.slide_from = None;
+                                if focused && active {
+                                    let _ = (PadSlideEvent {
+                                        dx: std::mem::take(&mut state.slid),
+                                        touching: false,
+                                        speed,
+                                        family: pad.family,
+                                    })
+                                    .emit(&app);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    pad.state.slide_from = None;
+                    pad.state.slid = 0.0;
+                    let trackpads = &mut pad.state.trackpads;
+                    let new = down && trackpads[k].nudge().is_none();
+                    let [dx, dy] = trackpads[k].touch(down, [t.x, t.y], Instant::now());
+                    // The thumb that moved last counts. One that only rests trembles a little.
+                    if new || (dx, dy) != (0, 0) || down && trackpads[k].moves() {
+                        pad.state.trackpad_used = k;
+                    }
+                    if (dx, dy) != (0, 0) && focused && active {
+                        stepped = Some(t.which);
+                        pad.state.swiped_at = Some(Instant::now());
+                        let _ = (PadSwipeEvent {
+                            dx,
+                            dy,
+                            upright: pad.state.trackpads[pad.state.trackpad_used].upright(),
+                            stick: false,
+                            repeat: false,
+                            family: pad.family,
+                        })
+                        .emit(&app);
+                    }
+                }
+                SDL_EventType::GAMEPAD_AXIS_MOTION => {
+                    use sdl::gamepad::SDL_GamepadAxis as A;
+                    let a = unsafe { event.gaxis };
+                    let active = pad_is_active(&pads, a.which);
                     let Some(pad) = pads.get_mut(&a.which) else {
                         continue;
                     };
-                    let family = pad.family;
-                    let state = &mut pad.state;
+                    let axis = A(a.axis as std::ffi::c_int);
+                    // Followed while unfocused too, or one let go meanwhile would still be held. In SDL, positive is
+                    // right and down.
+                    if axis == A::RIGHTY {
+                        pad.state.scroll.moved(normalize_axis(a.value));
+                        continue;
+                    }
+                    if let A::LEFTX | A::LEFTY = axis {
+                        let down = usize::from(axis == A::LEFTY);
+                        pad.state.stick.moved(down, normalize_axis(a.value));
+                        continue;
+                    }
                     let val = normalize_axis(a.value);
-                    use sdl::gamepad::SDL_GamepadAxis as A;
-                    match A(a.axis as std::ffi::c_int) {
-                        A::LEFTX => {
-                            emit_stick_edge(
-                                &app,
-                                &mut state.left_x_pos,
-                                val,
-                                PadButton::Right,
-                                family,
-                            );
-                            emit_stick_edge(
-                                &app,
-                                &mut state.left_x_neg,
-                                -val,
-                                PadButton::Left,
-                                family,
-                            );
-                        }
-                        A::LEFTY => {
-                            // In SDL, positive is Down
-                            emit_stick_edge(
-                                &app,
-                                &mut state.left_y_pos,
-                                -val,
-                                PadButton::Up,
-                                family,
-                            );
-                            emit_stick_edge(
-                                &app,
-                                &mut state.left_y_neg,
-                                val,
-                                PadButton::Down,
-                                family,
-                            );
-                        }
-                        A::RIGHTY => {
-                            // Right stick up / down (for fast scrolling)
-                            emit_stick_edge(
-                                &app,
-                                &mut state.right_y_pos,
-                                -val,
-                                PadButton::RStickUp,
-                                family,
-                            );
-                            emit_stick_edge(
-                                &app,
-                                &mut state.right_y_neg,
-                                val,
-                                PadButton::RStickDown,
-                                family,
-                            );
-                        }
-                        // Triggers are axes in SDL; they become presses past the same thresholds.
-                        A::LEFT_TRIGGER => {
-                            emit_stick_edge(
-                                &app,
-                                &mut state.left_trigger,
-                                val,
-                                PadButton::Lt,
-                                family,
-                            );
-                        }
-                        A::RIGHT_TRIGGER => {
-                            emit_stick_edge(
-                                &app,
-                                &mut state.right_trigger,
-                                val,
-                                PadButton::Rt,
-                                family,
-                            );
-                        }
-                        _ => {}
+                    // Triggers are axes in SDL; they become presses past the same thresholds.
+                    let (was, button) = match axis {
+                        A::LEFT_TRIGGER => (&mut pad.state.left_trigger, PadButton::Lt),
+                        A::RIGHT_TRIGGER => (&mut pad.state.right_trigger, PadButton::Rt),
+                        _ => continue,
+                    };
+                    let pressed = axis_is_pressed(*was, val);
+                    if pressed == *was {
+                        continue;
+                    }
+                    *was = pressed;
+                    pad.state.direction.update(button, pressed, Instant::now());
+                    if focused && active {
+                        let _ = (PadInputEvent {
+                            button,
+                            pressed,
+                            repeat: false,
+                            value: if pressed { val } else { 0.0 },
+                            family: pad.family,
+                        })
+                        .emit(&app);
                     }
                 }
                 _ => {}
+            }
+        }
+
+        let done = STEP_DONE.lock().take();
+        if let Some((done, pad)) = done.zip(stepped.and_then(|id| pads.get_mut(&id))) {
+            if done.end {
+                let left = steam_haptic_side(0);
+                let side = if done.stick {
+                    left
+                } else {
+                    steam_haptic_side(pad.state.trackpad_used)
+                };
+                haptic_on(pad, side, Haptic::End);
+            } else if done.felt && done.stick {
+                // Other pads don't rumble for it: a stick can be felt anyway.
+                steam_haptic(pad, STEAM_HAPTIC_LEFT, Haptic::Step);
+            } else if done.felt {
+                haptic(pad, Haptic::Step);
+            }
+            if !done.nowhere {
+                pad.state.trackpads.iter_mut().for_each(Trackpad::went_on);
+            } else if !done.stick {
+                pad.state.trackpads[pad.state.trackpad_used].went_nowhere();
+            }
+            pad.state.swiped_at = None;
+        }
+
+        // Flicks keep moving between finger reports, and so does a held stick.
+        let now = Instant::now();
+        let focused = is_headless || crate::window::is_focused();
+        for (id, active) in pads
+            .keys()
+            .map(|id| (*id, pad_is_active(&pads, *id)))
+            .collect::<Vec<_>>()
+        {
+            let Some(pad) = pads.get_mut(&id) else {
+                continue;
+            };
+            let again = pad.state.direction.tick(now);
+            match again.filter(|_| focused && active) {
+                Some(Again::Press(button)) => {
+                    stepped = Some(id);
+                    let _ = (PadInputEvent {
+                        button,
+                        pressed: true,
+                        repeat: true,
+                        value: 1.0,
+                        family: pad.family,
+                    })
+                    .emit(&app);
+                }
+                Some(Again::Diagonal([dx, dy], upright)) => {
+                    stepped = Some(id);
+                    let _ = (PadSwipeEvent {
+                        dx,
+                        dy,
+                        upright,
+                        stick: true,
+                        repeat: true,
+                        family: pad.family,
+                    })
+                    .emit(&app);
+                }
+                None => {}
+            }
+
+            // Taking the other trackpad stops a flick on this one
+            let [dx, dy] = pad.state.trackpads[pad.state.trackpad_used].tick(now);
+            let scroll = pad.state.scroll.tick(now);
+            if let Some((down, repeat)) = scroll.filter(|_| focused && active) {
+                let _ = (PadInputEvent {
+                    button: if down {
+                        PadButton::RStickDown
+                    } else {
+                        PadButton::RStickUp
+                    },
+                    pressed: true,
+                    repeat,
+                    value: 1.0,
+                    family: pad.family,
+                })
+                .emit(&app);
+            }
+            if (dx, dy) != (0, 0) && focused && active {
+                stepped = Some(id);
+                pad.state.swiped_at = Some(now);
+                let _ = (PadSwipeEvent {
+                    dx,
+                    dy,
+                    upright: pad.state.trackpads[pad.state.trackpad_used].upright(),
+                    stick: false,
+                    repeat: false,
+                    family: pad.family,
+                })
+                .emit(&app);
+            }
+
+            // While a trackpad is pressed, the thumb on the stick only holds the pad.
+            let clicking = pad.state.trackpads.iter().any(Trackpad::clicking);
+            let step = pad.state.stick.tick(now).filter(|_| !clicking);
+            if let Some(step) = step.filter(|_| focused && active) {
+                stepped = Some(id);
+                let [dx, dy] = step.to;
+                let _ = (PadSwipeEvent {
+                    dx,
+                    dy,
+                    upright: step.upright,
+                    stick: true,
+                    repeat: step.repeat,
+                    family: pad.family,
+                })
+                .emit(&app);
+                // Until now the screen may not have listened to how far the stick is pushed.
+                pad.state.sent_nudge = None;
+            }
+
+            let slides = TRACKPADS_SLIDE.load(Ordering::Relaxed);
+            let state = &mut pad.state;
+            let due = state
+                .slid_at
+                .is_none_or(|at| now.duration_since(at) >= NUDGE_INTERVAL);
+            if slides && due && state.slid != 0.0 {
+                let dx = std::mem::take(&mut state.slid);
+                state.slid_at = Some(now);
+                if focused && active && !clicking {
+                    stepped = Some(id);
+                    let _ = (PadSlideEvent {
+                        dx,
+                        touching: true,
+                        speed: 0.0,
+                        family: pad.family,
+                    })
+                    .emit(&app);
+                }
+            }
+            // Before the trackpad's: the other thumb may just lie there.
+            let pushed = state.stick.nudge().filter(|_| !clicking);
+            let nudge = pushed.or_else(|| {
+                let used = state.trackpads[state.trackpad_used].nudge();
+                used.or_else(|| state.trackpads[1 - state.trackpad_used].nudge())
+                    .filter(|_| !clicking && !slides)
+            });
+            let changed = match (nudge, state.sent_nudge) {
+                (Some(a), Some(b)) => (a[0] - b[0]).abs() > 0.01 || (a[1] - b[1]).abs() > 0.01,
+                (None, None) => false,
+                _ => true,
+            };
+            let due = state
+                .sent_nudge_at
+                .is_none_or(|at| now.duration_since(at) >= NUDGE_INTERVAL)
+                || nudge.is_none() != state.sent_nudge.is_none();
+            let waits = state
+                .swiped_at
+                .is_some_and(|at| now.duration_since(at) < STEP_DONE_WAIT);
+            if changed && due && !waits && focused && active {
+                let [x, y] = nudge.unwrap_or([0.0, 0.0]);
+                let _ = (PadNudgeEvent {
+                    x,
+                    y,
+                    touching: nudge.is_some(),
+                    stick: pushed.is_some(),
+                })
+                .emit(&app);
+                state.sent_nudge = nudge;
+                state.sent_nudge_at = Some(now);
             }
         }
 
@@ -591,6 +1104,45 @@ mod tests {
     }
 
     #[test]
+    fn test_a_held_direction_repeats_until_let_go() {
+        use Again::{Diagonal, Press};
+        use PadButton::{Down, Left, Right, Rt, South, Up};
+        let t = Instant::now();
+        let ms = |ms: u64| t + Duration::from_millis(ms);
+        let steps = |held: &mut HeldDirection, from: u64, to: u64| {
+            (from..to)
+                .step_by(4)
+                .filter_map(|at| held.tick(ms(at)).map(|again| (at, again)))
+                .collect::<Vec<_>>()
+        };
+        let mut held = HeldDirection::default();
+        held.update(Right, true, t);
+        let on = [320, 432, 544].map(|at| (at, Press(Right)));
+        assert_eq!(steps(&mut held, 0, 600), on);
+        // Down as well: diagonally
+        held.update(Down, true, ms(600));
+        assert_eq!(steps(&mut held, 600, 1000), [(920, Diagonal([1, 1], true))]);
+        // The thumb leaves them one after the other
+        held.update(Right, false, ms(1000));
+        assert!(steps(&mut held, 1000, 1100).is_empty());
+        assert_eq!(steps(&mut held, 1100, 1120), [(1112, Press(Down))]);
+        held.update(Up, true, ms(1120));
+        held.update(Left, true, ms(1120));
+        assert_eq!(steps(&mut held, 1120, 1500)[0].1, Diagonal([-1, -1], false));
+        held.update(Up, false, ms(1500));
+        held.update(Left, false, ms(1500));
+        assert!(steps(&mut held, 1500, 2500).is_empty());
+
+        let mut held = HeldDirection::default();
+        held.update(Rt, true, t);
+        let on = [320, 500, 680].map(|at| (at, Press(Rt)));
+        assert_eq!(steps(&mut held, 0, 700), on);
+        held.update(Left, true, t);
+        held.update(South, true, t);
+        assert!(steps(&mut held, 700, 1700).is_empty());
+    }
+
+    #[test]
     fn test_axis_near_threshold_does_not_flicker() {
         let mut pressed = false;
         let mut edges = 0;
@@ -644,8 +1196,37 @@ mod tests {
             family: PadFamily::Generic,
             pad_type,
             steam_virtual,
+            touchpads: 0,
+            steam_hid: std::ptr::null_mut(),
             state: PadState::default(),
         }
+    }
+
+    #[test]
+    fn test_both_trackpads_of_a_steam_controller_and_the_one_of_a_playstation_pad() {
+        use sdl::gamepad::{SDL_GamepadButton as B, SDL_GamepadType as T};
+        let (left, right) = (B::TOUCHPAD.0 as u8, B::MISC2.0 as u8);
+        let mut steam = test_pad(T::STEAM, false);
+        steam.touchpads = 2;
+        assert_eq!([0, 1].map(|t| steam.trackpad_of(t)), [Some(0), Some(1)]);
+        let clicks = [left, right].map(|b| steam.trackpad_clicked(b));
+        assert_eq!(clicks, [Some(0), Some(1)]);
+        let mut ps4 = test_pad(T::PS4, false);
+        ps4.touchpads = 1;
+        assert_eq!([0, 1].map(|t| ps4.trackpad_of(t)), [Some(1), None]);
+        let clicks = [left, right].map(|b| ps4.trackpad_clicked(b));
+        assert_eq!(clicks, [Some(1), None]);
+        let xbox = test_pad(T::XBOXONE, false);
+        assert_eq!(
+            (xbox.trackpad_of(0), xbox.trackpad_clicked(left)),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn test_steam_haptic_report_layout() {
+        let report = steam_haptic_report(STEAM_HAPTIC_RIGHT, STEAM_HAPTIC_CLICK, -9);
+        assert_eq!(report, [0x82, 0x02, 2, (-9i8) as u8]);
     }
 
     #[test]

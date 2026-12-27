@@ -8,7 +8,9 @@ use crate::backend::LibrarySongItem;
 use crate::commands::stems;
 use crate::design::assets::AssetBank;
 use crate::design::emojis;
-use crate::design::kit::{emoji, glyph_el, hint_el, icon, mic_glyph, slider_track, GlyphKind};
+use crate::design::kit::{
+    emoji, glyph_el, hint_el, icon, mic_glyph, next_value, slider_track, GlyphKind, STEP,
+};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
@@ -29,7 +31,6 @@ use encore_store::StemsMode;
 use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape, SurfaceFit};
 
 const KEY_RANGE: i32 = 6;
-const VOCAL_STEP: i32 = 10;
 const LEVELS: [&str; 3] = ["Easy", "Normal", "Hard"];
 
 fn level_of(d: Difficulty) -> usize {
@@ -314,6 +315,24 @@ fn set_key(app: &mut EncoreApp, k: i32) {
         if app.get_ready.preview_playing {
             app.backend.preview_set_key(next);
         }
+    }
+}
+
+/// The slider being adjusted: its value.
+pub fn slider_now(app: &EncoreApp) -> Option<i32> {
+    match app.get_ready.adjusting?.0 {
+        Adjust::Vocals => Some(app.get_ready.guide_vocal_pct),
+        Adjust::Singers => Some(app.get_ready.singers_pct),
+        Adjust::Key => None,
+    }
+}
+
+/// Takes it to `v`.
+pub fn slide_to(app: &mut EncoreApp, v: i32) {
+    match app.get_ready.adjusting {
+        Some((Adjust::Vocals, _)) => set_vocals(app, v),
+        Some((Adjust::Singers, _)) => set_singers(app, v),
+        _ => {}
     }
 }
 
@@ -729,10 +748,13 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
                 }
                 match a {
                     Adjust::Key => set_key(app, app.get_ready.key_shift + d),
-                    Adjust::Vocals => {
-                        set_vocals(app, app.get_ready.guide_vocal_pct + d * VOCAL_STEP)
+                    Adjust::Vocals => set_vocals(
+                        app,
+                        next_value(app.get_ready.guide_vocal_pct, d, app.stride),
+                    ),
+                    Adjust::Singers => {
+                        set_singers(app, next_value(app.get_ready.singers_pct, d, app.stride))
                     }
-                    Adjust::Singers => set_singers(app, app.get_ready.singers_pct + d * VOCAL_STEP),
                 }
                 return;
             }
@@ -1131,13 +1153,13 @@ fn stepper(m: StageMetrics, v: i32, adjusting: bool) -> El {
             .radius(R_PILL)
             .outline(m.px(3.0), m.px(1.0), tokens::ink());
     }
-    motion::bumping(m, s, adjusting)
+    motion::bumping(m, s, adjusting, [v <= -KEY_RANGE, v >= KEY_RANGE])
 }
 
 fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
     let set = move |a: &mut EncoreApp, d: i32| match which {
-        Adjust::Vocals => set_vocals(a, a.get_ready.guide_vocal_pct + d),
-        _ => set_singers(a, a.get_ready.singers_pct + d),
+        Adjust::Vocals => set_vocals(a, next_value(a.get_ready.guide_vocal_pct, d, STEP)),
+        _ => set_singers(a, next_value(a.get_ready.singers_pct, d, STEP)),
     };
     let id = match which {
         Adjust::Vocals => "gr_vocals",
@@ -1154,23 +1176,32 @@ fn slider(m: StageMetrics, v: i32, adjusting: bool, which: Adjust) -> El {
         .gap(m.px(8.0))
         .center_y()
         .child(step_btn(m, id, "−", v > 0, adjusting, move |a| {
-            set(a, -VOCAL_STEP)
+            set(a, -1)
         }))
-        .child(slider_track(
-            m,
-            100.0,
-            v as f32 / 100.0,
-            tokens::on_song_faint(),
-            ink,
-        ))
-        .child(step_btn(m, id, "+", v < 100, adjusting, move |a| {
-            set(a, VOCAL_STEP)
-        }))
+        .child(
+            slider_track(
+                m,
+                100.0,
+                v as f32 / 100.0,
+                adjusting,
+                tokens::on_song_faint(),
+                ink,
+                move |a, at| {
+                    let v = (at * 100.0).round() as i32;
+                    match which {
+                        Adjust::Vocals => set_vocals(a, v),
+                        _ => set_singers(a, v),
+                    }
+                },
+            )
+            .key(format!("{id}_track")),
+        )
+        .child(step_btn(m, id, "+", v < 100, adjusting, move |a| set(a, 1)))
         .child(value);
     if adjusting {
         s = s.radius(R_PILL).outline(m.px(3.0), m.px(1.0), ink);
     }
-    motion::bumping(m, s, adjusting)
+    motion::bumping(m, s, adjusting, [v <= 0, v >= 100])
 }
 
 fn card(
@@ -1238,9 +1269,7 @@ fn card(
         adj == Some(Adjust::Key),
         |a| {
             a.get_ready.focus = GrFocus::Key;
-            if a.get_ready.adjusting.map(|x| x.0) != Some(Adjust::Key) {
-                a.get_ready.adjusting = Some((Adjust::Key, a.get_ready.key_shift));
-            }
+            a.get_ready.adjusting = None;
         },
     ));
     if let (false, Some(split)) = (st.data.has_vocal_track, st.split) {
@@ -1270,7 +1299,7 @@ fn card(
             adj == Some(Adjust::Vocals),
             |a| {
                 a.get_ready.focus = GrFocus::Vocals;
-                a.get_ready.adjusting = Some((Adjust::Vocals, a.get_ready.guide_vocal_pct));
+                a.get_ready.adjusting = None;
             },
         ));
     }
@@ -1288,7 +1317,7 @@ fn card(
         adj == Some(Adjust::Singers),
         |a| {
             a.get_ready.focus = GrFocus::Singers;
-            a.get_ready.adjusting = Some((Adjust::Singers, a.get_ready.singers_pct));
+            a.get_ready.adjusting = None;
         },
     ));
     let on = st.preview_playing;

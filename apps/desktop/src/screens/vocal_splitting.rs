@@ -40,6 +40,18 @@ pub struct Vocal {
     suggest: Option<Suggest>,
 }
 
+impl Vocal {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let answer = self.suggest.as_ref().map(|s| s.primary);
+        format!("{} {} {answer:?}", self.key, self.adjusting.is_some())
+    }
+
+    pub fn adjusts(&self) -> bool {
+        self.adjusting.is_some()
+    }
+}
+
 /// `SuggestionDialog`.
 struct Suggest {
     model: String,
@@ -859,12 +871,12 @@ pub fn hover(app: &mut EncoreApp, i: usize) {
 /// A click on a row; on a value row it starts adjusting.
 pub fn press(app: &mut EncoreApp, i: usize) {
     focus(app, i);
-    let s = app.backend.settings.clone();
     let Some(v) = &mut app.settings_ui.vocal else {
         return;
     };
     if is_value(v.stage, &v.key) {
-        v.adjusting.get_or_insert(s);
+        // The mouse uses the arrows; only keys and pads have to get hold of the value first
+        v.adjusting = None;
     } else {
         act(app);
     }
@@ -1298,7 +1310,7 @@ pub fn view(m: StageMetrics, app: &EncoreApp, v: &Vocal) -> Drawn {
                     "mode",
                     Row::new(m, "Split automatically")
                         .sub("You can always split a song yourself on Get Ready")
-                        .control(picker(m, &names, mode_at, adj("mode"), idx("mode"))),
+                        .control(picker(m, &names, mode_at, false, adj("mode"), idx("mode"))),
                 )
             } else {
                 Row::new(m, "Split automatically")
@@ -1366,7 +1378,7 @@ pub fn view(m: StageMetrics, app: &EncoreApp, v: &Vocal) -> Drawn {
             let names: Vec<&str> = f.runs().into_iter().map(run_name).collect();
             let mut r = Row::new(m, "Run on").sub("What vocal splitting runs on");
             if !names.is_empty() {
-                r = r.control(picker(m, &names, f.run_at(), adj("run"), idx("run")));
+                r = r.control(picker(m, &names, f.run_at(), false, adj("run"), idx("run")));
             }
             out.push(put("run", r));
             if let Some(b) = f.fell_back() {
@@ -1387,7 +1399,7 @@ pub fn view(m: StageMetrics, app: &EncoreApp, v: &Vocal) -> Drawn {
                 "speed",
                 Row::new(m, "Speed")
                     .sub("How much of the computer vocal splitting may use")
-                    .control(picker(m, &names, at, adj("speed"), idx("speed"))),
+                    .control(picker(m, &names, at, false, adj("speed"), idx("speed"))),
             ));
             if f.active.is_some() {
                 let r = Row::new(m, "Test speed again")

@@ -161,19 +161,20 @@ fn a_toggles_knob_slides_across() {
 }
 
 #[test]
-fn a_cover_lifts_as_the_focus_comes_to_it() {
+fn the_ring_glides_to_the_cover_the_focus_goes_to() {
     for pad in [false, true] {
         let mut s = on(TabRoute::Library);
-        // The ring is around the focused cover
-        let cover = |s: &Screen| s.drawn("focus-ring:");
-        let first = cover(&s);
-        assert_eq!(first.scale, 1.025);
+        // The ring is around the focused cover, which is up
+        let ring = |s: &Screen| s.drawn("focus-ring:");
+        let first = ring(&s);
+        assert_eq!(first.scale, 1.07);
         press(&mut s, pad, Right, PadButton::Right);
-        assert!(cover(&s).rect[0] > first.rect[0] + 50.0);
-        let way = watch(&mut s, 12, |s| cover(s).scale);
+        let way = watch(&mut s, 12, |s| ring(s).rect[0]);
         s.settle();
-        between(&way, 1.0, 1.025);
-        assert_eq!(cover(&s).scale, 1.025);
+        let last = ring(&s);
+        assert!(last.rect[0] > first.rect[0] + 50.0);
+        between(&way, first.rect[0], last.rect[0]);
+        assert_eq!(last.scale, 1.07);
     }
 }
 

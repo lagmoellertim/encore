@@ -1,4 +1,5 @@
 pub mod about_cards;
+pub mod cover_lift;
 pub mod file_picker;
 pub mod finale;
 pub mod get_ready;

@@ -4,6 +4,7 @@ use encore_store::Settings;
 use rune::Waker;
 use std::sync::{Arc, Mutex};
 
+use crate::backend::trackpad::{PadNudgeEvent, PadSlideEvent, PadSwipeEvent};
 use crate::calibration::{
     LatencyCalibrationClickEvent, LatencyCalibrationClickPlayedEvent, LatencyCalibrationResultEvent,
 };
@@ -38,6 +39,9 @@ pub enum AppEvent {
     SettingsChanged(Settings),
     LibraryScanProgress(LibraryScanProgressEvent),
     PadInput(PadInputEvent),
+    PadSwipe(PadSwipeEvent),
+    PadNudge(PadNudgeEvent),
+    PadSlide(PadSlideEvent),
     PadDevices(PadDevicesEvent),
     PluginsChanged,
     StoreSourcesChanged(StoreSourcesChangedEvent),
@@ -133,6 +137,9 @@ impl_emit!(AudioOutputStateEvent, AppEvent::AudioOutputState);
 impl_emit!(Settings, AppEvent::SettingsChanged);
 impl_emit!(LibraryScanProgressEvent, AppEvent::LibraryScanProgress);
 impl_emit!(PadInputEvent, AppEvent::PadInput);
+impl_emit!(PadSwipeEvent, AppEvent::PadSwipe);
+impl_emit!(PadNudgeEvent, AppEvent::PadNudge);
+impl_emit!(PadSlideEvent, AppEvent::PadSlide);
 impl_emit!(PadDevicesEvent, AppEvent::PadDevices);
 impl_emit!(StoreSourcesChangedEvent, AppEvent::StoreSourcesChanged);
 impl_emit!(StoreCoversEvent, AppEvent::StoreCovers);

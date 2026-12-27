@@ -1,5 +1,7 @@
 use crate::app::EncoreApp;
+use crate::backend::events::AppEvent;
 use crate::backend::gamepad::{PadButton, PadFamily, PadInputEvent};
+use crate::backend::trackpad::{PadNudgeEvent, PadSwipeEvent};
 use crate::drive::{
     self,
     rune::{Drawn, Windowless},
@@ -100,17 +102,90 @@ impl Screen {
 
     fn press_pad(&mut self, family: PadFamily, button: PadButton) {
         for pressed in [true, false] {
-            let value = if pressed { 1.0 } else { 0.0 };
-            let ev = PadInputEvent {
-                button,
-                pressed,
-                value,
-                family,
-            };
-            let events = self.app().backend.events.clone();
-            events.emit(crate::backend::events::AppEvent::PadInput(ev));
-            self.frame(1.0 / 60.0);
+            self.pad_event(family, button, pressed);
         }
+    }
+
+    pub fn hold_pad(&mut self, button: PadButton) {
+        self.pad_event(PadFamily::Steam, button, true);
+        self.settle();
+    }
+
+    pub fn release_pad(&mut self, button: PadButton) {
+        self.pad_event(PadFamily::Steam, button, false);
+        self.settle();
+    }
+
+    fn pad_event(&mut self, family: PadFamily, button: PadButton, pressed: bool) {
+        self.event(AppEvent::PadInput(PadInputEvent {
+            button,
+            pressed,
+            repeat: false,
+            value: if pressed { 1.0 } else { 0.0 },
+            family,
+        }));
+    }
+
+    fn event(&mut self, event: AppEvent) {
+        self.app().backend.events.clone().emit(event);
+        self.frame(1.0 / 60.0);
+    }
+
+    /// Steps of a swipe on a pad's trackpad.
+    pub fn swipe(&mut self, dx: i32, dy: i32) {
+        let family = PadFamily::Steam;
+        self.event(AppEvent::PadSwipe(PadSwipeEvent {
+            dx,
+            dy,
+            upright: false,
+            stick: false,
+            repeat: false,
+            family,
+        }));
+        self.settle();
+    }
+
+    /// The left stick is pushed to the edge, or (`repeat`) held there. Tells whether the step is heard.
+    pub fn stick(&mut self, dx: i32, dy: i32, repeat: bool) -> bool {
+        let heard = self.app().swipe(&PadSwipeEvent {
+            dx,
+            dy,
+            upright: false,
+            stick: true,
+            repeat,
+            family: PadFamily::Xbox,
+        });
+        self.event(AppEvent::PadNudge(PadNudgeEvent {
+            x: dx as f32,
+            y: dy as f32,
+            touching: true,
+            stick: true,
+        }));
+        self.settle();
+        heard
+    }
+
+    /// The left stick is pushed so far toward the next step.
+    pub fn push(&mut self, x: f32, y: f32) {
+        self.event(AppEvent::PadNudge(PadNudgeEvent {
+            x,
+            y,
+            touching: true,
+            stick: true,
+        }));
+        self.settle();
+    }
+
+    /// A thumb rests on a pad's trackpad, so far toward the next step.
+    pub fn thumb(&mut self, x: f32, y: f32) {
+        let touching = true;
+        self.event(AppEvent::PadNudge(PadNudgeEvent {
+            x,
+            y,
+            touching,
+            stick: false,
+        }));
+        self.settle();
     }
 
     #[track_caller]

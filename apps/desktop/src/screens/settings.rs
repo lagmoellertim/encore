@@ -8,7 +8,8 @@ use crate::backend::window::Placing;
 use crate::design::assets::AssetBank;
 use crate::design::dialog;
 use crate::design::kit::{
-    hint_el, icon, icon_stroke, option_dots, screen_frame, slider_track, stage_shell,
+    hint_el, icon, icon_stroke, next_value, option_dots, pull, screen_frame, slider_track,
+    stage_shell,
 };
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
@@ -156,6 +157,26 @@ pub struct SettingsState {
 }
 
 impl SettingsState {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let mics = self.mics.iter().map(|m| (m.gain, m.latency_ms, m.color));
+        let mics: Vec<_> = mics.collect();
+        let place = (self.section, self.zone, self.rows_mem, self.active_mic);
+        let vocal = self.vocal.as_ref().map(Vocal::mark);
+        let plugins = self.plugins.mark();
+        format!(
+            "{place:?} {:?} {mics:?} {vocal:?} {plugins}",
+            self.adjusting
+        )
+    }
+
+    /// Left and Right change a value now.
+    pub fn adjusts(&self) -> bool {
+        self.adjusting.is_some()
+            || self.plugins.adjusting.is_some()
+            || self.vocal.as_ref().is_some_and(Vocal::adjusts)
+    }
+
     pub fn row(&self) -> usize {
         if self.section == PLUGINS && self.plugins.page.is_some() {
             return self.plugins.page_row;
@@ -657,13 +678,13 @@ fn change_value(app: &mut EncoreApp, delta: i32) {
     }
     let row = app.settings_ui.row();
     let s = app.backend.settings.clone();
-    let step = |v: f32| ((pct(v) + delta * 10).clamp(0, 100)) as f32 / 100.0;
+    let step = |v: f32| next_value(pct(v), delta, app.stride).clamp(0, 100) as f32 / 100.0;
     match app.settings_ui.section {
         MICS => {
             let Some(m) = active_mic(app) else { return };
             if row == 2 {
                 let cur = (m.gain * 100.0).round() as i32;
-                let next = (cur + delta * 10).clamp(10, 200);
+                let next = next_value(cur, delta, app.stride).clamp(10, 200);
                 if next != cur {
                     set_mic_gain(app, next as f64 / 100.0);
                 }
@@ -1017,6 +1038,55 @@ fn press_row(app: &mut EncoreApp, idx: usize) {
     }
     focus_row(app, idx);
     confirm_row(app);
+    // The mouse points at a control's own parts: only keys and pads have to get hold of it first. The colours are the
+    // other way round, they open with it.
+    if !matches!(app.settings_ui.adjusting, Some(Adjust::Color(_))) {
+        app.settings_ui.adjusting = None;
+    }
+    app.settings_ui.plugins.adjusting = None;
+}
+
+/// The slider being adjusted: its value, and the least and the most of it.
+pub fn slider_now(app: &EncoreApp) -> Option<(i32, i32, i32)> {
+    let idx = app.settings_ui.row();
+    let v = slider_value(app, idx);
+    match app.settings_ui.adjusting.as_ref()? {
+        Adjust::Gain(_) => Some((v, 10, 200)),
+        Adjust::Music(_) | Adjust::Preview(_) | Adjust::Singers(_) | Adjust::Ui(_) => {
+            Some((v, 0, 100))
+        }
+        _ => None,
+    }
+}
+
+/// Takes the slider being adjusted to `v`.
+pub fn slide_to(app: &mut EncoreApp, v: i32) {
+    set_slider(app, app.settings_ui.row(), v);
+}
+
+/// The mouse takes the slider of row `idx` to `v`.
+fn drag_to(app: &mut EncoreApp, idx: usize, v: i32) {
+    if slider_value(app, idx) == v {
+        return;
+    }
+    app.settings_ui.adjusting = None;
+    focus_row(app, idx);
+    set_slider(app, idx, v);
+}
+
+fn set_slider(app: &mut EncoreApp, idx: usize, v: i32) {
+    if app.settings_ui.section == MICS {
+        return set_mic_gain(app, v as f64 / 100.0);
+    }
+    let to = Some(v as f32 / 100.0);
+    let mut patch = SettingsPatch::default();
+    match AUDIO_ROWS.get(idx) {
+        Some(AudioRow::Preview) => patch.preview_volume = to,
+        Some(AudioRow::Singers) => patch.voice_volume = to,
+        Some(AudioRow::Ui) => patch.ui_sfx_volume = to,
+        _ => patch.music_volume = to,
+    }
+    save(app, patch);
 }
 
 /// A click on a control's arrow or − / +: `by` steps, without starting to adjust.
@@ -1155,7 +1225,7 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
 /// The focus ring (`outline: 3px solid ivory; outline-offset: 3px`), only while the pad or keys are in use.
 fn ring(m: StageMetrics, e: El, on: bool, input: &InputState, color: rune::Color) -> El {
     if on && input.show_focus_ring() {
-        e.focus_outline(m.px(3.0), m.px(3.0), color)
+        e.focus_outline(m.px(3.0), m.px(3.0), color).in_place()
     } else {
         e
     }
@@ -1385,8 +1455,8 @@ fn value_text(m: StageMetrics, id: &str, v: f32, s: &str, min_w: f32) -> El {
 }
 
 /// The adjusting ring around a control (`.is-adjusting`: outline 3 px ivory, 6 px off, scale 1.04).
-fn adjust_ring(m: StageMetrics, e: El, adjusting: bool) -> El {
-    let e = motion::bumping(m, e, adjusting);
+fn adjust_ring(m: StageMetrics, e: El, adjusting: bool, ends: [bool; 2]) -> El {
+    let e = motion::bumping(m, e, adjusting, ends);
     e.radius(R_PILL)
         .outline(
             m.px(3.0),
@@ -1411,16 +1481,12 @@ fn slider(
     idx: usize,
 ) -> El {
     let frac = ((v - min) as f32 / (max - min) as f32).clamp(0.0, 1.0);
-    let track = slider_track(m, 220.0, frac, tokens::raised_2(), tokens::ivory())
-        .key(format!("set_track_{idx}"))
-        .cursor(Cursor::Pointer)
-        .on_drag(move |app: &mut EncoreApp, d, _tx| {
-            let to = min as f32 + (d.x / d.w.max(1.0)).clamp(0.0, 1.0) * (max - min) as f32;
-            let by = ((to - slider_value(app, idx) as f32) / 10.0).round() as i32;
-            if by != 0 {
-                nudge(app, idx, by);
-            }
-        });
+    let set = move |app: &mut EncoreApp, at: f32| {
+        drag_to(app, idx, min + (at * (max - min) as f32).round() as i32);
+    };
+    let (ground, color) = (tokens::raised_2(), tokens::ivory());
+    let track =
+        slider_track(m, 220.0, frac, adjusting, ground, color, set).key(format!("set_track_{idx}"));
     let id = format!("set_{idx}_{min}_{max}");
     let value = value_text(m, &id, v as f32, &label, 76.0);
     let c = row()
@@ -1430,11 +1496,18 @@ fn slider(
         .child(track)
         .child(arrow(m, &id, "+", v >= max, adjusting, idx, 1))
         .child(value);
-    adjust_ring(m, c, adjusting)
+    adjust_ring(m, c, adjusting, [v <= min, v >= max])
 }
 
-/// `Picker`: ‹ value › with a dot per option.
-pub fn picker(m: StageMetrics, options: &[&str], i: usize, adjusting: bool, idx: usize) -> El {
+/// `Picker`: ‹ value › with a dot per option. `round`: the last leads on to the first.
+pub fn picker(
+    m: StageMetrics,
+    options: &[&str],
+    i: usize,
+    round: bool,
+    adjusting: bool,
+    idx: usize,
+) -> El {
     let id = format!("set_{idx}_{}", options.join("_"));
     let draw = |s: &str| {
         text(s)
@@ -1447,23 +1520,29 @@ pub fn picker(m: StageMetrics, options: &[&str], i: usize, adjusting: bool, idx:
         .center()
         .gap(m.px(6.0))
         .instant_changes()
-        .child(motion::turning_to(
-            m,
-            &id,
-            i as f32,
-            Some(options.len()),
-            options[i],
-            28.0,
-            draw,
+        .child(motion::pulled(
+            motion::sliding(el().w_full().child(motion::turning_to(
+                m,
+                &id,
+                i as f32,
+                Some(options.len()),
+                options[i],
+                28.0,
+                draw,
+            ))),
+            m.px(pull(adjusting) * 6.0),
+            pull(adjusting),
         ))
-        .child(option_dots(m, options.len(), i));
+        .child(option_dots(m, options.len(), i, adjusting));
     let c = row()
         .center_y()
         .gap(m.px(10.0))
         .child(arrow(m, &id, "back", false, adjusting, idx, -1))
         .child(val)
         .child(arrow(m, &id, "forward", false, adjusting, idx, 1));
-    adjust_ring(m, c, adjusting)
+    let last = options.len().saturating_sub(1);
+    let ends = [!round && i == 0, !round && i == last];
+    adjust_ring(m, c, adjusting, ends)
 }
 
 /// `Stepper`: − value +.
@@ -1484,7 +1563,7 @@ fn stepper(
         .child(arrow(m, &id, "−", v <= min, adjusting, idx, -1))
         .child(value)
         .child(arrow(m, &id, "+", v >= max, adjusting, idx, 1));
-    adjust_ring(m, c, adjusting)
+    adjust_ring(m, c, adjusting, [v <= min, v >= max])
 }
 
 /// `Toggle`: a 104 × 40 pill with a knob that slides across, ivory when on.
@@ -1913,6 +1992,7 @@ fn gameplay_section(
                 m,
                 &["Per part", "Per mic"],
                 if s.lane_mode == LaneMode::Mic { 1 } else { 0 },
+                true,
                 adj == Some(0),
                 0,
             ))
@@ -1943,6 +2023,7 @@ fn display_section(
                 m,
                 &Placing::ALL.iter().map(|p| p.label()).collect::<Vec<_>>(),
                 Placing::of(s).index(),
+                false,
                 adj == Some(1),
                 1,
             ))

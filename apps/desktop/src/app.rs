@@ -94,12 +94,34 @@ pub struct EncoreApp {
     pub kitchen_sink: bool,
     pub ks: KitchenSinkState,
     pub last_t: f64,
+    /// How far a press takes a slider: further once it has been held for a while.
+    pub stride: i32,
+    /// How often what is held has repeated.
+    repeats: u32,
+    /// A thumb slides a value on the trackpad: what it went short of a whole percent, or past the end.
+    slid: f32,
+    /// The value ran into its end, and the pad has bumped for it or is about to.
+    pub ended: bool,
+    /// It has bumped for the thumb that is on the trackpad now.
+    pulled: bool,
+    /// The pad bumps as soon as the control stretches no further: whether for the stick or D-pad, and how far it has.
+    pub end_due: Option<(bool, f32)>,
+    /// The slider runs on after a flick: how fast, in its values a second.
+    coast: f32,
+    /// When the last frame was. Input moves `last_t` on between frames; what moves by the frame would lose that time.
+    frame_t: f64,
     cursor: crate::backend::window::CursorHide,
     placed: crate::backend::window::Placed,
     /// The next view follows from a poll. One that doesn't asks for a poll, so what it starts gets its frames.
     pub polled: std::cell::Cell<bool>,
     pub waker: Option<Waker>,
 }
+
+/// How much of a slider's values one way across the trackpad is.
+const ACROSS: f32 = 0.4;
+/// A flick runs on from this speed (of its values a second), and slows down by a factor e in this time.
+const COAST_FROM: f32 = 0.12;
+const COAST_S: f32 = 0.22;
 
 impl EncoreApp {
     pub fn new(start_hardware: bool) -> Self {
@@ -171,6 +193,14 @@ impl EncoreApp {
             kitchen_sink: false,
             ks: KitchenSinkState::default(),
             last_t: 0.0,
+            stride: crate::design::kit::STEP,
+            repeats: 0,
+            slid: 0.0,
+            ended: false,
+            pulled: false,
+            end_due: None,
+            coast: 0.0,
+            frame_t: 0.0,
             cursor: Default::default(),
             placed: Default::default(),
             polled: std::cell::Cell::new(false),
@@ -339,11 +369,29 @@ impl EncoreApp {
         for ev in self.backend.events.drain() {
             dirty = true;
             match ev {
+                AppEvent::PadInput(pad)
+                    if pad.button == crate::gamepad::PadButton::TouchpadClick
+                        && self.trackpads_rest() => {}
                 AppEvent::PadInput(pad) => {
+                    let repeat = pad.repeat;
                     if let Some(action) = self.input.translate_pad(&pad) {
-                        self.handle_action(action);
+                        if repeat {
+                            self.repeat_action(action);
+                        } else {
+                            self.handle_action(action);
+                        }
                     }
                 }
+                AppEvent::PadSwipe(swipe) => {
+                    self.swipe(&swipe);
+                }
+                AppEvent::PadNudge(nudge) => {
+                    // A slider follows the trackpad itself
+                    if nudge.stick || !nudge.touching || self.slider().is_none() {
+                        self.input.on_nudge(&nudge);
+                    }
+                }
+                AppEvent::PadSlide(slide) => self.slide(&slide),
                 AppEvent::PadDevices(list) => {
                     if let Some(first) = list.connected.first() {
                         self.input.pad_family = first.family;
@@ -550,11 +598,7 @@ impl EncoreApp {
     /// also when nothing changes. Moves and Confirm are heard everywhere (the focus layer listens to them).
     pub fn ui_sound(&self, action: &SemanticAction) -> Option<UiSoundKind> {
         use crate::design::{dialog::Dialog, pickers::Picker};
-        let over = self.dialog.is_some()
-            || self.picker.is_some()
-            || self.file_picker.is_some()
-            || self.mic_setup.is_some()
-            || self.about_card.is_some();
+        let over = self.covered();
         match action {
             SemanticAction::Move(_) => Some(UiSoundKind::Navigate),
             // Enter in a name or emoji field ends the typing without a sound
@@ -602,13 +646,417 @@ impl EncoreApp {
         if action == SemanticAction::Confirm {
             crate::design::motion::press(self.last_t);
         }
-        self.act(action);
+        let mut sound = sound;
+        if let SemanticAction::Move(way) = action {
+            if self.step(way, false) {
+                sound = None;
+            }
+        } else {
+            self.act(action);
+        }
         if let Some(kind) = sound {
             self.backend.play_ui_sound(kind);
         }
     }
 
+    /// A press, or what is held repeats: a slider goes faster and faster, from one end to the other in about a second.
+    fn press_on(&mut self, again: bool) {
+        self.coast = 0.0;
+        self.repeats = if again { self.repeats + 1 } else { 0 };
+        self.stride = match self.repeats {
+            0..=2 => crate::design::kit::STEP,
+            3..=4 => 10,
+            _ => 20,
+        };
+    }
+
+    /// The slider of percents being adjusted: its value, and the least and the most of it.
+    fn slider(&self) -> Option<(i32, i32, i32)> {
+        if self.covered() {
+            return None;
+        }
+        let percent = |v: i32| (v, 0, 100);
+        match self.shell.route {
+            ScreenRoute::Settings { .. } => screens::settings::slider_now(self),
+            ScreenRoute::GetReady { .. } => screens::get_ready::slider_now(self).map(percent),
+            ScreenRoute::Sing { .. } => screens::sing::slider_now(self).map(percent),
+            _ => None,
+        }
+    }
+
+    /// A thumb on the trackpad takes the slider along, a percent at a time, and pulls at it past its end.
+    pub fn slide(&mut self, slide: &backend::trackpad::PadSlideEvent) {
+        /// Past the end this much of its values stretches it all the way.
+        const STRETCH: f32 = 0.15;
+        /// A pull starts this far into that. A thumb that only lies there trembles.
+        const PULLED: f32 = 0.25;
+        let Some((v, min, max)) = self.slider() else {
+            return;
+        };
+        let range = (max - min) as f32;
+        self.coast = 0.0;
+        let to = v as f32 + self.slid + slide.dx * ACROSS * range;
+        let on = to.clamp(min as f32, max as f32);
+        let next = on.round() as i32;
+        self.slider_to(v, next, min, max);
+        let past = (to - on).clamp(-STRETCH * range, STRETCH * range);
+        if slide.touching && slide.dx == 0.0 {
+            // A new touch, which may lie down at the end
+            self.ended = v == min || v == max;
+            self.pulled = false;
+        } else if past.abs() > PULLED * STRETCH * range && !self.pulled {
+            self.pulled = true;
+            self.ended = true;
+            self.end_due = Some((false, -1.0));
+        }
+        self.slid = on - next as f32 + past;
+        if !slide.touching && past == 0.0 {
+            let speed = slide.speed * ACROSS * range;
+            if speed.abs() > COAST_FROM * range {
+                self.coast = speed.clamp(-2.0 * range, 2.0 * range);
+            }
+        }
+        if !slide.touching && self.coast == 0.0 {
+            self.slid = 0.0;
+        }
+        crate::design::kit::slide(slide.touching || self.coast != 0.0);
+        let over = past / (STRETCH * range);
+        self.input.on_slide(slide.family, over, slide.touching);
+    }
+
+    /// Takes the slider from `v` to `next`, with a tick every ten percent and at the ends.
+    fn slider_to(&mut self, v: i32, next: i32, min: i32, max: i32) {
+        if next != v {
+            match self.shell.route {
+                ScreenRoute::Settings { .. } => screens::settings::slide_to(self, next),
+                ScreenRoute::GetReady { .. } => screens::get_ready::slide_to(self, next),
+                _ => screens::sing::slide_to(self, next),
+            }
+            // Every ten percent, and at the ends
+            let at_end = next == min || next == max;
+            // A thumb that trembles at the end hasn't left it
+            let near = (next - min).min(max - next) < 3;
+            let end = (at_end || !near) && self.runs_into_end(at_end, false);
+            self.pulled |= end;
+            if end || next.div_euclid(10) != v.div_euclid(10) {
+                if end {
+                    self.end_due = Some((false, -1.0));
+                } else {
+                    crate::gamepad::step_done(crate::gamepad::StepDone {
+                        stick: false,
+                        nowhere: false,
+                        felt: true,
+                        end: false,
+                    });
+                }
+            }
+        }
+    }
+
+    /// The pad bumps for a value at its end where the control has stretched the furthest. Tells whether that is to come.
+    fn stretch_on(&mut self) -> bool {
+        let Some((stick, most)) = self.end_due else {
+            return false;
+        };
+        let stretch = self.input.touch.thumb().x.abs();
+        if stretch > most + 0.002 && stretch < 0.97 {
+            self.end_due = Some((stick, stretch));
+            return true;
+        }
+        self.end_due = None;
+        crate::gamepad::step_done(crate::gamepad::StepDone {
+            stick,
+            nowhere: false,
+            felt: false,
+            end: true,
+        });
+        false
+    }
+
+    /// Whether the pad bumps now for a value that is `at_end`: once as it gets there, and for every new push against it.
+    fn runs_into_end(&mut self, at_end: bool, push: bool) -> bool {
+        let bumps = at_end && (push || !self.ended);
+        self.ended = at_end;
+        bumps
+    }
+
+    /// Whether the value being adjusted went to its end on the side `way`, or was there: `nowhere`.
+    fn value_ends(&self, way: i32, nowhere: bool) -> bool {
+        let there = |(v, min, max)| if way < 0 { v == min } else { v == max };
+        way != 0 && self.adjusts() && (nowhere || self.slider().is_some_and(there))
+    }
+
+    /// The slider runs on after a flick, slower and slower. At its end it swings a little past. Tells whether it runs.
+    fn coast_on(&mut self, dt: f64) -> bool {
+        if self.coast == 0.0 {
+            return false;
+        }
+        let Some((v, min, max)) = self.slider() else {
+            self.coast = 0.0;
+            return false;
+        };
+        let range = (max - min) as f32;
+        let to = v as f32 + self.slid + self.coast * dt as f32;
+        let on = to.clamp(min as f32, max as f32);
+        let next = on.round() as i32;
+        self.slid = on - next as f32;
+        self.slider_to(v, next, min, max);
+        if to != on {
+            // The faster it came, the further
+            self.input
+                .touch
+                .swing((self.coast / range).clamp(-1.0, 1.0));
+            self.coast = 0.0;
+        } else {
+            self.coast *= (-dt as f32 / COAST_S).exp();
+            if self.coast.abs() < 0.04 * range {
+                self.coast = 0.0;
+            }
+        }
+        if self.coast == 0.0 {
+            self.slid = 0.0;
+            crate::design::kit::slide(false);
+        }
+        true
+    }
+
+    /// A move by a key or the D-pad. Tells whether it went nowhere: then what has the focus gives way a little, on the
+    /// D-pad for as long as it is held. `again`: it is still down from before.
+    fn step(&mut self, way: Direction, again: bool) -> bool {
+        let pad = self.input.device == InputDevice::Pad;
+        self.press_on(again);
+        // A value bumps by itself for a key
+        crate::design::motion::repeats(pad || again);
+        let from = self.mark();
+        self.act(SemanticAction::Move(way));
+        crate::design::motion::repeats(false);
+        let nowhere = from == self.mark();
+        if !nowhere {
+            self.input.touch.let_go();
+        } else if (pad || !self.adjusts() && !again) && !self.singing() && !self.input.touch.bumps()
+        {
+            self.input.touch.bump(way, pad);
+        }
+        let side = match way {
+            Direction::Left => -1,
+            Direction::Right => 1,
+            _ => 0,
+        };
+        let at_end = self.value_ends(side, nowhere);
+        if self.runs_into_end(at_end, !again) && pad {
+            self.end_due = Some((true, -1.0));
+        }
+        nowhere
+    }
+
+    /// A key or a D-pad direction that is held down: what moves goes on without a sound, all else happens once per press.
+    pub fn repeat_action(&mut self, action: SemanticAction) {
+        use SemanticAction as A;
+        let moves = matches!(
+            action,
+            A::Move(_) | A::Scroll(_) | A::JumpPrev | A::JumpNext
+        );
+        if self.singing() || !moves {
+            return;
+        }
+        if let A::Move(way) = action {
+            self.step(way, true);
+        } else {
+            self.act(action);
+        }
+    }
+
+    /// While a song is sung thumbs brush over the trackpads, and a skip would jump in it.
+    fn trackpads_rest(&self) -> bool {
+        self.singing() && !self.covered()
+    }
+
+    /// In a song that isn't paused. There one press skips once.
+    fn singing(&self) -> bool {
+        matches!(self.shell.route, ScreenRoute::Sing { .. }) && !self.sing.paused_menu
+    }
+
+    /// A swipe on a pad's trackpad and its stick move the focus like the D-pad. A quick swipe takes several steps and is
+    /// heard once, a held stick only as it is pushed, and neither where it goes no further. Tells whether it was heard.
+    pub fn swipe(&mut self, swipe: &backend::trackpad::PadSwipeEvent) -> bool {
+        if swipe.repeat && self.singing() || !swipe.stick && self.trackpads_rest() {
+            return false;
+        }
+        let mut swipe = swipe.clone();
+        if !self.on_shelf() {
+            // Only the shelf goes both ways. In a list a crooked push would change a value on its way
+            if swipe.upright && swipe.dy != 0 {
+                swipe.dx = 0;
+            } else if swipe.dx != 0 {
+                swipe.dy = 0;
+            }
+        }
+        let steps = self.input.translate_swipe(&swipe);
+        let Some(first) = steps.first() else {
+            return false;
+        };
+        let sound = self.ui_sound(&SemanticAction::Move(*first));
+        let from = self.mark();
+        self.press_on(swipe.repeat);
+        // The control follows the thumb at its end, without a bump
+        crate::design::motion::repeats(true);
+        self.input.swiping = true;
+        for dir in steps {
+            self.act(SemanticAction::Move(dir));
+        }
+        self.input.swiping = false;
+        crate::design::motion::repeats(false);
+        let nowhere = from == self.mark();
+        let felt = !swipe.repeat && !nowhere;
+        if !swipe.stick && !nowhere {
+            self.input.touch.swiped();
+        }
+        let at_end = self.value_ends(swipe.dx, nowhere);
+        let end = self.runs_into_end(at_end, !swipe.repeat);
+        crate::gamepad::step_done(crate::gamepad::StepDone {
+            stick: swipe.stick,
+            nowhere,
+            felt: felt && !end,
+            end: false,
+        });
+        if end {
+            self.end_due = Some((swipe.stick, -1.0));
+        }
+        if let Some(kind) = sound.filter(|_| felt) {
+            self.backend.play_ui_sound(kind);
+        }
+        felt
+    }
+
+    /// How much what has the focus gives way to a thumb across, and up and down: in full where a move leads on, a little
+    /// where it doesn't.
+    fn leads(&self, x: f32, y: f32) -> (f32, f32) {
+        const LITTLE: f32 = 0.25;
+        if self.input.touch.thumb().rest == 0.0 {
+            // No thumb: a bump, which is small already
+            return (1.0, 1.0);
+        }
+        if self.dialog.is_some() {
+            return (1.0, LITTLE);
+        }
+        if self.covered() {
+            return (LITTLE, 1.0);
+        }
+        if self.adjusts() {
+            // The control moves instead of its row
+            return (0.0, 0.0);
+        }
+        match self.shell.route {
+            ScreenRoute::MainMenu => {
+                let at = self.menu_at();
+                let ends = if x < 0.0 {
+                    at.index() == 0
+                } else {
+                    at == MainMenuEntry::from_index(at.index() + 1)
+                };
+                (if ends { LITTLE } else { 1.0 }, LITTLE)
+            }
+            ScreenRoute::Library { .. } | ScreenRoute::GetReady { .. } => (1.0, 1.0),
+            // Over the first row is the list's edge
+            ScreenRoute::Settings { .. } if self.settings_ui.row() == 0 && y < 0.0 => (LITTLE, 0.0),
+            _ => (LITTLE, 1.0),
+        }
+    }
+
+    /// All that a move can change on the screen: the same after it as before, it went nowhere.
+    fn mark(&self) -> String {
+        let over = [
+            self.dialog.as_ref().map(|d| d.mark()),
+            self.picker.as_ref().map(|p| p.mark()),
+            self.file_picker.as_ref().map(|p| p.mark()),
+            self.mic_setup.as_ref().map(|c| c.mark()),
+            self.about_card.as_ref().map(|c| c.mark()),
+        ];
+        let screen = match self.shell.route {
+            ScreenRoute::MainMenu => format!("{:?}", self.menu_at().index()),
+            ScreenRoute::Library { .. } => {
+                let l = &self.library;
+                let versions = l.search.versions.as_ref().map(|v| v.1);
+                let lists = (l.sort_menu, l.song_menu, versions);
+                format!("{} {lists:?} {:?}", l.idx, l.search.focus)
+            }
+            ScreenRoute::GetReady { .. } => {
+                let g = &self.get_ready;
+                let values = (g.key_shift, g.guide_vocal_pct, g.singers_pct);
+                format!(
+                    "{:?} {values:?} {:?} {:?}",
+                    g.focus, g.adjusting, g.data.slots
+                )
+            }
+            ScreenRoute::Sing { .. } => {
+                let p = &self.sing;
+                let values = (p.pause_key, p.pause_vocal, p.pause_singers);
+                format!("{} {} {values:?} {}", p.paused_menu, p.pause_idx, p.song_ms)
+            }
+            ScreenRoute::Results { .. } => format!("{:?}", self.results.focus),
+            ScreenRoute::Sessions { .. } => self.sessions_ui.mark(),
+            ScreenRoute::Settings { .. } => {
+                format!("{} {:?}", self.settings_ui.mark(), self.backend.settings)
+            }
+            ScreenRoute::GetSongs { .. } => format!("{}", self.get_songs_idx),
+        };
+        format!("{over:?} {:?} {screen}", self.shell.overlays)
+    }
+
+    /// The songs of the Library have the focus, with nothing over them.
+    pub fn on_shelf(&self) -> bool {
+        matches!(self.shell.route, ScreenRoute::Library { .. })
+            && !self.covered()
+            && self.shell.overlays.is_empty()
+            && self.library.spot().is_some()
+    }
+
+    /// Left and Right change a value now, rather than the focus.
+    fn adjusts(&self) -> bool {
+        match self.shell.route {
+            ScreenRoute::Settings { .. } => self.settings_ui.adjusts(),
+            ScreenRoute::GetReady { .. } => self.get_ready.adjusting.is_some(),
+            ScreenRoute::Sing { .. } => self.sing.adjusting.is_some(),
+            _ => false,
+        }
+    }
+
+    /// How many cards and dialogs lie over the screen. The view draws them in this order.
+    fn layers(&self) -> usize {
+        let open = [
+            self.file_picker.is_some(),
+            self.about_card.is_some(),
+            self.mic_setup.is_some(),
+            self.picker.is_some(),
+            self.dialog.is_some(),
+        ];
+        open.into_iter().filter(|o| *o).count()
+    }
+
+    /// A card or a dialog lies over the screen and listens instead of it.
+    fn covered(&self) -> bool {
+        self.layers() > 0
+    }
+
     fn act(&mut self, action: SemanticAction) {
+        // The shelf scrolls by rows; in other lists the right stick goes on like the D-pad
+        if let SemanticAction::Scroll(by @ (-1 | 1)) = action {
+            let lists = match self.shell.route {
+                ScreenRoute::MainMenu | ScreenRoute::Sing { .. } | ScreenRoute::GetReady { .. } => {
+                    self.covered()
+                }
+                ScreenRoute::Library { .. } => !self.on_shelf(),
+                _ => true,
+            };
+            if lists {
+                let way = if by > 0 {
+                    Direction::Down
+                } else {
+                    Direction::Up
+                };
+                return self.act(SemanticAction::Move(way));
+            }
+        }
         if crate::design::dialog::handle(self, &action)
             || crate::design::pickers::handle(self, &action)
             || screens::file_picker::handle(self, &action)
@@ -782,7 +1230,8 @@ pub fn setup(app: &mut EncoreApp, waker: Waker) {
 
 pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     // After a rest the first step is one frame long, not the whole rest
-    let dt = (t - app.last_t).clamp(0.0, 0.05);
+    let dt = (t - app.frame_t).clamp(0.0, 0.05);
+    app.frame_t = t;
     app.last_t = t;
     let placing = app.placed.poll(
         crate::backend::window::Placing::of(&app.backend.settings),
@@ -790,6 +1239,18 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         tx,
     );
     crate::driver::poll(app);
+    crate::gamepad::trackpads_off(app.trackpads_rest());
+    let slides = app.slider().is_some();
+    crate::gamepad::trackpads_slide(slides);
+    if !slides {
+        (app.slid, app.coast) = (0.0, 0.0);
+    }
+    if !app.adjusts() {
+        app.ended = false;
+    }
+    if !slides && app.input.device == InputDevice::Pad {
+        crate::design::kit::slide(false);
+    }
     let mut dirty = app.drain_backend_events();
     dirty |= crate::design::motion::poll(t, tx);
     let mut lands = false;
@@ -808,6 +1269,11 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         }
         moving = true;
     }
+    let still = screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
+    moving |= app.coast_on(dt);
+    moving |= app.input.touch.follow(dt);
+    moving |= app.stretch_on();
+    moving |= screens::library::lift(app, still);
     if matches!(app.shell.route, ScreenRoute::MainMenu)
         && !app.backend.settings.reduce_motion
         && app.songs.iter().any(|s| s.cover_path.is_some())
@@ -816,8 +1282,6 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         moving = true;
     }
     if matches!(app.shell.route, ScreenRoute::Library { .. }) {
-        let still =
-            crate::screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
         let gliding = app.library.tick(dt, still);
         if screens::library::poll(app, still, tx) || gliding {
             moving = true;
@@ -983,22 +1447,34 @@ pub fn on_key(app: &mut EncoreApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         {
             action = SemanticAction::Pause;
         }
-        app.handle_action(action);
+        if tx.key_repeat() {
+            // Some systems repeat much faster than anyone can follow
+            if app.last_t - app.input.repeated_at < KEY_REPEAT_S {
+                tx.live_only();
+                return true;
+            }
+            app.input.repeated_at = app.last_t;
+            app.repeat_action(action);
+        } else {
+            app.handle_action(action);
+        }
         return true;
     }
     false
 }
+
+/// A held key goes on at most this often.
+const KEY_REPEAT_S: f64 = 0.08;
 
 pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
     let vp = cx.window_size();
     let m = StageMetrics::fit(vp.0.max(1.0), vp.1.max(1.0));
     crate::design::stage::set_window(m);
     crate::design::tokens::set_stage_scale(m.scale);
-    crate::design::motion::begin(
-        app.last_t,
-        screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion,
-        cx.env().scale,
-    );
+    let still = screens::main_menu::frozen_for_tests() || app.backend.settings.reduce_motion;
+    crate::design::motion::begin(app.last_t, still, cx.env().scale);
+    crate::design::kit::lean(m, &app.input.touch, |x, y| app.leads(x, y), still);
+    crate::design::kit::layers_above(app.layers());
     if let (false, Some(wake)) = (app.polled.replace(false), &app.waker) {
         wake();
     }
@@ -1080,7 +1556,9 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
         .on_pointer_move_local(move |a: &mut EncoreApp, p, tx| {
             a.last_t = a.last_t.max(tx.clock());
             a.sing.mouse_at = a.last_t;
-            if !a.input.pointer_at(p.window_x / k, p.window_y / k) {
+            // The cover under the pointer hears it next
+            let left = a.input.pointer_left();
+            if !a.input.pointer_at(p.window_x / k, p.window_y / k) && !left {
                 tx.live_only();
             }
         })
@@ -1714,6 +2192,40 @@ mod tests {
     use rune::{Env, Runtime};
 
     #[test]
+    fn the_pad_bumps_once_at_a_values_end_and_for_every_new_push() {
+        let mut app = EncoreApp::new(false);
+        // On its way there, held on, and pushed again
+        let pushes = [(false, true), (true, false), (true, false), (true, true)];
+        let bumps = pushes.map(|(end, push)| app.runs_into_end(end, push));
+        assert_eq!(bumps, [false, true, false, true]);
+        assert!(!app.runs_into_end(false, false));
+        assert!(app.runs_into_end(true, false), "there once more");
+    }
+
+    #[test]
+    fn the_pad_bumps_where_the_control_stretches_the_furthest() {
+        let mut app = EncoreApp::new(false);
+        app.input.touch.bump(Direction::Right, true);
+        app.end_due = Some((true, -1.0));
+        let mut frames = 0;
+        loop {
+            app.input.touch.follow(1.0 / 120.0);
+            if !app.stretch_on() {
+                break;
+            }
+            frames += 1;
+        }
+        let at = app.input.touch.thumb().x;
+        assert!(at > 0.48, "not on its way there: {at}");
+        assert!((4..20).contains(&frames), "{frames}");
+        // Nothing stretches: at once
+        app.input.touch = Default::default();
+        app.end_due = Some((false, -1.0));
+        app.stretch_on();
+        assert!(!app.stretch_on() && app.end_due.is_none());
+    }
+
+    #[test]
     fn actions_have_the_sounds_of_the_web_app() {
         use SemanticAction as A;
         use UiSoundKind as K;
@@ -1845,7 +2357,7 @@ mod tests {
         assert!(!rt.state.input.show_focus_ring());
         assert_eq!(rt.state.settings_ui.row(), 1);
 
-        // + and − step by ten without adjusting
+        // + and − step by five without adjusting
         let (x, y) = at(&mut rt, "set_more_0");
         glide(&mut rt, x, y);
         rt.pointer_down(x, y);
@@ -1853,7 +2365,7 @@ mod tests {
         rt.frame(0.1);
         assert_eq!(
             (rt.state.backend.settings.music_volume * 100.0).round(),
-            60.0
+            55.0
         );
         assert!(rt.state.settings_ui.adjusting.is_none());
         let (x, y) = at(&mut rt, "set_less_0");
@@ -1865,7 +2377,7 @@ mod tests {
             50.0
         );
 
-        // The track follows a drag (220 px wide, found at its middle)
+        // The knob is right under a drag: 66 px on from the middle, of the 202 it can go
         let (x, y) = at(&mut rt, "set_track_0");
         rt.pointer_down(x, y);
         rt.pointer_move(x + 66.0, y);
@@ -1874,7 +2386,7 @@ mod tests {
         rt.frame(0.2);
         assert_eq!(
             (rt.state.backend.settings.music_volume * 100.0).round(),
-            80.0
+            83.0
         );
 
         // A key brings the ring back, and the row under the still pointer doesn't take the focus again

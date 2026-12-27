@@ -157,6 +157,16 @@ class Encore:
         self.ask("pad", button=button)
         self.settle()
 
+    def swipe(self, dx: int = 0, dy: int = 0) -> None:
+        """Steps of a swipe on a gamepad's trackpad, to the right and down."""
+        self.ask("swipe", dx=dx, dy=dy)
+        self.settle()
+
+    def thumb(self, at: tuple[float, float] | None) -> None:
+        """Rests a thumb on a gamepad's trackpad, so far (-1 to 1) toward the next step, or lifts it."""
+        self.ask("thumb", at=at)
+        self.settle()
+
     def click(self, text: str | None = None, key: str | None = None) -> None:
         """Clicks what says `text`, or the part with this key, as soon as it is there."""
         target = {"text": text} if text else {"selector": key}

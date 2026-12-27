@@ -44,6 +44,8 @@ thread_local! {
     static PRESSED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NEG_INFINITY)) };
     /// The side (1 right, -1 left) on which the adjusted value could go no further, and when.
     static STOPPED: Cell<(f32, f64)> = const { Cell::new((0.0, f64::NEG_INFINITY)) };
+    /// What is done now comes from something held down.
+    static REPEATS: Cell<bool> = const { Cell::new(false) };
     /// When what is held down now springs back; the view has to be drawn then.
     static RELEASE: Cell<Option<f64>> = const { Cell::new(None) };
     /// [`poll`] hasn't heard of it yet.
@@ -217,6 +219,17 @@ pub fn sliding(e: El) -> El {
     }
 }
 
+/// Like [`sliding`], for what shows a value: it swings a little past it. Under the mouse that drags it, it is right there.
+pub fn valued(e: El) -> El {
+    if still() {
+        e
+    } else if crate::design::kit::dragged() {
+        e.frame_motion(Anim::INSTANT)
+    } else {
+        springing(e, Spring::new(0.28, 0.35))
+    }
+}
+
 /// `transition: transform linear`, for a level that comes in steps.
 pub fn levelling(e: El, seconds: f32) -> El {
     if still() {
@@ -285,9 +298,14 @@ pub fn press(now: f64) {
     }
 }
 
+/// Set around what a held key or stick does again: one push bumps against an end once.
+pub fn repeats(on: bool) {
+    REPEATS.set(on);
+}
+
 /// An adjusted value was asked to go on to `side` (1 right, -1 left) and is at its end.
 pub fn stop(side: i32, now: f64) {
-    if !still() {
+    if !still() && !REPEATS.get() {
         STOPPED.set((side.signum() as f32, now));
         hold(now);
     }
@@ -295,6 +313,7 @@ pub fn stop(side: i32, now: f64) {
 
 /// What is drawn from here on lies over all before it, whose buttons no longer take a press.
 pub fn covered() {
+    crate::design::kit::next_layer();
     FOCUSED.with_borrow_mut(String::clear);
 }
 
@@ -328,9 +347,12 @@ pub fn gives(e: El, id: &str, focused: bool) -> El {
             f.push_str(id);
         });
     }
-    let down = PRESSED.with_borrow(|(on, at)| on == id && held(*at));
+    let clicked = focused && crate::design::kit::clicked();
+    let down = clicked || PRESSED.with_borrow(|(on, at)| on == id && held(*at));
     springing(e.press_scale(GIVE), springs::POP)
         .frame_motion(Anim::INSTANT)
+        // It leans with a thumb on the pad, which has no lag of its own
+        .offset_motion(Anim::INSTANT)
         .scale(if down { GIVE } else { 1.0 })
 }
 
@@ -471,8 +493,9 @@ pub fn stepping(e: El, id: &str, side: i32) -> El {
         .scale(if down { 0.86 } else { 1.0 })
 }
 
-/// A control being adjusted: it bumps against the end of its values and springs back.
-pub fn bumping(m: StageMetrics, e: El, adjusting: bool) -> El {
+/// A control being adjusted. A stick or trackpad pulls at it: a little on its way to the next value, and like a rubber band
+/// at the `ends` of its values (the first, the last), for as long as the thumb pulls. A key bumps against them once.
+pub fn bumping(m: StageMetrics, e: El, adjusting: bool, ends: [bool; 2]) -> El {
     if still() {
         return e;
     }
@@ -480,12 +503,33 @@ pub fn bumping(m: StageMetrics, e: El, adjusting: bool) -> El {
     let by = if adjusting && held(at) {
         side * 6.0
     } else {
-        0.0
+        let pull = crate::design::kit::pull(adjusting);
+        if ends[usize::from(pull > 0.0)] {
+            // The further, the harder
+            22.0 * pull / (1.0 + 1.2 * pull.abs())
+        } else {
+            pull * 2.0
+        }
     };
-    springing(e, springs::SNAP)
-        .frame_motion(Anim::INSTANT)
-        .offset(m.px(by), 0.0)
-        .offset_motion(Spring::new(0.25, 0.3))
+    let pull = crate::design::kit::pull(adjusting);
+    pulled(
+        springing(e, springs::SNAP).frame_motion(Anim::INSTANT),
+        m.px(by),
+        pull,
+    )
+}
+
+/// `e`, moved `by` points across under a thumb's `pull`: it sticks to the thumb, and springs back once that lets go.
+pub fn pulled(e: El, by: f32, pull: f32) -> El {
+    if still() {
+        return e;
+    }
+    let e = e.offset(by, 0.0);
+    if pull == 0.0 {
+        e.offset_motion(Spring::new(0.34, 0.5))
+    } else {
+        e.offset_motion(Anim::INSTANT)
+    }
 }
 
 /// Pops when `on` comes true, and springs back.

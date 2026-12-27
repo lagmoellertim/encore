@@ -409,9 +409,19 @@ pub struct SessionsState {
     entered_at: f64,
     now: f64,
     pub scroll: Rc<Cell<f32>>,
+    /// Where the last scroll down began: still there, it is the end.
+    down_from: Option<f32>,
     pub scroll_to: Option<f32>,
     /// The row of the list to bring into view.
     pub reveal: Option<String>,
+}
+
+impl SessionsState {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let place = (&self.at, self.top, self.sort, self.scroll_to);
+        format!("{place:?}")
+    }
 }
 
 pub const SCROLLER: &str = "session_summary";
@@ -796,7 +806,12 @@ fn handle_summary(app: &mut EncoreApp, action: SemanticAction) {
             let (w, h) = app.viewport;
             let step = step * StageMetrics::fit(w.max(1.0), h.max(1.0)).scale;
             let from = st.scroll_to.unwrap_or(st.scroll.get());
-            st.scroll_to = Some((from + step).max(0.0));
+            let end = step > 0.0 && st.scroll_to.is_none() && st.down_from == Some(from);
+            st.down_from = (step > 0.0).then_some(from);
+            let to = (from + step).max(0.0);
+            if !end && to != from {
+                st.scroll_to = Some(to);
+            }
         }
         SemanticAction::Confirm if at == Top::Action => act_on_shown(app),
         SemanticAction::Menu => act_on_shown(app),
@@ -1156,6 +1171,8 @@ fn hub(
                 .child(icon("forward", m.px(22.0), tokens::text_3()));
             list = list.child(
                 focus_ring(m, input, r, on)
+                    // The first one lies at the list's very edge
+                    .offset(0.0, 0.0)
                     .on_mouse_enter(move |a| {
                         a.sessions_ui.at = Hub::Past(hovered.clone());
                         a.sessions_ui.last_past = Some(hovered.clone());

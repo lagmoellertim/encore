@@ -121,6 +121,32 @@ fn the_focus_ring_is_whole_and_there_is_one() {
 }
 
 #[test]
+fn the_focus_ring_stays_whole_under_a_leaning_thumb() {
+    let mut failed = Vec::new();
+    for rules in SCREENS {
+        let mut s = Screen::demo(FULL_HD);
+        (rules.open)(&mut s);
+        for (i, key) in rules.walk.iter().enumerate() {
+            s.key(key.clone());
+            for (x, y) in [(-1.0, -1.0), (1.0, 1.0)] {
+                s.thumb(x, y);
+                let at = format!("{}, key {i} ({key:?}), thumb {x}", rules.name);
+                let rings = s.rings();
+                if rings.len() != 1 {
+                    failed.push(format!("{at}: {} rings", rings.len()));
+                }
+                for r in rings {
+                    if r.iter().any(|side| *side < -0.5) {
+                        failed.push(format!("{at}: the ring is cut: {r:?}"));
+                    }
+                }
+            }
+        }
+    }
+    report(failed);
+}
+
+#[test]
 fn hints_follow_the_keys_and_the_pad_but_not_the_mouse() {
     let mut failed = Vec::new();
     for rules in SCREENS {

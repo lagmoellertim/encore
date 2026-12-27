@@ -71,6 +71,15 @@ pub struct FilePickerState {
     py: f32,
 }
 
+impl FilePickerState {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let row = self.memory.get(&self.path);
+        let list = self.zone == Zone::List;
+        format!("{list} {} {:?} {row:?}", self.place_idx, self.path)
+    }
+}
+
 /* ---------------- Model ---------------- */
 
 fn place_of(path: &Path, places: &[PickerPlace]) -> Option<usize> {
@@ -528,7 +537,9 @@ fn place_row(
         .child(icon(name, m.px(24.0), tokens::ivory()))
         .child(label);
     if st.zone == Zone::Places && st.place_idx == i && input.show_focus_ring() {
-        r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
+        r = r
+            .focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
+            .in_place();
     }
     r
 }
@@ -648,7 +659,9 @@ fn list(m: StageMetrics, input: &InputState, st: &FilePickerState, now: f64) -> 
             r.opacity(0.5)
         };
         if st.zone == Zone::List && at == Some(i) && input.show_focus_ring() {
-            r = r.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
+            r = r
+                .focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
+                .in_place();
         }
         l = l.child(r.absolute(m.px(PAD), m.px(top)));
     }

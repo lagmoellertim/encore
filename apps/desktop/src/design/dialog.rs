@@ -44,6 +44,16 @@ pub enum Dialog {
     },
 }
 
+impl Dialog {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        match self {
+            Dialog::Confirm { on_confirm, .. } => format!("{on_confirm}"),
+            Dialog::Prompt { at, .. } => format!("{at}"),
+        }
+    }
+}
+
 /// What a `TextEntryCard` asks for.
 #[derive(Clone)]
 pub struct Entry {

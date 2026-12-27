@@ -16,6 +16,8 @@ pub mod shelves;
 pub mod singing;
 pub mod state;
 pub mod stems;
+pub mod stick;
+pub mod trackpad;
 pub mod updates;
 pub mod video;
 pub mod video_bars;

@@ -34,6 +34,14 @@ pub struct PluginsState {
     pub adjusting: Option<Value>,
 }
 
+impl PluginsState {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let place = (&self.page, self.page_row, self.chip);
+        format!("{place:?} {:?} {:?}", self.values, self.adjusting)
+    }
+}
+
 #[derive(Clone, PartialEq)]
 enum PageRow {
     Retry,
@@ -805,7 +813,7 @@ fn option_row(m: StageMetrics, app: &EncoreApp, o: &OptionSpec, i: usize, focuse
             if names.is_empty() {
                 r
             } else {
-                r.control(picker(m, &names, at, adjusting, i))
+                r.control(picker(m, &names, at, true, adjusting, i))
             }
         }
         OptionType::Multiselect => {
