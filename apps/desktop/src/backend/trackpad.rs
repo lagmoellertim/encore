@@ -113,8 +113,8 @@ impl Trackpad {
                 let dt = now.duration_since(last_t).as_secs_f32();
                 if dt > 0.0 {
                     let weight = dt / (dt + TRACKPAD_VELOCITY_SMOOTHING_S);
-                    for axis in 0..2 {
-                        self.velocity[axis] += (steps[axis] / dt - self.velocity[axis]) * weight;
+                    for (velocity, step) in self.velocity.iter_mut().zip(steps) {
+                        *velocity += (step / dt - *velocity) * weight;
                     }
                 }
                 let heading = self.velocity;
