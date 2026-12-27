@@ -581,6 +581,9 @@ pub fn open_from_sing(app: &mut EncoreApp) {
         v.stop();
     }
     app.reload_songs();
+    if app.backend.store.is_some() {
+        app.sessions = app.backend.load_sessions();
+    }
     app.dispatch(ShellAction::Navigate(ShellTransition::FinishSinging {
         result_id: id,
         song_id: sid,
@@ -661,6 +664,9 @@ fn open_names(app: &mut EncoreApp, mic: u32) {
                     let song = a.active_song_id.clone();
                     set_best(a, &song);
                     a.reload_songs();
+                    if a.backend.store.is_some() {
+                        a.sessions = a.backend.load_sessions();
+                    }
                     a.results.given.push(mic);
                 }
                 a.results.focus = ResFocus::Back;

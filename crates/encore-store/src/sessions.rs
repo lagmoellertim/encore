@@ -24,7 +24,7 @@ pub struct SessionRecord {
     pub started_at: i64,
     /// Unix seconds; `None` while the session runs.
     pub ended_at: Option<i64>,
-    /// Rounds sung in the session.
+    /// Rounds sung with at least one named singer.
     pub rounds: u32,
     /// Different named singers in the session.
     pub singers: u32,
@@ -138,7 +138,10 @@ fn now_ms() -> i64 {
 }
 
 const SESSION_SELECT: &str = "SELECT e.id, e.name, e.started_at, e.ended_at,
-        (SELECT count(*) FROM session_rounds r WHERE r.session_id = e.id),
+        (SELECT count(*) FROM session_rounds r
+          WHERE r.session_id = e.id
+            AND EXISTS (SELECT 1 FROM session_scores s
+                         WHERE s.round_id = r.id AND trim(s.singer_name) != '')),
         (SELECT count(DISTINCT s.singer_name COLLATE NOCASE)
            FROM session_scores s JOIN session_rounds r ON r.id = s.round_id
           WHERE r.session_id = e.id AND s.singer_name IS NOT NULL),
@@ -614,6 +617,27 @@ mod tests {
         assert!(
             !store.round_name_singer("r0", 1, "Ava").unwrap(),
             "r0 belongs to no session"
+        );
+
+        // A round sung only without names is kept for Results, but doesn't count until someone gets a name.
+        store
+            .session_add_round(&round("r-anon", 25, vec![score(1, None, 5000)]))
+            .unwrap();
+        let detail = store.session_detail(&session.id).unwrap().unwrap();
+        assert_eq!(detail.rounds.len(), 3);
+        assert_eq!(
+            detail.session.rounds, 2,
+            "only rounds with a named singer count"
+        );
+        assert!(store.round_name_singer("r-anon", 1, "Ben").unwrap());
+        assert_eq!(
+            store
+                .session_detail(&session.id)
+                .unwrap()
+                .unwrap()
+                .session
+                .rounds,
+            3
         );
 
         store.session_end(&session.id).unwrap();
