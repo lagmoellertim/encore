@@ -558,7 +558,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "encore"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "encore-audio"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "cpal",
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "encore-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -627,21 +627,21 @@ dependencies = [
 
 [[package]]
 name = "encore-echo-plugin"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "encore-fake-source-plugin"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "encore-plugins"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "encore-audio",
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "encore-stems"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "encore-audio",
  "futures-util",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "encore-store"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "encore-core",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "encore-stretch"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "cc",
 ]
