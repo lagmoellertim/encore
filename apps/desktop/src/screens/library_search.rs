@@ -931,7 +931,9 @@ fn result_row(m: StageMetrics, app: &EncoreApp, i: usize) -> Option<El> {
         )
         .child(right);
     if on {
-        r = r.focus_outline(m.px(3.0), m.px(2.0), card_color(Some(color)));
+        r = r
+            .focus_outline(m.px(3.0), m.px(2.0), card_color(Some(color)))
+            .in_place();
     }
     Some(r)
 }

@@ -6,7 +6,9 @@ use crate::backend::get_ready_data::{mic_color_name, GetReadyData};
 use crate::backend::video::{FfmpegVideoStream, Shown};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
-use crate::design::kit::{emoji, glyph_el, hint_el, slider_track, stage_shell, GlyphKind};
+use crate::design::kit::{
+    emoji, glyph_el, hint_el, next_value, slider_track, stage_shell, GlyphKind, STEP,
+};
 use crate::design::kit::{FocusRing, MouseEnter};
 use crate::design::motion;
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
@@ -1042,6 +1044,19 @@ fn set_pause_value(app: &mut EncoreApp, item: PauseItem, v: i32) {
     }
 }
 
+/// The slider being adjusted in the pause menu: its value.
+pub fn slider_now(app: &EncoreApp) -> Option<i32> {
+    let item = app.sing.adjusting?.0;
+    (item != PauseItem::Key).then(|| pause_value(&app.sing, item))
+}
+
+/// Takes it to `v`.
+pub fn slide_to(app: &mut EncoreApp, v: i32) {
+    if let Some((item, _)) = app.sing.adjusting {
+        set_pause_value(app, item, v);
+    }
+}
+
 fn pause_value(st: &SingRuntimeState, item: PauseItem) -> i32 {
     match item {
         PauseItem::Key => st.pause_key,
@@ -1108,9 +1123,12 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
         match action {
             SemanticAction::Move(d @ (Direction::Left | Direction::Right)) => {
                 let delta = if d == Direction::Left { -1 } else { 1 };
-                let step = if item == PauseItem::Key { 1 } else { 10 };
                 let was = pause_value(&app.sing, item);
-                let v = was + delta * step;
+                let v = if item == PauseItem::Key {
+                    was + delta
+                } else {
+                    next_value(was, delta, app.stride)
+                };
                 let ends = if item == PauseItem::Key {
                     -6..=6
                 } else {
@@ -2445,7 +2463,14 @@ fn skip_offer(m: StageMetrics, input: &InputState, gap: &TimelineGap) -> El {
     motion::enter(m, offer, (0.0, 10.0), 0.4, motion::EASE_OUT)
 }
 
-fn step(m: StageMetrics, id: &str, label: &str, enabled: bool, adjusting: bool) -> El {
+fn step(
+    m: StageMetrics,
+    id: &str,
+    label: &str,
+    enabled: bool,
+    adjusting: bool,
+    on_press: impl Fn(&mut EncoreApp) + 'static,
+) -> El {
     let on = adjusting && enabled;
     let b = el()
         .size(m.px(40.0), m.px(40.0))
@@ -2459,6 +2484,10 @@ fn step(m: StageMetrics, id: &str, label: &str, enabled: bool, adjusting: bool) 
         );
     let b = if on { b.fill(tokens::ivory()) } else { b };
     let b = if enabled { b } else { b.opacity(0.3) };
+    let b = b
+        .key(format!("{id}_{label}"))
+        .cursor(Cursor::Pointer)
+        .on_press(on_press);
     motion::stepping(b, id, if label == "+" { 1 } else { -1 })
 }
 
@@ -2510,7 +2539,11 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
         })
         .on_press(move |a: &mut EncoreApp| {
             a.sing.pause_idx = idx;
-            pick(a, item);
+            // Values are changed at their own buttons and slider with the mouse
+            a.sing.adjusting = None;
+            if !item.is_value() {
+                pick(a, item);
+            }
         })
         .child(
             text(st.pause_label(item))
@@ -2522,6 +2555,18 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
     if item.is_value() {
         let v = pause_value(st, item);
         let id = format!("sing_{item:?}");
+        let by = |by: i32| {
+            move |a: &mut EncoreApp| {
+                a.sing.pause_idx = idx;
+                let v = pause_value(&a.sing, item);
+                let to = if item == PauseItem::Key {
+                    v + by
+                } else {
+                    next_value(v, by, STEP)
+                };
+                set_pause_value(a, item, to);
+            }
+        };
         let control = match item {
             PauseItem::Key => {
                 let shown = if v > 0 {
@@ -2537,9 +2582,9 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
                 row()
                     .gap(m.px(10.0))
                     .center_y()
-                    .child(step(m, &id, "−", v > -6, adjusting))
+                    .child(step(m, &id, "−", v > -6, adjusting, by(-1)))
                     .child(value)
-                    .child(step(m, &id, "+", v < 6, adjusting))
+                    .child(step(m, &id, "+", v < 6, adjusting, by(1)))
             }
             _ => {
                 let shown = if item == PauseItem::Singers && v == 0 {
@@ -2551,15 +2596,23 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
                 row()
                     .gap(m.px(10.0))
                     .center_y()
-                    .child(step(m, &id, "−", v > 0, adjusting))
-                    .child(slider_track(
-                        m,
-                        220.0,
-                        v as f32 / 100.0,
-                        tokens::raised_2(),
-                        tokens::ivory(),
-                    ))
-                    .child(step(m, &id, "+", v < 100, adjusting))
+                    .child(step(m, &id, "−", v > 0, adjusting, by(-1)))
+                    .child(
+                        slider_track(
+                            m,
+                            220.0,
+                            v as f32 / 100.0,
+                            adjusting,
+                            tokens::raised_2(),
+                            tokens::ivory(),
+                            move |a, at| {
+                                a.sing.pause_idx = idx;
+                                set_pause_value(a, item, (at * 100.0).round() as i32);
+                            },
+                        )
+                        .key(format!("{id}_track")),
+                    )
+                    .child(step(m, &id, "+", v < 100, adjusting, by(1)))
                     .child(value)
             }
         };
@@ -2570,7 +2623,10 @@ fn pause_row(m: StageMetrics, st: &SingRuntimeState, item: PauseItem, idx: usize
         } else {
             control
         };
-        r = r.child(motion::bumping(m, control, adjusting));
+        let least = if item == PauseItem::Key { -6 } else { 0 };
+        let most = if item == PauseItem::Key { 6 } else { 100 };
+        let ends = [v <= least, v >= most];
+        r = r.child(motion::bumping(m, control, adjusting, ends));
     }
     if adjusting {
         r.focus_outline(m.px(3.0), m.px(3.0), tokens::text_3())

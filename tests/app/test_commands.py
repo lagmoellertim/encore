@@ -27,6 +27,23 @@ def test_gamepad(encore: Encore):
     encore.on("main-menu")
 
 
+@pytest.mark.songs("Alpha", "Beta")
+def test_trackpad(encore: Encore):
+    encore.until("three songs", lambda: len(encore.songs()) == 3)
+    encore.press("Enter")
+    encore.on("library")
+    first = encore.until("focused song", encore.focused)
+    # Further than there are songs: it stops at the end of the row
+    encore.swipe(dx=5)
+    last = encore.focused()
+    assert last not in (None, first)
+    encore.thumb((0.9, -0.9))
+    assert encore.focused() == last
+    encore.thumb(None)
+    encore.pad("touchpad_click")
+    encore.on("get-ready")
+
+
 def test_mouse(encore: Encore):
     with pytest.raises(Refused):
         encore.ask("click", text="Not on this screen")

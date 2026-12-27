@@ -13,6 +13,7 @@ use crate::design::tokens::{
     self, body, card_color, display_tracked, hexa, ls, tnum, R_CARD, R_L, R_M, R_PILL,
 };
 use crate::input::{Direction, InputState, SemanticAction};
+use crate::screens::cover_lift::{CoverLift, ROOM};
 use crate::screens::library_search::{self, Focus, Search};
 use crate::screens::moves::Parts;
 use crate::screens::store_card::{self, busy, percent, primary_of, Primary};
@@ -39,30 +40,24 @@ fn view_h() -> f32 {
 }
 /// The shelf window with that bleed: the last row's artist needs it.
 fn window_h() -> f32 {
-    body_h() - 40.0 - 20.0 + 14.0
+    body_h() - 40.0 - 20.0 + BLEED
 }
+/// How far the shelf shows covers above and below its content.
+const BLEED: f32 = 14.0;
 /// The body under the bar and over the hints.
 pub fn body_h() -> f32 {
     stage_h() - 48.0 - 44.0 - 64.0 - 30.0 - 72.0
 }
 
-/// The grid's width: the body, less the letter rail (36) and its gap (28) on the A–Z sorts.
-fn grid_w(rail: bool) -> f32 {
-    if rail {
-        body_w() - 64.0
-    } else {
-        body_w()
-    }
-}
-fn tile_w(rail: bool) -> f32 {
-    (grid_w(rail) - COL_GAP * (COLS as f32 - 1.0)) / COLS as f32
+fn tile_w() -> f32 {
+    (body_w() - COL_GAP * (COLS as f32 - 1.0)) / COLS as f32
 }
 /// A tile's height: the cover, 10 gap, title (17 × 1.5), 2 gap, artist (15 × 1.5).
-fn tile_h(rail: bool) -> f32 {
-    tile_w(rail) + 10.0 + 25.5 + 2.0 + 22.5
+fn tile_h() -> f32 {
+    tile_w() + 10.0 + 25.5 + 2.0 + 22.5
 }
-fn pitch(rail: bool) -> f32 {
-    tile_h(rail) + ROW_GAP
+fn pitch() -> f32 {
+    tile_h() + ROW_GAP
 }
 
 /// The Library's own state (LibraryView + LibraryScreen).
@@ -86,6 +81,10 @@ pub struct LibraryState {
     /// The shelf's scroll, where it is and where it glides to (px at 1080p).
     pub scroll_y: f32,
     pub scroll_target: f32,
+    /// When the focus last jumped or scrolled by rows: where it is shows large then.
+    jumped_at: Option<f64>,
+    /// When the wheel last turned.
+    wheeled_at: Option<f64>,
     /// The card's song detail (lane notes, difficulty, best), loaded once per song.
     pub card: RefCell<Option<(String, CardDetail)>>,
     /// The song whose preview is playing and when it started (app time).
@@ -109,11 +108,19 @@ pub struct LibraryState {
     enter: Option<(f32, motion::Start)>,
     /// The side the last shelf came from: it comes in from there again when search closes.
     enter_side: Option<f32>,
+    /// The cover that is up, with the ring, and those on their way back.
+    lift: CoverLift,
 }
 
 /// How long a song that just came in keeps its closing ring and brightening cover.
 const FRESH_S: f64 = 1.2;
 const ENTER_S: f64 = 0.34;
+/// The letter or decade stays this long after the last jump.
+const JUMP_SHOWS_S: f64 = 0.8;
+/// About what the shelf shows at once.
+const PAGE_ROWS: i32 = 3;
+/// The wheel rests this long after its last turn.
+const WHEEL_REST_S: f64 = 0.15;
 
 /// What the card shows and the buttons act on.
 pub enum Target {
@@ -144,6 +151,13 @@ pub fn ease_out(p: f32) -> f32 {
 }
 
 impl LibraryState {
+    /// The song that has the focus. None while a list lies over the shelf.
+    pub fn spot(&self) -> Option<usize> {
+        let list =
+            self.sort_menu.is_some() || self.song_menu.is_some() || self.search.versions.is_some();
+        (!list).then_some(self.idx)
+    }
+
     pub fn new() -> Self {
         Self {
             shelf: "All songs".into(),
@@ -233,6 +247,14 @@ impl LibraryState {
         self.menu_at = None;
     }
 
+    /// Closes the sort list and the song menu. Tells whether one was open.
+    fn close_lists(&mut self) -> bool {
+        let open = self.sort_menu.is_some() || self.song_menu.is_some();
+        self.sort_menu = None;
+        self.close_menu();
+        open
+    }
+
     pub fn open_menu_at(&mut self, at: (f32, f32)) {
         self.song_menu = Some(-1);
         self.menu_at = Some(at);
@@ -270,6 +292,10 @@ impl LibraryState {
         };
         self.ids = self.order.iter().map(|&i| songs[i].id.clone()).collect();
         self.sections = backend.shelf_sections(&self.shelf, &self.sort);
+        if self.sections.len() == 1 {
+            // Nowhere to jump to
+            self.sections.clear();
+        }
         let counts = backend.shelf_counts();
         self.shelves = DEFAULT_SHELVES
             .iter()
@@ -290,7 +316,7 @@ impl LibraryState {
             .and_then(|id| self.ids.iter().position(|x| *x == id))
             .unwrap_or(self.idx)
             .min(self.order.len().saturating_sub(1));
-        self.scroll_target = target_for(self.idx, self.order.len(), !self.sections.is_empty());
+        self.scroll_target = target_for(self.idx, self.order.len());
         self.scroll_y = self.scroll_target;
         if self.search.active {
             self.search.find_own(backend, songs);
@@ -302,7 +328,29 @@ impl LibraryState {
             self.idx = k;
             self.close_menu();
         }
-        self.scroll_target = target_for(self.idx, self.order.len(), !self.sections.is_empty());
+        self.scroll_target = target_for(self.idx, self.order.len());
+    }
+
+    /// The letter, decade or time of the focused song, in a sort that has them.
+    fn section(&self) -> Option<&Section> {
+        let has = |s: &&Section| (s.offset..s.offset + s.count).contains(&self.idx);
+        self.sections.iter().find(has)
+    }
+
+    fn jumping(&self, now: f64) -> bool {
+        self.jumped_at.is_some_and(|at| now - at < JUMP_SHOWS_S)
+    }
+
+    /// Moves the focus `rows` down, in its column. A last row that ends before it has its last song.
+    fn go_rows(&mut self, rows: i32) {
+        let Some(last) = self.order.len().checked_sub(1) else {
+            return;
+        };
+        let row = (self.idx / COLS) as i32;
+        let to = row.saturating_add(rows).clamp(0, (last / COLS) as i32);
+        if to != row {
+            self.set_index((to as usize * COLS + self.idx % COLS).min(last));
+        }
     }
 
     /// Focus by the pointer: the shelf stays where it is, or for a click moves only as far as needed.
@@ -312,7 +360,7 @@ impl LibraryState {
             self.close_menu();
         }
         if clicked {
-            let p = pitch(!self.sections.is_empty());
+            let p = pitch();
             let top = (k / COLS) as f32 * p;
             let bottom = top + p - ROW_GAP;
             if top < self.scroll_target {
@@ -323,9 +371,55 @@ impl LibraryState {
         }
     }
 
+    /// The wheel turned by `dy`, down the shelf below 0. A trackpad (`precise`) moves smoothly by itself, and gliding
+    /// after it would lag; a wheel's steps are glided over.
+    /// Tells whether there was further to go.
+    pub fn wheel(&mut self, dy: f32, precise: bool, now: f64) -> bool {
+        let to = (self.scroll_target - dy).clamp(0.0, self.max_scroll());
+        if to == self.scroll_target {
+            return false;
+        }
+        self.wheeled_at = Some(now);
+        self.scroll_target = to;
+        if precise {
+            self.scroll_y = to;
+        }
+        true
+    }
+
+    /// The wheel moves the shelf. The songs that pass under the mouse don't take the focus then: each would load its card.
+    fn wheeling(&self, now: f64) -> bool {
+        self.wheeled_at.is_some_and(|at| now - at < WHEEL_REST_S)
+    }
+
+    /// The song at `x` and `y` of the shelf's content, and where on its cover that is (-1 to 1 from the middle, or further
+    /// off). Its title is its own as well, and the gap around it: half, or all for the cover that is up and reaches out there.
+    fn song_at(&self, x: f32, y: f32) -> Option<(usize, [f32; 2])> {
+        let (w, p) = (tile_w(), pitch());
+        let cell = |at: f32, size: f32, gap: f32| ((at + gap / 2.0) / size).floor().max(0.0);
+        let up = [(self.idx % COLS) as f32, (self.idx / COLS) as f32];
+        let (dx, dy) = (x - up[0] * (w + COL_GAP), y - up[1] * p);
+        let on_up = (-COL_GAP..w + COL_GAP).contains(&dx) && (-ROW_GAP..p).contains(&dy);
+        let [across, down] = if on_up {
+            up
+        } else {
+            [
+                cell(x, w + COL_GAP, COL_GAP).min(COLS as f32 - 1.0),
+                cell(y, p, ROW_GAP),
+            ]
+        };
+        let k = down as usize * COLS + across as usize;
+        let from_middle = |at: f32| at / w * 2.0 - 1.0;
+        let on = [
+            from_middle(x - across * (w + COL_GAP)),
+            from_middle(y - down * p),
+        ];
+        (k < self.order.len()).then_some((k, on))
+    }
+
     fn max_scroll(&self) -> f32 {
         let rows = self.order.len().div_ceil(COLS);
-        (rows as f32 * pitch(!self.sections.is_empty()) - ROW_GAP - view_h()).max(0.0)
+        (rows as f32 * pitch() - ROW_GAP - view_h()).max(0.0)
     }
 
     /// Advances the shelf's glide (CoverShelf GLIDE: a fifth of the way each frame). True while it moves.
@@ -396,10 +490,10 @@ pub fn field_wanted(app: &EncoreApp) -> bool {
 }
 
 /// A pad or key move brings the focused row second from the top (CoverShelf).
-fn target_for(idx: usize, total: usize, rail: bool) -> f32 {
+fn target_for(idx: usize, total: usize) -> f32 {
     let rows = total.div_ceil(COLS);
-    let max_y = (rows as f32 * pitch(rail) - ROW_GAP - view_h()).max(0.0);
-    (((idx / COLS) as f32 - 1.0).max(0.0) * pitch(rail)).min(max_y)
+    let max_y = (rows as f32 * pitch() - ROW_GAP - view_h()).max(0.0);
+    (((idx / COLS) as f32 - 1.0).max(0.0) * pitch()).min(max_y)
 }
 
 /// Without a store (seed data): the shelf filtered and sorted in memory.
@@ -503,7 +597,14 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
     let downloads = app.library.shelf == DOWNLOADS_SHELF;
     match action {
         SemanticAction::Move(dir) => {
+            // A swipe or the stick stops at the end of the row, as on a TV remote; the D-pad and keys run on to the next one
+            let ends = match dir {
+                Direction::Left => at.is_multiple_of(COLS),
+                Direction::Right => at % COLS == COLS - 1,
+                _ => false,
+            };
             let next = match dir {
+                _ if ends && app.input.swiping => None,
                 Direction::Left if at > 0 => Some(at - 1),
                 Direction::Right if at + 1 < total => Some(at + 1),
                 Direction::Up if at >= COLS => Some(at - COLS),
@@ -569,14 +670,22 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) -> bool {
                 app.library.set_index(k);
             }
         }
+        SemanticAction::Scroll(rows) => {
+            app.library.jumped_at = Some(app.last_t);
+            app.library.go_rows(rows);
+        }
         SemanticAction::JumpPrev | SemanticAction::JumpNext if !downloads => {
             let d: i32 = if action == SemanticAction::JumpPrev {
                 -1
             } else {
                 1
             };
+            app.library.jumped_at = Some(app.last_t);
             let secs = &app.library.sections;
-            if let Some(cur) = secs
+            if secs.is_empty() {
+                // No letters in this order: a page
+                app.library.go_rows(d * PAGE_ROWS);
+            } else if let Some(cur) = secs
                 .iter()
                 .position(|s| at >= s.offset && at < s.offset + s.count)
             {
@@ -824,6 +933,27 @@ pub fn toggle_favorite(app: &mut EncoreApp) {
     }
 }
 
+/// The covers follow the focus, and the thumb on a pad's trackpad or stick. Returns whether frames must keep coming.
+pub fn lift(app: &mut EncoreApp, still: bool) -> bool {
+    let shown = !searching(app);
+    let listens = app.on_shelf();
+    let lib = &mut app.library;
+    let place = [
+        (lib.idx % COLS) as f32 * (tile_w() + COL_GAP),
+        (lib.idx / COLS) as f32 * pitch(),
+    ];
+    let song = lib.ids.get(lib.idx).filter(|_| shown);
+    let focused = song.map(|id| (id.as_str(), place));
+    lib.lift.follow(
+        &app.input.touch,
+        listens,
+        [&lib.shelf, &lib.sort],
+        focused,
+        app.last_t,
+        still,
+    )
+}
+
 /// The Library's clock: search, the card's preview, the slides. Returns whether frames must keep coming.
 pub fn poll(app: &mut EncoreApp, still: bool, tx: &mut Tx) -> bool {
     let now = app.last_t;
@@ -842,6 +972,13 @@ pub fn poll(app: &mut EncoreApp, still: bool, tx: &mut Tx) -> bool {
         moving = true;
     }
 
+    if app.library.jumped_at.is_some() {
+        // Once more after its time, without the label
+        moving = true;
+        if !app.library.jumping(now) {
+            app.library.jumped_at = None;
+        }
+    }
     app.library.fresh.retain(|_, t| now - *t < FRESH_S);
     if app
         .library
@@ -1406,60 +1543,33 @@ pub fn group_thousands(n: u64) -> String {
     out
 }
 
-/// The letters of an A–Z sort; those with songs jump there, the focused song's lit in its colour.
-fn letter_rail(m: StageMetrics, lib: &LibraryState, songs: &[LibrarySongItem]) -> El {
-    let cur = lib
-        .sections
-        .iter()
-        .find(|s| lib.idx >= s.offset && lib.idx < s.offset + s.count)
-        .map(|s| s.label.to_uppercase());
-    let color = lib
-        .focused(songs)
-        .map(|s| card_color(Some(&s.accent_hex)))
-        .unwrap_or_else(tokens::ivory);
-    let mut rail = col()
-        .w(m.px(36.0))
+/// The letter, decade or time the focus jumped to, large over the covers and below the focused one.
+fn jump_label(m: StageMetrics, label: &str) -> El {
+    let label = el()
+        .h(m.px(120.0))
+        .px(m.px(48.0))
+        .radius(m.px(R_CARD))
+        .center()
+        .fill(tokens::with_alpha(tokens::stage(), 0.94))
+        .child(
+            text(label)
+                .font(display_tracked(m.px(72.0), 800.0, -0.02))
+                .color(tokens::ivory())
+                .nowrap(),
+        );
+    let place = col()
+        .w_full()
         .h_full()
-        .justify_between()
-        .items_center();
-    for ch in "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
-        let l = ch.to_string();
-        let at = lib
-            .sections
-            .iter()
-            .find(|s| s.label.to_uppercase() == l)
-            .map(|s| s.offset);
-        let on = cur.as_deref() == Some(l.as_str());
-        let fg = if on {
-            tokens::ink()
-        } else if at.is_some() {
-            tokens::text_2()
-        } else {
-            tokens::text_off()
-        };
-        let mut b = el()
-            .key(format!("rail_{l}"))
-            .size(m.px(32.0), m.px(24.0))
-            .radius(m.px(6.0))
-            .center()
-            .child(
-                text(&l)
-                    .font(tokens::lh(body(m.px(14.0), 700.0), 1.0))
-                    .color(fg),
-            );
-        if on {
-            b = b.fill(color);
-        }
-        if let Some(off) = at {
-            b = b
-                .cursor(Cursor::Pointer)
-                .on_press(move |app: &mut EncoreApp| {
-                    app.library.set_index(off);
-                });
-        }
-        rail = rail.child(b);
-    }
-    rail
+        .pb(m.px(60.0))
+        .items_center()
+        .justify_end()
+        .child(label);
+    let pair = rune::tok::motion::pair::SNAP;
+    motion::arriving(m, "lib_jump", place, (0.0, 0.0), pair)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .inert()
 }
 
 /// One cover of the shelf, with its ring while the song is on its way.
@@ -1500,6 +1610,10 @@ fn tile(
     } else if let Some(p) = age.map(|a| ease_out(a / 0.6)).filter(|p| *p < 1.0) {
         cover = cover.grayscale(0.7 * (1.0 - p)).brightness(0.42 + 0.58 * p);
     }
+    let pose = lib.lift.pose(&s.id, app.last_t);
+    if let Some(dark) = pose.map(|p| p.brightness()).filter(|b| *b < 1.0) {
+        cover = cover.brightness(dark);
+    }
     // The ring sits on a wrapper: the cover's own clip would cut it off.
     let mut art = el().size(m.px(tw), m.px(tw)).radius(m.px(R_M)).child(cover);
     let part = |f: f32| store_card::ring(m, 88.0, 72.0, 30.0, 6.0, f);
@@ -1523,16 +1637,25 @@ fn tile(
                 .absolute(0.0, 0.0),
         );
     }
+    let mut ring = None;
     if on {
         let c = if job.is_some() {
             tokens::ivory()
         } else {
             card_color(Some(&s.accent_hex))
         };
-        art = art.focus_outline(m.px(4.0), m.px(5.0), c);
+        ring = lib.lift.ring(m, &s.id, tw, c, app.last_t);
+        if ring.is_none() {
+            art = art.focus_outline(m.px(4.0), m.px(5.0), c);
+        }
     }
-    // The focused cover stands out a little; its ring still fits the shelf's 14 px of room
-    let art = motion::scaling(art, if on { 1.025 } else { 1.0 });
+    if let Some(pose) = &pose {
+        art = pose.cover(m, art, tw);
+    }
+    let mut slot = el().size(m.px(tw), m.px(tw)).child(art);
+    if let Some(ring) = ring {
+        slot = slot.child(ring);
+    }
     let under = match &job {
         Some(j) => match j.state {
             DownloadState::Failed => "Failed".to_string(),
@@ -1562,17 +1685,26 @@ fn tile(
     } else {
         (title.truncate().w_full(), artist.truncate().w_full())
     };
+    let mut words = col()
+        .w_full()
+        .gap(m.px(2.0))
+        .min_w(0.0)
+        .child(title)
+        .child(artist);
+    if let Some(pose) = &pose {
+        words = pose.text(m, words);
+    }
     let menu = job.is_none() && !s.pending && s.job_id.is_none();
     col()
         .key(format!("tile_{}", s.id))
+        .paint_order(lib.lift.order(&s.id))
         .w(m.px(tw))
         .gap(m.px(10.0))
         .cursor(Cursor::Pointer)
-        .on_mouse_enter(move |app: &mut EncoreApp| {
-            app.library.point_at(k, false);
-        })
         .on_press(move |app: &mut EncoreApp| {
-            if app.library.idx != k {
+            if app.library.close_lists() {
+                // A click beside an open list only closes it
+            } else if app.library.idx != k {
                 app.library.point_at(k, true);
             } else if matches!(app.library.target(&app.songs, false), Target::Song(_)) {
                 // A click on a focused song on its way does nothing: cancelling is A or the card's button.
@@ -1585,15 +1717,8 @@ fn tile(
                 app.library.open_menu_at((p.x, p.y));
             }
         })
-        .child(art)
-        .child(
-            col()
-                .w_full()
-                .gap(m.px(2.0))
-                .min_w(0.0)
-                .child(title)
-                .child(artist),
-        )
+        .child(slot)
+        .child(words)
 }
 
 /// The session running now; a press opens its scores.
@@ -1824,9 +1949,8 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
             )
             .child(line);
     }
-    let rail = !lib.sections.is_empty();
-    let p = pitch(rail);
-    let tw = tile_w(rail);
+    let p = pitch();
+    let tw = tile_w();
     let y = lib.scroll_y;
     let rows = total.div_ceil(COLS);
     let first_row = ((y / p).floor() as isize - 1).max(0) as usize;
@@ -1834,6 +1958,7 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
     let mut grid = col().gap(m.px(ROW_GAP)).w_full();
     for r in first_row..last_row {
         let mut line = row().key(format!("row_{r}")).gap(m.px(COL_GAP)).w_full();
+        let mut order = 0;
         for (k, &at) in lib
             .order
             .iter()
@@ -1844,38 +1969,66 @@ fn shelf_body(m: StageMetrics, app: &EncoreApp, still: bool) -> El {
         {
             if let Some(s) = app.songs.get(at) {
                 line = line.child(tile(m, app, s, k, tw, still));
+                order = order.max(lib.lift.order(&s.id));
             }
         }
-        grid = grid.child(line);
+        grid = grid.child(line.paint_order(order));
     }
     let off = first_row as f32 * p - y;
+    // Lifted covers need more room than the shelf shows. Above and below there is none while covers go on there: it
+    // comes with the shelf's start and end.
+    let more = |hidden: f32| (ROOM - BLEED - hidden).max(0.0);
+    let (above, below) = (more(y), more(lib.max_scroll() - y));
     let window = el().grow(1.0).min_w(0.0).h_full().child(
         el().key("lib_shelf")
-            .mx(m.px(-14.0))
-            .h(m.px(window_h()))
-            .padding(m.px(14.0))
+            .mx(m.px(-ROOM))
+            .mt(m.px(-above))
+            .h(m.px(window_h() + above + below))
+            .px(m.px(ROOM))
+            .pt(m.px(BLEED + above))
+            .pb(m.px(BLEED + below))
             .clip_rounded(0.0)
+            .on_pointer_move_local(move |a: &mut EncoreApp, p, tx| {
+                let lib = &a.library;
+                // On its way into an open list the mouse crosses other songs
+                let list = lib.sort_menu.is_some() || lib.song_menu.is_some();
+                if a.input.show_focus_ring() || list || lib.wheeling(tx.clock()) {
+                    tx.live_only();
+                    return;
+                }
+                let x = p.x / m.scale - ROOM;
+                let y = p.y / m.scale - BLEED - above + lib.scroll_y;
+                if let Some((k, [x, y])) = lib.song_at(x, y) {
+                    a.library.point_at(k, false);
+                    a.input.pointer_on(x, y);
+                }
+            })
+            .on_press(|a: &mut EncoreApp| {
+                a.library.close_lists();
+            })
             // The wheel scrolls freely without moving focus
-            .on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, _tx| {
+            .on_wheel(move |a: &mut EncoreApp, e: rune::WheelEvent, tx| {
                 if e.phase != GesturePhase::Ended {
-                    let max = a.library.max_scroll();
-                    a.library.scroll_target =
-                        (a.library.scroll_target - e.dy / m.scale).clamp(0.0, max);
+                    let moves = a.library.wheel(e.dy / m.scale, e.precise, tx.clock());
+                    if moves {
+                        // The covers move away under the pointer
+                        a.input.pointer_left();
+                    }
                 }
                 true
             })
             .child(grid.mt(m.px(off))),
     );
-    let mut shelf = row()
+    let shelf = row()
         .grow(1.0)
         .min_h(0.0)
         .w_full()
         .gap(m.px(28.0))
         .child(window);
-    if rail {
-        shelf = shelf.child(letter_rail(m, lib, &app.songs));
+    match lib.section().filter(|_| lib.jumping(app.last_t)) {
+        Some(at) => shelf.child(jump_label(m, &at.label)),
+        None => shelf,
     }
-    shelf
 }
 
 /// The song menu: beside a tile on the side with room, under a search result (over it near the bottom), or at the
@@ -1896,13 +2049,12 @@ fn song_menu(
             .search
             .focus_rect(app.last_t, app.input.glyph_is_key())?,
         None => {
-            let rail = !lib.sections.is_empty();
-            let x = (lib.idx % COLS) as f32 * (tile_w(rail) + COL_GAP);
+            let x = (lib.idx % COLS) as f32 * (tile_w() + COL_GAP);
             (
                 x,
-                74.0 + (lib.idx / COLS) as f32 * pitch(rail) - lib.scroll_y,
-                tile_w(rail),
-                tile_h(rail),
+                74.0 + (lib.idx / COLS) as f32 * pitch() - lib.scroll_y,
+                tile_w(),
+                tile_h(),
             )
         }
     };
@@ -2205,9 +2357,7 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
                 .child(hint(&["back"], "Main menu", false));
         rh = rh.child(hint(&["prev", "next"], "Shelves", false));
         if !downloads {
-            if !lib.sections.is_empty() {
-                rh = rh.child(hint(&["jumpPrev", "jumpNext"], "Jump A–Z", false));
-            }
+            rh = rh.child(hint(&["jumpPrev", "jumpNext"], "Jump", false));
             if input.glyph_is_key() {
                 rh = rh.child(hint(&["random"], "Random song", false));
             }

@@ -41,6 +41,19 @@ pub enum MicSetup {
     Calibrate(Calibrate),
 }
 
+impl MicSetup {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        match self {
+            MicSetup::Chooser(c) => {
+                let input = (&c.device, c.channel, c.scroll);
+                format!("{:?} {input:?} {:?}", c.zone, c.adjusting)
+            }
+            MicSetup::Calibrate(c) => format!("{:?} {}", c.step, c.on_save),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Zone {
     Sing,
@@ -850,7 +863,7 @@ fn iface_row(m: StageMetrics, input: &InputState, c: &Chooser) -> El {
                 .items_center()
                 .gap(m.px(6.0))
                 .child(name)
-                .child(option_dots(m, list.len(), at)),
+                .child(option_dots(m, list.len(), at, adjusting)),
         )
         .child(arrow("forward", 1));
     if adjusting {
@@ -984,7 +997,7 @@ fn tile(
                 }
             })
     };
-    focus_ring(m, input, t, on && c.zone == Zone::Grid)
+    focus_ring(m, input, t, on && c.zone == Zone::Grid).in_place()
 }
 
 fn tiles(m: StageMetrics, input: &InputState, c: &Chooser, dev: &AudioDeviceInfo) -> El {

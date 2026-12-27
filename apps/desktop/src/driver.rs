@@ -18,6 +18,7 @@
 
 use crate::app::EncoreApp;
 use crate::backend::events::AppEvent;
+use crate::backend::trackpad::{PadNudgeEvent, PadSwipeEvent};
 use crate::drive::{self, rune::Running, Frontend, Target};
 use crate::gamepad::{PadButton, PadFamily, PadInputEvent};
 use encore_store::LibraryQueryArgs;
@@ -76,6 +77,18 @@ enum Command {
         family: Option<PadFamily>,
         #[serde(default)]
         hold_ms: Option<u64>,
+    },
+    /// Steps of a swipe on a pad's trackpad, to the right and down.
+    Swipe {
+        #[serde(default)]
+        dx: i32,
+        #[serde(default)]
+        dy: i32,
+    },
+    /// A thumb that rests on a pad's trackpad, so far (-1 to 1) toward the next step. Without a place it lifts.
+    Thumb {
+        #[serde(default)]
+        at: Option<(f32, f32)>,
     },
     Pitch {
         mic: u32,
@@ -324,6 +337,7 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                     events.emit(AppEvent::PadInput(PadInputEvent {
                         button,
                         pressed,
+                        repeat: false,
                         value,
                         family,
                     }));
@@ -333,6 +347,28 @@ fn run(app: &mut EncoreApp, command: Command, reply: Reply) {
                 }
                 reply(Ok(Value::Null));
             });
+        }
+        Command::Swipe { dx, dy } => {
+            let family = PadFamily::Generic;
+            events.emit(AppEvent::PadSwipe(PadSwipeEvent {
+                dx,
+                dy,
+                upright: false,
+                stick: false,
+                repeat: false,
+                family,
+            }));
+            reply(Ok(Value::Null));
+        }
+        Command::Thumb { at } => {
+            let (x, y) = at.unwrap_or_default();
+            events.emit(AppEvent::PadNudge(PadNudgeEvent {
+                x,
+                y,
+                touching: at.is_some(),
+                stick: false,
+            }));
+            reply(Ok(Value::Null));
         }
         Command::Pitch {
             mic,

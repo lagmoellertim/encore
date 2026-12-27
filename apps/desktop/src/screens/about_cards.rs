@@ -83,6 +83,17 @@ pub struct AboutCard {
 }
 
 impl AboutCard {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        let on = match &self.card {
+            Card::WhatsNew { btn, .. } | Card::Install { btn, .. } => format!("{btn:?}"),
+            Card::Licences { ring, reading, .. } => format!("{ring} {reading}"),
+            Card::Credits(_) => String::new(),
+        };
+        let y = self.scroll.target.unwrap_or(self.scroll.y);
+        format!("{} {on} {y}", self.key())
+    }
+
     /// What's new: LB and RB step through the versions.
     pub fn has_versions(&self) -> bool {
         matches!(self.card, Card::WhatsNew { .. })
@@ -997,13 +1008,17 @@ fn licences(
             r = r.fill(tokens::raised_2());
         }
         if !reading && i == ring && input.show_focus_ring() {
-            r = r.focus_outline(m.px(3.0), m.px(2.0), tokens::ivory());
+            r = r
+                .focus_outline(m.px(3.0), m.px(2.0), tokens::ivory())
+                .in_place();
         }
         list = list.child(r);
     }
     let mut detail = col().w(m.px(TEXT_W)).h_full().min_h(0.0).radius(m.px(R_L));
     if reading && input.show_focus_ring() {
-        detail = detail.focus_outline(m.px(3.0), m.px(8.0), tokens::ivory());
+        detail = detail
+            .focus_outline(m.px(3.0), m.px(8.0), tokens::ivory())
+            .in_place();
     }
     if let Some(g) = all.groups.get(sel) {
         let n = g.components.len();

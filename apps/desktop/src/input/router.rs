@@ -1,6 +1,8 @@
 //! The input of keyboard, gamepad (SDL3) and mouse as one set of actions, with the glyphs of their buttons.
 
+use super::Touch;
 use crate::backend::events::{PadButton, PadFamily, PadInputEvent};
+use crate::backend::trackpad::{PadNudgeEvent, PadSwipeEvent};
 use encore_store::ConfirmButton;
 use rune::{Key, KeyEvent};
 
@@ -18,6 +20,9 @@ pub enum InputDevice {
     Pad,
     Mouse,
 }
+
+/// Rows from anywhere to the first or the last one.
+pub const ALL_ROWS: i32 = i32::MAX / 2;
 
 /// The semantic actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -185,6 +190,12 @@ pub struct InputState {
     pub pad_family: PadFamily,
     pub confirm_button: ConfirmButton,
     pub last_pointer: Option<(f32, f32)>,
+    /// The thumb on a pad's trackpad or left stick.
+    pub touch: Touch,
+    /// The move being done comes from a swipe or the stick, not from the D-pad or a key.
+    pub swiping: bool,
+    /// When a held key last repeated.
+    pub repeated_at: f64,
 }
 
 /// Smaller moves are a bumped table, not a hand on the mouse.
@@ -198,6 +209,9 @@ impl Default for InputState {
             pad_family: PadFamily::Xbox,
             confirm_button: ConfirmButton::Auto,
             last_pointer: None,
+            touch: Touch::default(),
+            swiping: false,
+            repeated_at: f64::NEG_INFINITY,
         }
     }
 }
@@ -209,7 +223,7 @@ impl InputState {
     }
 
     pub fn on_pointer_move(&mut self) {
-        self.device = InputDevice::Mouse;
+        self.switch_device(InputDevice::Mouse);
     }
 
     /// The pointer is at `(x, y)` (design px): a move of 6 px or more brings the mouse back, also a slow one in many
@@ -222,16 +236,32 @@ impl InputState {
             self.last_pointer = Some((x, y));
         }
         if moved && self.device != InputDevice::Mouse {
-            self.device = InputDevice::Mouse;
+            self.switch_device(InputDevice::Mouse);
             return true;
         }
         false
     }
 
+    /// The mouse is at `x` and `y` (-1 to 1) of the focused cover: it tilts like under a thumb.
+    pub fn pointer_on(&mut self, x: f32, y: f32) {
+        self.touch
+            .nudged(x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0), true);
+    }
+
+    /// The mouse is no longer on it. Tells whether it was.
+    pub fn pointer_left(&mut self) -> bool {
+        self.device == InputDevice::Mouse && self.touch.lifted()
+    }
+
     fn switch_device(&mut self, d: InputDevice) {
+        let mouse_goes_on = d == InputDevice::Mouse && self.device == d;
         self.device = d;
         if d != InputDevice::Mouse {
             self.glyph_device = d;
+        }
+        // A click leaves the mouse where it is
+        if d != InputDevice::Pad && !mouse_goes_on {
+            self.touch.end();
         }
     }
 
@@ -255,8 +285,8 @@ impl InputState {
             Key::Delete => SemanticAction::Search,
             Key::PageUp => SemanticAction::JumpPrev,
             Key::PageDown => SemanticAction::JumpNext,
-            Key::Home => SemanticAction::Scroll(-10),
-            Key::End => SemanticAction::Scroll(10),
+            Key::Home => SemanticAction::Scroll(-ALL_ROWS),
+            Key::End => SemanticAction::Scroll(ALL_ROWS),
             Key::Function(1) => SemanticAction::Menu,
             Key::Function(2) => SemanticAction::Options,
             Key::Text(s) => match s.as_str() {
@@ -302,8 +332,19 @@ impl InputState {
     pub fn translate_pad(&mut self, ev: &PadInputEvent) -> Option<SemanticAction> {
         self.switch_device(InputDevice::Pad);
         self.pad_family = ev.family;
+        // The trackpad's click selects when it is let go, whichever face button confirms
+        if ev.button == PadButton::TouchpadClick {
+            return self
+                .touch
+                .clicked(ev.pressed)
+                .then_some(SemanticAction::Confirm);
+        }
         if !ev.pressed {
+            self.touch.let_go();
             return None;
+        }
+        if !ev.repeat {
+            self.touch.end();
         }
         let bottom = self.confirm_on_bottom();
         Some(match ev.button {
@@ -333,13 +374,51 @@ impl InputState {
             PadButton::Rt => SemanticAction::JumpNext,
             PadButton::View => SemanticAction::Options,
             PadButton::Menu => SemanticAction::Menu,
-            PadButton::RStickUp => {
-                SemanticAction::Scroll(-(((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1))
-            }
-            PadButton::RStickDown => {
-                SemanticAction::Scroll((((ev.value as f64).max(1.0) * 3.0).round() as i32).max(1))
-            }
+            PadButton::RStickUp => SemanticAction::Scroll(-1),
+            PadButton::RStickDown => SemanticAction::Scroll(1),
+            PadButton::TouchpadClick => return None,
         })
+    }
+
+    /// The steps of a swipe on a pad's trackpad or of its stick, one after the other: a diagonal goes across, then up or down.
+    pub fn translate_swipe(&mut self, ev: &PadSwipeEvent) -> Vec<Direction> {
+        if (ev.dx, ev.dy) == (0, 0) {
+            return Vec::new();
+        }
+        self.switch_device(InputDevice::Pad);
+        self.pad_family = ev.family;
+        let across = if ev.dx > 0 {
+            Direction::Right
+        } else {
+            Direction::Left
+        };
+        let along = if ev.dy > 0 {
+            Direction::Down
+        } else {
+            Direction::Up
+        };
+        let times = |d: Direction, n: i32| std::iter::repeat_n(d, n.unsigned_abs() as usize);
+        times(across, ev.dx).chain(times(along, ev.dy)).collect()
+    }
+
+    /// A thumb rests on a pad's trackpad, or pushes its stick a little. It leaves the mouse in use until it steps or
+    /// clicks, and the stick, which may be worn and lean on its own, the keyboard too.
+    pub fn on_nudge(&mut self, ev: &PadNudgeEvent) {
+        let takes_over = match self.device {
+            InputDevice::Pad => true,
+            InputDevice::Keyboard => !ev.stick,
+            InputDevice::Mouse => false,
+        };
+        if takes_over {
+            self.touch.nudged(ev.x, ev.y, ev.touching);
+        }
+    }
+
+    /// A thumb slides a value on a pad's trackpad. `over`: how far it is past the end of the values, -1 to 1.
+    pub fn on_slide(&mut self, family: PadFamily, over: f32, touching: bool) {
+        self.switch_device(InputDevice::Pad);
+        self.pad_family = family;
+        self.touch.nudged(over, 0.0, touching);
     }
 
     /// Whether glyphs are drawn for the keyboard (keys are boxes) rather than a pad.
@@ -390,11 +469,12 @@ mod tests {
             glyph_device: InputDevice::Pad,
             pad_family: PadFamily::Nintendo,
             confirm_button: ConfirmButton::Auto,
-            last_pointer: None,
+            ..InputState::default()
         };
         let south = PadInputEvent {
             button: PadButton::South,
             pressed: true,
+            repeat: false,
             value: 1.0,
             family: PadFamily::Nintendo,
         };
@@ -420,5 +500,104 @@ mod tests {
         assert_eq!(s.glyph_name(GlyphAction::Pause), "Esc");
         assert_eq!(s.glyph_name(GlyphAction::Random), "R");
         assert_eq!(s.glyph_name(GlyphAction::Favorite), "F");
+    }
+    fn swipe(dx: i32, dy: i32) -> PadSwipeEvent {
+        PadSwipeEvent {
+            dx,
+            dy,
+            upright: false,
+            stick: false,
+            repeat: false,
+            family: PadFamily::Steam,
+        }
+    }
+
+    fn pad(button: PadButton, pressed: bool) -> PadInputEvent {
+        PadInputEvent {
+            button,
+            pressed,
+            repeat: false,
+            value: 1.0,
+            family: PadFamily::Steam,
+        }
+    }
+
+    #[test]
+    fn a_swipe_steps_across_then_along_and_takes_over_from_the_mouse() {
+        use Direction::*;
+        let mut s = InputState::default();
+        s.on_pointer_move();
+        assert!(s.translate_swipe(&swipe(0, 0)).is_empty());
+        assert_eq!(s.device, InputDevice::Mouse);
+        assert_eq!(s.translate_swipe(&swipe(-2, 1)), [Left, Left, Down]);
+        assert!(s.show_focus_ring());
+        assert_eq!(s.glyph_name(GlyphAction::Confirm), "A");
+    }
+
+    #[test]
+    fn a_worn_stick_leans_nothing_while_the_keyboard_is_in_use() {
+        let mut s = InputState::default();
+        let lean = PadNudgeEvent {
+            x: 0.1,
+            y: 0.0,
+            touching: true,
+            stick: true,
+        };
+        s.on_nudge(&lean);
+        assert!(!s.touch.follow(1.0));
+        s.translate_swipe(&swipe(1, 0));
+        s.on_nudge(&lean);
+        assert!(s.touch.follow(1.0));
+    }
+
+    #[test]
+    fn the_trackpads_click_selects_when_let_go_whichever_button_confirms() {
+        for confirm_button in [ConfirmButton::Bottom, ConfirmButton::Right] {
+            let mut s = InputState {
+                confirm_button,
+                ..InputState::default()
+            };
+            assert_eq!(s.translate_pad(&pad(PadButton::TouchpadClick, true)), None);
+            assert!(s.touch.held());
+            assert_eq!(
+                s.translate_pad(&pad(PadButton::TouchpadClick, false)),
+                Some(SemanticAction::Confirm)
+            );
+        }
+    }
+
+    #[test]
+    fn other_input_stands_the_focused_item_up() {
+        let leaning = || {
+            let mut s = InputState::default();
+            s.translate_swipe(&swipe(1, 0));
+            s.on_nudge(&PadNudgeEvent {
+                x: 1.0,
+                y: 0.0,
+                touching: true,
+                stick: false,
+            });
+            s.touch.follow(1.0);
+            assert_eq!(s.touch.thumb().x, 1.0);
+            s
+        };
+        let acts: [fn(&mut InputState); 3] = [
+            |s| {
+                s.translate_pad(&pad(PadButton::Down, true));
+            },
+            InputState::on_pointer_move,
+            |s| {
+                s.translate_key(&KeyEvent {
+                    key: Key::Right,
+                    mods: Default::default(),
+                });
+            },
+        ];
+        for act in acts {
+            let mut s = leaning();
+            act(&mut s);
+            s.touch.follow(1.0);
+            assert_eq!(s.touch.thumb().x, 0.0);
+        }
     }
 }

@@ -6,10 +6,11 @@ use crate::app::EncoreApp;
 use crate::design::assets::{icon_path, icon_shape, AssetBank};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display, hex, hexa, overline, R_CARD, R_L, R_PILL};
-use crate::input::InputState;
+use crate::input::{InputState, Touch};
 use crate::shell::{ToastItem, ToastKind};
 use rune::tok::motion;
-use rune::{canvas, col, el, row, text, Color, Cursor, El, Pixels, SurfaceFit};
+use rune::{canvas, col, el, row, text, Color, Cursor, El, Phase, Pixels, SurfaceFit};
+use std::cell::Cell;
 
 pub fn icon(name: &str, size: f32, color: Color) -> El {
     // Rune keeps stroke widths in points under a view box; SVG scales them with the icon.
@@ -92,13 +93,122 @@ pub fn ringed_button(
 /// The ring around what has the focus: `width` thick, `gap` off the element. The tests and the dev harness find it by this name.
 pub trait FocusRing {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self;
+    /// Leans only a little under a thumb, and only up and down: it fills its list, whose edges would cut the ring off.
+    fn in_place(self) -> Self;
 }
 
 impl FocusRing for El {
     fn focus_outline(self, width: f32, gap: f32, color: Color) -> Self {
-        self.outline(width, gap, color)
-            .test_id(format!("focus-ring:{}", width + gap))
+        let mut e = self
+            .outline(width, gap, color)
+            .test_id(format!("focus-ring:{}", width + gap));
+        let (x, y, pushed) = leaning();
+        if (x, y) != (0.0, 0.0) {
+            e = e.offset(x, y);
+        }
+        if pushed {
+            e = e.scale(0.96);
+        }
+        e
     }
+
+    fn in_place(self) -> Self {
+        self.offset(0.0, leaning().1 * ROW_LEAN)
+    }
+}
+
+/// How far a thumb on a pad's trackpad or stick moves the focused button, in px, all the way toward the next step. Song
+/// covers go further (`screens/cover_lift.rs`): they are what the thumb is on the pad for.
+const LEAN_REACH: f32 = 6.0;
+/// A row that fills its list: its ring has this little room to the list's edges.
+const ROW_LEAN: f32 = 0.4;
+
+/// What is drawn now leans like this: only the topmost layer feels the thumb.
+fn leaning() -> (f32, f32, bool) {
+    if ABOVE.get() > 0 {
+        (0.0, 0.0, false)
+    } else {
+        LEAN.get()
+    }
+}
+
+/// So many layers will be drawn over the screen that comes first.
+pub fn layers_above(n: usize) {
+    ABOVE.set(n);
+}
+
+/// The next layer is drawn from here on.
+pub fn next_layer() {
+    ABOVE.set(ABOVE.get().saturating_sub(1));
+}
+
+/// A slider of percents goes this far with a press. Held, it goes further and further (`EncoreApp::press_on`).
+pub const STEP: i32 = 5;
+
+/// The next round value from `v` to the side `way`, `step` apart: 85 after 83, not 88.
+pub fn next_value(v: i32, way: i32, step: i32) -> i32 {
+    if way > 0 {
+        (v.div_euclid(step) + 1) * step
+    } else {
+        (v - 1).div_euclid(step) * step
+    }
+}
+
+/// A thumb slides a value on a pad's trackpad now, like the mouse.
+pub fn slide(on: bool) {
+    DRAGGED.set(on);
+}
+
+/// The mouse or a trackpad drags a slider now.
+pub fn dragged() -> bool {
+    DRAGGED.get()
+}
+
+thread_local! {
+    static DRAGGED: Cell<bool> = const { Cell::new(false) };
+    static ABOVE: Cell<usize> = const { Cell::new(0) };
+    static PULL: Cell<f32> = const { Cell::new(0.0) };
+    static LEAN: Cell<(f32, f32, bool)> = const { Cell::new((0.0, 0.0, false)) };
+}
+
+/// How far a thumb is on its way to the next value of a control that is `adjusting`, -1 to 1.
+pub fn pull(adjusting: bool) -> f32 {
+    if adjusting {
+        if ABOVE.get() > 0 {
+            return 0.0;
+        }
+        PULL.get()
+    } else {
+        0.0
+    }
+}
+
+/// Whether the trackpad's click is held down on what has the focus.
+pub fn clicked() -> bool {
+    leaning().2
+}
+
+/// Set by the view before it draws: what has the focus leans the way the thumb is heading, and the trackpad's click
+/// pushes it in while it is held. Song covers do more (`screens/cover_lift.rs`).
+///
+/// `toward`: how much of it there is across, and up and down. Where a move leads nowhere there is little.
+pub fn lean(m: StageMetrics, touch: &Touch, toward: impl Fn(f32, f32) -> (f32, f32), still: bool) {
+    let thumb = touch.thumb();
+    PULL.set(if still || !touch.pushes() {
+        0.0
+    } else {
+        thumb.x
+    });
+    LEAN.set(if still {
+        (0.0, 0.0, false)
+    } else {
+        let (across, along) = toward(thumb.x, thumb.y);
+        (
+            m.px(thumb.x * across * LEAN_REACH),
+            m.px(thumb.y * along * LEAN_REACH),
+            touch.held(),
+        )
+    });
 }
 
 /// The ivory focus ring: 3 px, 3 px off the element; hidden while the mouse is in use.
@@ -111,39 +221,69 @@ pub fn focus_ring(m: StageMetrics, input: &InputState, e: El, on: bool) -> El {
 }
 
 /// A slider's track with its fill and thumb, `w` design px wide and `at` (0 to 1) of the way along; both glide there.
-pub fn slider_track(m: StageMetrics, w: f32, at: f32, ground: Color, color: Color) -> El {
-    use crate::design::motion::sliding;
+///
+/// While it is `adjusting`, the thumb goes ahead of the step a stick or trackpad is on its way to. The mouse takes it
+/// anywhere without that: `set` gets how far along it is, 0 to 1.
+pub fn slider_track(
+    m: StageMetrics,
+    w: f32,
+    at: f32,
+    adjusting: bool,
+    ground: Color,
+    color: Color,
+    set: impl Fn(&mut EncoreApp, f32) + 'static,
+) -> El {
+    use crate::design::motion::{pulled, valued};
     // The whole thumb stays on the track, clear of what is beside it
     const THUMB: f32 = 18.0;
     let x = (w - THUMB) * at;
+    let pull = pull(adjusting);
+    let ahead = (w - THUMB) * ((at + pull * 0.04).clamp(0.0, 1.0) - at);
     let bar = |w: f32| {
         el().absolute(0.0, m.px(11.0))
             .size(m.px(w), m.px(6.0))
             .radius(m.px(3.0))
     };
-    el().size(m.px(w), m.px(28.0))
+    let (width, inset) = (m.px(w), m.px(THUMB / 2.0));
+    el().size(width, m.px(28.0))
+        .cursor(Cursor::Pointer)
+        .on_drag(move |a: &mut EncoreApp, d, _tx| {
+            DRAGGED.set(d.phase != Phase::Up);
+            if d.phase != Phase::Up {
+                set(a, ((d.x - inset) / (width - 2.0 * inset)).clamp(0.0, 1.0));
+            }
+        })
         .child(bar(w).fill(ground))
-        .child(sliding(bar(x + THUMB / 2.0).key("fill").fill(color)))
-        .child(sliding(
-            el().key("thumb")
-                .absolute(m.px(x), m.px(5.0))
-                .size(m.px(THUMB), m.px(THUMB))
-                .radius(R_PILL)
-                .fill(color),
+        .child(valued(bar(x + THUMB / 2.0).key("fill").fill(color)))
+        .child(pulled(
+            valued(
+                el().key("thumb")
+                    .absolute(m.px(x), m.px(5.0))
+                    .size(m.px(THUMB), m.px(THUMB))
+                    .radius(R_PILL)
+                    .fill(color),
+            ),
+            m.px(ahead),
+            pull,
         ))
 }
 
 /// A dot for each of a picker's `n` options; the lit one glides to the option `at`.
-pub fn option_dots(m: StageMetrics, n: usize, at: usize) -> El {
+/// While it is `adjusting`, the dot goes ahead like a slider's thumb.
+pub fn option_dots(m: StageMetrics, n: usize, at: usize, adjusting: bool) -> El {
     let dot = |c: Color| el().size(m.px(6.0), m.px(6.0)).radius(R_PILL).fill(c);
     let mut dots = row().gap(m.px(5.0));
     for _ in 0..n {
         dots = dots.child(dot(tokens::raised_2()));
     }
+    use crate::design::motion::pulled;
+    let pull = pull(adjusting);
+    let ahead = (at as f32 + pull * 0.4).clamp(0.0, n.max(1) as f32 - 1.0) - at as f32;
     let lit = dot(tokens::ivory())
         .key("lit")
         .absolute(m.px(at as f32 * 11.0), 0.0);
-    dots.child(crate::design::motion::sliding(lit))
+    let lit = crate::design::motion::sliding(lit);
+    dots.child(pulled(lit, m.px(ahead * 11.0), pull))
 }
 
 /// The round back button, the title, and `status` on the right.

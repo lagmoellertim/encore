@@ -61,7 +61,7 @@ pub fn sorts_for(shelf: &str) -> Vec<&'static str> {
     v
 }
 
-/// A letter section of an A–Z sort.
+/// A letter, a decade or a time of a sort.
 #[derive(Debug, Clone)]
 pub struct Section {
     pub label: String,

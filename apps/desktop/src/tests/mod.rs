@@ -11,6 +11,7 @@ mod rounds;
 mod rules;
 mod sessions;
 mod support;
+mod trackpad;
 mod walks;
 
 pub use own::Home;

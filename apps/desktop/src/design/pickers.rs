@@ -118,6 +118,18 @@ pub enum Picker {
     People(People),
 }
 
+impl Picker {
+    /// Everything a move can change here.
+    pub fn mark(&self) -> String {
+        match self {
+            Picker::Names(p) => format!("{} {} {} {}", p.typing, p.at, p.key, p.y),
+            Picker::Mics(p) => format!("{}", p.at),
+            Picker::Emojis(p) => format!("{} {:?} {} {}", p.typing, p.at, p.key, p.y),
+            Picker::People(p) => format!("{}", p.at),
+        }
+    }
+}
+
 /* ---------------- Moving ---------------- */
 
 /// A step through a row of actions above a grid.
@@ -1391,7 +1403,9 @@ fn emoji_grid(
             })
             .on_press(move |s: &mut EncoreApp| choose_emoji(s, k));
         if on && !mouse {
-            t = t.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory());
+            t = t
+                .focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
+                .in_place();
         }
         if if none {
             p.current.is_none()
