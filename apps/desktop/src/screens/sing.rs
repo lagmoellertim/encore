@@ -2928,7 +2928,7 @@ mod tests {
         for step in 0..160 {
             rt.frame(1.0 / 60.0);
             let pos = rt.state.sing.song_ms;
-            if pos >= 2200.0 && pos <= 2550.0 {
+            if (2200.0..=2550.0).contains(&pos) {
                 saw_scroll_off = true;
                 let els: Vec<_> = rt.elements().into_iter().filter(|e| !e.exiting).collect();
                 let by_key = |k: &str| els.iter().find(|e| e.key.as_deref() == Some(k));
