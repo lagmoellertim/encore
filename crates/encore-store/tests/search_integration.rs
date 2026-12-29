@@ -56,6 +56,57 @@ fn make_song(
 }
 
 #[test]
+fn rank_matches_before_play_count_and_paginate_after_ranking() {
+    let store = Store::open_in_memory().unwrap();
+    for (id, title, artist, plays) in [
+        ("partial", "McQueen", "Band", 500),
+        ("typo", "Quean", "Band", 600),
+        ("title_word", "Dancing Queen", "ABBA", 400),
+        ("artist_word", "Go", "Queens of the Stone Age", 300),
+        ("title", "Queen", "Band", 200),
+        ("artist", "Radio Ga Ga", "Queen", 1),
+        ("popular", "We Will Rock You", "Queen", 2),
+        ("alpha", "Bohemian Rhapsody", "Queen", 1),
+        ("near", "Bohemin Song", "Band", 5),
+        ("far", "Bohemia Song", "Band", 100),
+    ] {
+        store
+            .insert_song(&make_song(id, title, artist, SongStatus::Ok, None, None))
+            .unwrap();
+        store
+            .upsert_song_prefs(&SongPrefsRecord {
+                song_id: id.into(),
+                last_key: 0,
+                last_setup: None,
+                play_count: plays,
+                last_played_at: None,
+            })
+            .unwrap();
+    }
+    let ids = |query: &str, offset, limit| {
+        store
+            .library_query(&LibraryQueryArgs {
+                shelf: "all".into(),
+                sort: "relevance".into(),
+                text: Some(query.into()),
+                offset,
+                limit,
+            })
+            .unwrap()
+            .songs
+            .into_iter()
+            .map(|s| s.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("queen", 0, 4), ["popular", "alpha", "artist", "title"]);
+    assert_eq!(
+        ids("queen", 4, 4),
+        ["title_word", "artist_word", "partial", "typo"]
+    );
+    assert_eq!(ids("bohemain", 0, 5), ["near", "alpha", "far"]);
+}
+
+#[test]
 fn test_search_all_acceptance_criteria() {
     let store = Store::open_in_memory().unwrap();
 
