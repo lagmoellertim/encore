@@ -20,6 +20,9 @@ finish-args:
   - --device=all
   # Network access for plugins and their downloads, updates and paired phones
   - --share=network
+  # Holds the screen saver off while a song is sung. On X11 and in SteamOS Game Mode, where Steam
+  # itself has this name, it is asked for over D-Bus.
+  - --talk-name=org.freedesktop.ScreenSaver
   # Song libraries, read and written: the default library is ~/Music/Encore, a library
   # folder can be anywhere (an external drive too), Get Songs moves downloads into the
   # first one and the app edits song headers. Native file dialogs and "open folder" use

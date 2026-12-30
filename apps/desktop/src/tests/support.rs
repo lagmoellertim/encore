@@ -43,6 +43,10 @@ impl Screen {
         self.0.app()
     }
 
+    pub fn keeps_awake(&self) -> bool {
+        self.0.keeps_awake()
+    }
+
     /// Lets `seconds` of the app's time pass, frame by frame.
     pub fn pass(&mut self, seconds: f64) {
         for _ in 0..(seconds / 0.05).ceil() as usize {

@@ -1353,6 +1353,8 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
     let singing = matches!(app.shell.route, ScreenRoute::Sing { .. });
     let hide = app.input.show_focus_ring() || (singing && app.sing.mouse_is_idle());
     app.cursor.poll(hide, app.sing.mouse_at, tx);
+    // Nobody touches a controller for a whole song: without this the screen saver comes on, or the display goes dark.
+    tx.set_keep_awake(app.singing());
     if moving {
         tx.wake_after(std::time::Duration::ZERO);
     }

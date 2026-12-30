@@ -315,6 +315,23 @@ fn a_mic_that_drops_out_is_said_in_a_toast() {
 }
 
 #[test]
+fn the_display_stays_on_while_a_song_is_sung() {
+    let mut s = on(TabRoute::Library, FULL_HD);
+    assert!(!s.keeps_awake());
+    s.keys(&[Enter, key("m")]);
+    assert_eq!(s.name(), "sing");
+    assert!(s.keeps_awake());
+    s.key(Escape);
+    assert!(s.app().sing.paused_menu);
+    assert!(!s.keeps_awake(), "a paused song may wait for long");
+    s.key(Escape);
+    assert!(s.keeps_awake());
+    s.app().shell.route = ScreenRoute::MainMenu;
+    s.settle();
+    assert!(!s.keeps_awake());
+}
+
+#[test]
 fn a_song_waits_for_a_mic_that_drops_out() {
     let mut s = singing();
     mics_are(&mut s, false);

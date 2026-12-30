@@ -250,6 +250,11 @@ mod in_a_test {
             &mut self.0.state
         }
 
+        /// Whether the window asks the system to leave the display on.
+        pub fn keeps_awake(&self) -> bool {
+            self.0.core().host.keep_awake
+        }
+
         /// Draws the frame `seconds` after the last.
         pub fn frame(&mut self, seconds: f64) {
             self.0.frame(seconds);
