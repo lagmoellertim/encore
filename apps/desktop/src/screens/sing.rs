@@ -16,7 +16,7 @@ use crate::design::tokens::{
     self, body, display_tracked, format_minutes, hex, hexa, lh, mic_color, R_L, R_PILL, R_XL,
 };
 use crate::input::{Direction, InputState, SemanticAction};
-use crate::screens::finale::{self, Particle};
+use crate::screens::finale;
 use crate::screens::moves;
 use crate::shell::{ShellAction, ShellTransition};
 use encore_core::ultrastar::{Line, NoteType, Song};
@@ -344,15 +344,13 @@ const MARKER_HOLD_MS: f64 = 80.0;
 /// The latest pitch frame of a mic, as the highway draws its marker.
 #[derive(Clone, Copy, Debug)]
 struct MicFrame {
-    gold: bool,
     pitch: f32,
     voicing: bool,
-    hit: bool,
     lag_ms: f64,
 }
 
 /// The last line rating of a mic (`ratings` in useSingSession): shown next to the name for 1.6 s; `silent` dims the card
-/// until the mic voices again; a Perfect line flashes the card (gold when its golden notes were all sung through).
+/// until the mic voices again; a Perfect line throws sparkles when its golden notes were all sung through.
 #[derive(Clone, Copy)]
 pub struct RatingShow {
     pub rating: Option<encore_core::scoring::LineRating>,
@@ -366,13 +364,11 @@ pub struct SingRuntimeState {
     pub title_seen: std::cell::Cell<Option<(bool, f64)>>,
     /// How far left of the now-line each marker stands (it steps aside from the others), and when it was moved.
     pub marker_x: std::cell::RefCell<HashMap<u32, (f32, f64)>>,
-    /// Reduce motion: no sparkles, no pops.
+    /// Reduce motion: no sparkles.
     pub still: bool,
     /// When playback passed the song's last note, for the finale; and how many there were (each has its own seed).
     pub finale_at: Option<f64>,
     finale_n: u32,
-    particles: Vec<Particle>,
-    rand: finale::Rand,
     /// Each mic's last voiced reading (song ms), kept on the marker through a short dropout.
     voiced: HashMap<u32, (f64, MicFrame)>,
     /// A seek waits for the live vocal split: song and video hold.
@@ -381,7 +377,7 @@ pub struct SingRuntimeState {
     pub mouse_at: f64,
     /// Where each score pill is (window points), for the flight out of Get Ready.
     pub card_rects: HashMap<u32, [f32; 4]>,
-    /// The last clock tick (seconds), the time base for the rating pops.
+    /// The last clock tick (seconds), the time base for the rating words.
     pub now: f64,
     pub ratings: HashMap<u32, RatingShow>,
     /// Where the count-in after Resume ends, in song time (`countUntilMs`).
@@ -442,8 +438,6 @@ impl Default for SingRuntimeState {
             still: false,
             finale_at: None,
             finale_n: 0,
-            particles: Vec::new(),
-            rand: finale::Rand(0x2545_F491),
             voiced: HashMap::new(),
             waiting_for_split: None,
             mouse_at: 0.0,
@@ -517,7 +511,6 @@ impl SingRuntimeState {
         self.progress.clear();
         self.trails.clear();
         self.voiced.clear();
-        self.particles.clear();
         self.finale_at = None;
         self.waiting_for_split = None;
         self.frames.clear();
@@ -636,7 +629,6 @@ impl SingRuntimeState {
             self.check_finale(to, true, t);
             self.song_ms = to;
         }
-        self.throw_particles(t);
         if let Some(vs) = &self.video_stream {
             vs.present_for_song_ms(self.song_ms, (stage_w(), stage_h()), self.still);
         }
@@ -647,27 +639,6 @@ impl SingRuntimeState {
         if playing && !self.still && finale::crossed(self.song_ms, to_ms, self.last_note_end) {
             self.finale_at = Some(t);
             self.finale_n += 1;
-        }
-    }
-
-    /// A mic on its note throws a dot now and then, on a golden one often.
-    fn throw_particles(&mut self, t: f64) {
-        self.particles.retain(|p| t - p.at < finale::PARTICLE_S);
-        if self.still {
-            return;
-        }
-        for (mic, f) in &self.frames {
-            if f.hit && self.rand.next() < if f.gold { 0.5 } else { 0.1 } {
-                let (a, b) = (self.rand.next(), self.rand.next());
-                self.particles.push(Particle {
-                    mic: *mic,
-                    at: t,
-                    pitch: f.pitch,
-                    gold: f.gold,
-                    vx: 30.0 + a * 120.0,
-                    vy: (b - 0.5) * 180.0,
-                });
-            }
         }
     }
 
@@ -733,15 +704,9 @@ impl SingRuntimeState {
                 r.silent = false;
             }
         }
-        let gold = f
-            .active_note
-            .as_ref()
-            .is_some_and(|n| matches!(n.note_type, NoteType::Golden | NoteType::RapGolden));
         let mut shown = MicFrame {
-            gold,
             pitch: f.display_pitch,
             voicing: f.is_voicing,
-            hit: f.is_hit,
             lag_ms: (f.song_ms - f.mic_local_ms).max(0.0),
         };
         // A pitch lost for up to 80 ms keeps the marker as it was, so it doesn't flicker
@@ -1586,44 +1551,6 @@ fn lane_el(
             }
         }
     }
-    // Dots thrown from the markers on a hit
-    if !lane.dim {
-        let rr = if h < 200.0 {
-            13.0
-        } else if h < 320.0 {
-            15.0
-        } else {
-            18.0
-        };
-        for p in st
-            .particles
-            .iter()
-            .filter(|p| lane.mics.iter().any(|&i| st.singers[i].mic == p.mic))
-        {
-            let age = (st.now - p.at) as f32;
-            let lag = st.frames.get(&p.mic).map_or(0.0, |f| f.lag_ms);
-            let x = (now - (lag / 1000.0) as f32 * lane.pps).max(rr * 2.0) + 22.0 + p.vx * age;
-            let y = y_of(p.pitch).clamp(rr + 5.0, h - rr - 5.0) + p.vy * age;
-            let o = (1.0 - age / finale::PARTICLE_S as f32).clamp(0.0, 1.0);
-            let c = tokens::with_alpha(
-                if p.gold {
-                    tokens::gold()
-                } else {
-                    tokens::ivory()
-                },
-                o,
-            );
-            // A round line of no length is a dot
-            over = over.line(
-                [m.px(x), m.px(y)],
-                [m.px(x + 0.01), m.px(y)],
-                m.px(7.0),
-                LineCap::Round,
-                c,
-            );
-            has_over = true;
-        }
-    }
     if has_over {
         l = l.child(canvas(over).size(m.px(w), m.px(h)).absolute(0.0, 0.0));
     }
@@ -1669,16 +1596,7 @@ fn lane_el(
             let aside = st.marker_x.borrow().get(&s.mic).map_or(0.0, |x| x.0);
             let lag = f.map(|f| f.lag_ms).unwrap_or(0.0);
             let x = (now - aside - (lag / 1000.0) as f32 * lane.pps).max(rr * 2.0);
-            let lit = f.is_some_and(|f| f.hit);
             let idle = !f.is_some_and(|f| f.voicing);
-            if lit {
-                l = l.child(
-                    el().size(m.px(2.0 * (rr + 7.0)), m.px(2.0 * (rr + 7.0)))
-                        .absolute(m.px(x - rr - 7.0), m.px(y - rr - 7.0))
-                        .radius(R_PILL)
-                        .fill(hexa("#F4EFE6", 0.22)),
-                );
-            }
             let d = 2.0 * rr + 4.0;
             let mut dot = el()
                 .size(m.px(d), m.px(d))
@@ -1699,15 +1617,6 @@ fn lane_el(
                 );
             }
             l = l.child(dot);
-            if lit {
-                let rd = 2.0 * (rr + 2.0) + 2.5;
-                l = l.child(
-                    el().size(m.px(rd), m.px(rd))
-                        .absolute(m.px(x - rd / 2.0), m.px(y - rd / 2.0))
-                        .radius(R_PILL)
-                        .border(m.px(2.5), tokens::ivory()),
-                );
-            }
         }
     }
 
@@ -2163,45 +2072,9 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
             .color(tokens::ivory())
             .nowrap()
     };
-    // A Perfect line flashes the card in the mic's colour (gold, 900 ms, when its golden notes were all sung through).
+    // A Perfect line throws sparkles when its golden notes were all sung through.
     let perfect =
         rs.filter(|r| r.rating == Some(encore_core::scoring::LineRating::Perfect) && !r.silent);
-    let flash = perfect.and_then(|r| {
-        let dur = if r.golden { 0.9 } else { 0.6 };
-        let k = age / dur;
-        if k >= 1.0 {
-            return None;
-        }
-        let o = if k < 0.15 {
-            k / 0.15
-        } else {
-            1.0 - (k - 0.15) / 0.85
-        };
-        let c = if r.golden { hex("#FFC23D") } else { s.color };
-        Some(
-            el().absolute(0.0, 0.0)
-                .w_frac(1.0)
-                .h_frac(1.0)
-                .radius(m.px(R_XL))
-                .fill(tokens::with_alpha(c, if r.golden { 0.48 } else { 0.42 }))
-                .outline(m.px(2.0), 0.0, c)
-                .shadow(
-                    0.0,
-                    m.px(if r.golden { 36.0 } else { 28.0 }),
-                    tokens::with_alpha(c, if r.golden { 0.8 } else { 0.7 }),
-                )
-                .opacity(o as f32),
-        )
-    });
-    let pop = perfect.filter(|_| !st.still).map(|r| {
-        let k = (age / 0.38).clamp(0.0, 1.0) as f32;
-        let peak = if r.golden { 1.07 } else { 1.045 };
-        if k < 0.3 {
-            1.0 + (peak - 1.0) * k / 0.3
-        } else {
-            peak - (peak - 1.0) * (1.0 - (1.0 - (k - 0.3) / 0.7).powi(2))
-        }
-    });
     let mut card = row()
         .flex_basis(m.px(if c.narrow { 200.0 } else { 300.0 }))
         .shrink()
@@ -2213,12 +2086,7 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
         .center_y()
         .radius(m.px(R_XL))
         .fill(hexa("#211D1A", 0.86))
-        .backdrop_blur(m.px(12.0));
-    // Behind the chip and text.
-    if let Some(f) = flash {
-        card = card.child(f);
-    }
-    card = card
+        .backdrop_blur(m.px(12.0))
         .child(ch)
         .child(col().min_w(0.0).gap(m.px(2.0)).child(line).child(score_el));
     if let Some(r) = perfect.filter(|r| r.golden && !st.still && age < finale::CARD_S) {
@@ -2231,9 +2099,6 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
                 (r.at * 1000.0) as u32 ^ s.mic.wrapping_mul(0x9E37),
             ));
         }
-    }
-    if let Some(k) = pop {
-        card = card.scale(k);
     }
     if dim {
         card = card.opacity(0.45);
