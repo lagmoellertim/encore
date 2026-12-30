@@ -642,6 +642,27 @@ impl SingRuntimeState {
         }
     }
 
+    /// Whether the finale's confetti is in the air at app time `t`.
+    fn confetti_falls(&self, t: f64) -> bool {
+        self.finale_at.is_some_and(|t0| t - t0 < finale::FINALE_S)
+    }
+
+    /// Whether the confetti needs another frame. The last one is drawn without it, so nothing of it stays behind.
+    pub fn poll_confetti(&mut self, t: f64) -> bool {
+        let was = self.finale_at.is_some();
+        if !self.confetti_falls(t) {
+            self.finale_at = None;
+        }
+        was
+    }
+
+    /// The finale's confetti at app time `t`. It falls on over Results when the song ends before it has landed.
+    pub fn confetti(&self, m: StageMetrics, t: f64) -> Option<El> {
+        let t0 = self.finale_at.filter(|_| self.confetti_falls(t))?;
+        let seed = self.finale_n.wrapping_mul(0x9E37_79B9);
+        Some(finale::confetti(m, t - t0, seed).key("confetti"))
+    }
+
     /// The clock without a backend (headless previews): the song runs on its own.
     pub fn tick(&mut self, dt_s: f64, song: &Song) {
         if !self.playing || self.paused_menu {
@@ -2673,16 +2694,8 @@ pub fn render(
             });
         }
     }
-    if let Some(s) = st
-        .finale_at
-        .map(|t0| st.now - t0)
-        .filter(|s| *s < finale::FINALE_S)
-    {
-        root = root.child(finale::confetti(
-            m,
-            s,
-            st.finale_n.wrapping_mul(0x9E37_79B9),
-        ));
+    if let Some(confetti) = st.confetti(m, st.now) {
+        root = root.child(confetti);
     }
     if !st.paused_menu && fly.is_none() && st.waiting_for_split.is_none() {
         if let Some(g) = st.active_gap() {

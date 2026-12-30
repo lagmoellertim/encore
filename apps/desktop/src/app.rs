@@ -1339,7 +1339,9 @@ pub fn poll(app: &mut EncoreApp, t: f64, tx: &mut Tx) -> bool {
         tx.focus(k, false);
         dirty = true;
     }
-    if matches!(app.shell.route, ScreenRoute::Results { .. }) && screens::results::poll(app) {
+    if matches!(app.shell.route, ScreenRoute::Results { .. })
+        && (screens::results::poll(app) | app.sing.poll_confetti(t))
+    {
         moving = true;
     }
     if matches!(app.shell.route, ScreenRoute::Sing { .. }) && app.backend.app_state.is_none() {
@@ -1500,6 +1502,10 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
         .w_full()
         .h_full()
         .child(moving_screen(m, app));
+    if matches!(app.shell.route, ScreenRoute::Results { .. }) {
+        // Over the screen, not in it: Results fades in, and the confetti falls on as it was
+        layers = layers.children(app.sing.confetti(m, app.last_t));
+    }
     if let Some(st) = &app.file_picker {
         motion::covered();
         layers = layers.child(motion::layer(
@@ -2327,6 +2333,49 @@ mod tests {
         rt.state.handle_action(SemanticAction::Back);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.shell.route.screen_name(), "main-menu");
+    }
+
+    #[test]
+    fn the_confetti_falls_on_over_results_until_it_has_landed() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut app = EncoreApp::new(false);
+        sing_moment(&mut app, 0.0);
+        let mut rt = Runtime::new(app, view, (1280.0, 720.0), env);
+        rt.poll = Some(poll);
+        rt.frame(1.0 / 60.0);
+        let there = |rt: &Runtime<EncoreApp>| {
+            let all = rt.elements();
+            all.iter()
+                .filter(|e| e.key.as_deref() == Some("confetti"))
+                .count()
+        };
+        assert_eq!(there(&rt), 0);
+
+        // The last note, and the song is over half a second later
+        rt.state.sing.finale_at = Some(rt.state.last_t);
+        rt.state.shell.route = ScreenRoute::Results {
+            result_id: "r-solo".into(),
+            song_id: "midnight-lights".into(),
+        };
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(there(&rt), 1);
+        for _ in 0..70 {
+            rt.frame(0.1);
+        }
+        assert_eq!(there(&rt), 0, "it has landed");
+
+        // It stays behind when Results is left
+        rt.state.sing.finale_at = Some(rt.state.last_t);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(there(&rt), 1);
+        rt.state.shell.route = ScreenRoute::Library { shelf: None };
+        rt.frame(1.0 / 60.0);
+        assert_eq!(there(&rt), 0);
     }
 
     fn glide(rt: &mut Runtime<EncoreApp>, x: f32, y: f32) {
