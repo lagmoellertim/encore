@@ -642,6 +642,27 @@ impl SingRuntimeState {
         }
     }
 
+    /// Whether the finale's confetti is in the air at app time `t`.
+    fn confetti_falls(&self, t: f64) -> bool {
+        self.finale_at.is_some_and(|t0| t - t0 < finale::FINALE_S)
+    }
+
+    /// Whether the confetti needs another frame. The last one is drawn without it, so nothing of it stays behind.
+    pub fn poll_confetti(&mut self, t: f64) -> bool {
+        let was = self.finale_at.is_some();
+        if !self.confetti_falls(t) {
+            self.finale_at = None;
+        }
+        was
+    }
+
+    /// The finale's confetti at app time `t`. It falls on over Results when the song ends before it has landed.
+    pub fn confetti(&self, m: StageMetrics, t: f64) -> Option<El> {
+        let t0 = self.finale_at.filter(|_| self.confetti_falls(t))?;
+        let seed = self.finale_n.wrapping_mul(0x9E37_79B9);
+        Some(finale::confetti(m, t - t0, seed).key("confetti"))
+    }
+
     /// The clock without a backend (headless previews): the song runs on its own.
     pub fn tick(&mut self, dt_s: f64, song: &Song) {
         if !self.playing || self.paused_menu {
@@ -1356,31 +1377,6 @@ fn lane_el(
                 .absolute(m.px(now - 1.5), 0.0)
                 .fill(hexa("#F4EFE6", 0.85)),
         );
-
-    // With the finale the panel lights up: a warm light, tinted with the singer's colour when all share one
-    let lit = st
-        .finale_at
-        .filter(|_| !lane.dim)
-        .map_or(0.0, |t0| finale::glow(st.now - t0));
-    if lit > 0.0 {
-        l = l.child(
-            el().size(m.px(w), m.px(h))
-                .absolute(0.0, 0.0)
-                .fill(tokens::with_alpha(tokens::ivory(), lit * 0.38)),
-        );
-        if let Some(c) = st
-            .singers
-            .first()
-            .map(|s| s.color)
-            .filter(|c| st.singers.iter().all(|s| s.color == *c))
-        {
-            l = l.child(
-                el().size(m.px(w), m.px(h))
-                    .absolute(0.0, 0.0)
-                    .fill(tokens::with_alpha(c, lit * 0.22)),
-            );
-        }
-    }
 
     let lines = song
         .parts
@@ -2698,31 +2694,8 @@ pub fn render(
             });
         }
     }
-    if let Some(s) = st
-        .finale_at
-        .map(|t0| st.now - t0)
-        .filter(|s| *s < finale::FINALE_S)
-    {
-        let lanes: Vec<finale::Lane> = layout
-            .lanes
-            .iter()
-            .filter(|l| !l.dim)
-            .map(|l| finale::Lane {
-                x: l.x,
-                y: l.y,
-                w: l.w,
-                h: l.h,
-                now_x: l.now_x,
-            })
-            .collect();
-        let colors: Vec<Color> = st.singers.iter().map(|s| s.color).collect();
-        root = root.child(finale::sparkles(
-            m,
-            &lanes,
-            &colors,
-            s,
-            st.finale_n.wrapping_mul(0x9E37_79B9),
-        ));
+    if let Some(confetti) = st.confetti(m, st.now) {
+        root = root.child(confetti);
     }
     if !st.paused_menu && fly.is_none() && st.waiting_for_split.is_none() {
         if let Some(g) = st.active_gap() {
