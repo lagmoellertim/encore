@@ -1219,9 +1219,11 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
         .h(m.px(h))
         .radius(m.px(R_M))
         .fill(tokens::on_song_veil())
-        .clip_rounded(m.px(R_M));
+        .clip_rounded(m.px(R_M))
+        .motion(rune::Spring::NONE);
     let ahead = hexa(tokens::INK_HEX, 0.32);
-    for n in notes {
+    // Keyed, so a note that leaves doesn't hand its color to the next one.
+    for (i, n) in notes.iter().enumerate() {
         let x0 = (n.0 - start_ms) * px_per_ms + shift;
         let bw = ((n.1 - n.0) * px_per_ms).max(4.0);
         let x1 = x0 + bw;
@@ -1235,7 +1237,8 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
         if x0 < ph64 {
             let e = x1.min(ph64);
             lane = lane.child(
-                el().size(m.px((e - x0) as f32), m.px(bar))
+                el().key(format!("past_{i}"))
+                    .size(m.px((e - x0) as f32), m.px(bar))
                     .radius(m.px(4.0))
                     .fill(tokens::ink())
                     .absolute(m.px(x0 as f32), m.px(top)),
@@ -1244,7 +1247,8 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
         if x1 > ph64 {
             let s = x0.max(ph64);
             lane = lane.child(
-                el().size(m.px((x1 - s) as f32), m.px(bar))
+                el().key(format!("next_{i}"))
+                    .size(m.px((x1 - s) as f32), m.px(bar))
                     .radius(m.px(4.0))
                     .fill(ahead)
                     .absolute(m.px(s as f32), m.px(top)),
@@ -1252,7 +1256,8 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
         }
     }
     lane.child(
-        el().size(m.px(3.0), m.px(h))
+        el().key("playhead")
+            .size(m.px(3.0), m.px(h))
             .fill(tokens::ink())
             .absolute(m.px(ph - 1.0), 0.0),
     )
@@ -2402,4 +2407,96 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
         root = root.child(store_card::versions_overlay(m, assets, input, s, *at));
     }
     root
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    struct Lane {
+        notes: Vec<(f64, f64, i32)>,
+        pos_ms: f64,
+    }
+
+    fn lane_view(s: &Lane, cx: &mut Cx<Lane>) -> El {
+        let (w, h) = cx.window_size();
+        // The app's root moves colors the same way
+        el().w_full()
+            .h_full()
+            .motion(motion::colors(0.15))
+            .child(preview_lane(
+                StageMetrics::fit(w, h),
+                &s.notes,
+                0.0,
+                s.pos_ms,
+            ))
+    }
+
+    /// The lane runs on in the poll, which marks its frames as the app's does.
+    fn lane_poll(s: &mut Lane, t: f64, tx: &mut Tx) -> bool {
+        s.pos_ms = t * 1000.0;
+        tx.animated();
+        true
+    }
+
+    #[test]
+    fn preview_lane_notes_keep_their_color_when_earlier_notes_scroll_off() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let notes = (0..24)
+            .map(|i| {
+                let at = i as f64 * 700.0;
+                (at, at + 400.0, 60 + i % 5)
+            })
+            .collect();
+        let mut rt = Runtime::new(
+            Lane { notes, pos_ms: 0.0 },
+            lane_view,
+            (1920.0, 1080.0),
+            env,
+        );
+        rt.poll = Some(lane_poll);
+        rt.core_mut().enable_motion_needs_cause();
+        let (ink, ahead) = (tokens::ink(), hexa(tokens::INK_HEX, 0.32));
+        let close = |a: Color, b: Color| {
+            (a.r - b.r).abs() < 0.01
+                && (a.g - b.g).abs() < 0.01
+                && (a.b - b.b).abs() < 0.01
+                && (a.a - b.a).abs() < 0.01
+        };
+        let playhead = 392.0 * 0.36;
+        let mut blinks = Vec::new();
+        let mut seen = 0;
+        // Notes leave on the left from about 4 s on
+        for step in 0..600 {
+            rt.frame(1.0 / 60.0);
+            for e in rt.elements() {
+                // The bars alone are 7 px high
+                if e.exiting || (e.rect[3] - 7.0).abs() > 0.1 {
+                    continue;
+                }
+                let middle = e.rect[0] + e.rect[2] / 2.0;
+                // A sliver on the playhead itself rounds to either side
+                if (middle - playhead).abs() < 0.5 {
+                    continue;
+                }
+                seen += 1;
+                let behind = middle < playhead;
+                let want = if behind { ink } else { ahead };
+                if !close(e.fill, want) {
+                    blinks.push((step, e.rect[0], e.fill.a));
+                }
+            }
+        }
+        assert!(seen > 1000, "saw only {seen} bars");
+        assert!(
+            blinks.is_empty(),
+            "{} of {seen} bars off their color, first (step, x, alpha): {:?}",
+            blinks.len(),
+            &blinks[..blinks.len().min(5)]
+        );
+    }
 }
