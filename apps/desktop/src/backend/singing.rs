@@ -54,7 +54,7 @@ pub struct SingLineEndEvent {
     pub hit_ratio: f32,
     pub rating: Option<LineRating>,
     pub silent: bool,
-    /// The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box in gold.
+    /// The line had golden notes and all were sung perfectly: a Perfect line pops the singer's box with sparkles.
     pub golden: bool,
 }
 

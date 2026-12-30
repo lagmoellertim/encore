@@ -352,7 +352,7 @@ struct MicFrame {
 }
 
 /// The last line rating of a mic (`ratings` in useSingSession): shown next to the name for 1.6 s; `silent` dims the card
-/// until the mic voices again; a Perfect line flashes the card (gold when its golden notes were all sung through).
+/// until the mic voices again; a Perfect line pops the card (with sparkles when its golden notes were all sung through).
 #[derive(Clone, Copy)]
 pub struct RatingShow {
     pub rating: Option<encore_core::scoring::LineRating>,
@@ -2163,36 +2163,9 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
             .color(tokens::ivory())
             .nowrap()
     };
-    // A Perfect line flashes the card in the mic's colour (gold, 900 ms, when its golden notes were all sung through).
+    // A Perfect line pops the card, a little more when its golden notes were all sung through.
     let perfect =
         rs.filter(|r| r.rating == Some(encore_core::scoring::LineRating::Perfect) && !r.silent);
-    let flash = perfect.and_then(|r| {
-        let dur = if r.golden { 0.9 } else { 0.6 };
-        let k = age / dur;
-        if k >= 1.0 {
-            return None;
-        }
-        let o = if k < 0.15 {
-            k / 0.15
-        } else {
-            1.0 - (k - 0.15) / 0.85
-        };
-        let c = if r.golden { hex("#FFC23D") } else { s.color };
-        Some(
-            el().absolute(0.0, 0.0)
-                .w_frac(1.0)
-                .h_frac(1.0)
-                .radius(m.px(R_XL))
-                .fill(tokens::with_alpha(c, if r.golden { 0.48 } else { 0.42 }))
-                .outline(m.px(2.0), 0.0, c)
-                .shadow(
-                    0.0,
-                    m.px(if r.golden { 36.0 } else { 28.0 }),
-                    tokens::with_alpha(c, if r.golden { 0.8 } else { 0.7 }),
-                )
-                .opacity(o as f32),
-        )
-    });
     let pop = perfect.filter(|_| !st.still).map(|r| {
         let k = (age / 0.38).clamp(0.0, 1.0) as f32;
         let peak = if r.golden { 1.07 } else { 1.045 };
@@ -2213,12 +2186,7 @@ fn score_card(m: StageMetrics, assets: &AssetBank, st: &SingRuntimeState, c: &Ca
         .center_y()
         .radius(m.px(R_XL))
         .fill(hexa("#211D1A", 0.86))
-        .backdrop_blur(m.px(12.0));
-    // Behind the chip and text.
-    if let Some(f) = flash {
-        card = card.child(f);
-    }
-    card = card
+        .backdrop_blur(m.px(12.0))
         .child(ch)
         .child(col().min_w(0.0).gap(m.px(2.0)).child(line).child(score_el));
     if let Some(r) = perfect.filter(|r| r.golden && !st.still && age < finale::CARD_S) {
