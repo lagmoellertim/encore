@@ -2004,7 +2004,9 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
         }),
         // What only shows for a moment while singing, held still
         ("sing-finale", |a| {
-            sing_moment(a, 0.45);
+            sing_moment(a, 1.1);
+            // Just after the last note
+            a.sing.song_ms = 12_600.0;
             a.sing.finale_at = Some(0.0);
         }),
         ("sing-golden", |a| {

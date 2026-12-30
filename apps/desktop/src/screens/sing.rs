@@ -1357,31 +1357,6 @@ fn lane_el(
                 .fill(hexa("#F4EFE6", 0.85)),
         );
 
-    // With the finale the panel lights up: a warm light, tinted with the singer's colour when all share one
-    let lit = st
-        .finale_at
-        .filter(|_| !lane.dim)
-        .map_or(0.0, |t0| finale::glow(st.now - t0));
-    if lit > 0.0 {
-        l = l.child(
-            el().size(m.px(w), m.px(h))
-                .absolute(0.0, 0.0)
-                .fill(tokens::with_alpha(tokens::ivory(), lit * 0.38)),
-        );
-        if let Some(c) = st
-            .singers
-            .first()
-            .map(|s| s.color)
-            .filter(|c| st.singers.iter().all(|s| s.color == *c))
-        {
-            l = l.child(
-                el().size(m.px(w), m.px(h))
-                    .absolute(0.0, 0.0)
-                    .fill(tokens::with_alpha(c, lit * 0.22)),
-            );
-        }
-    }
-
     let lines = song
         .parts
         .get(lane.part)
@@ -2703,22 +2678,9 @@ pub fn render(
         .map(|t0| st.now - t0)
         .filter(|s| *s < finale::FINALE_S)
     {
-        let lanes: Vec<finale::Lane> = layout
-            .lanes
-            .iter()
-            .filter(|l| !l.dim)
-            .map(|l| finale::Lane {
-                x: l.x,
-                y: l.y,
-                w: l.w,
-                h: l.h,
-                now_x: l.now_x,
-            })
-            .collect();
         let colors: Vec<Color> = st.singers.iter().map(|s| s.color).collect();
-        root = root.child(finale::sparkles(
+        root = root.child(finale::confetti(
             m,
-            &lanes,
             &colors,
             s,
             st.finale_n.wrapping_mul(0x9E37_79B9),

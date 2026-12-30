@@ -1,38 +1,35 @@
-//! The singing screen's sparkles: the finale, the pop of a gold note and what flies off a hit. Everything is a pure
-//! function of the time since it started and a seed, so nothing is kept per sparkle.
+//! What the singing screen celebrates with: confetti after the last note, and the sparkles of a Perfect line. Everything
+//! is a pure function of the time since it started and a seed, so nothing is kept per piece.
 
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{hex, hexa, with_alpha};
-use crate::screens::moves::at;
-use rune::{canvas, el, Color, El, Shape};
+use crate::screens::moves::{at, mix};
+use rune::{canvas, el, Color, El, LineCap, Shape};
+use std::f32::consts::TAU;
 
-/// Where a lane is (design px): x, y, w, h, now-line x.
-#[derive(Clone, Copy)]
-pub struct Lane {
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-    pub now_x: f32,
+/// A piece of confetti: paper that is shot up from a lower corner, slows down in the air and flutters to the ground.
+struct Piece {
+    shape: Paper,
+    color: Color,
+    /// Where it starts, and how fast (design px, and per second).
+    from: (f32, f32),
+    speed: (f32, f32),
+    delay: f32,
+    size: (f32, f32),
+    /// How fast it sinks once the shot is spent.
+    sink: f32,
+    /// How far it swings to the sides, how often, and where in the swing it starts.
+    sway: (f32, f32, f32),
+    /// Its turn on the screen, and how it tumbles over itself: where it starts (radians) and how fast.
+    turn: (f32, f32),
+    tumble: (f32, f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind {
-    Fly,
-    Twinkle,
-    Flash,
-}
-
-struct Spark {
-    kind: Kind,
-    x: f32,
-    y: f32,
-    dx: f32,
-    dy: f32,
-    delay: f32,
-    duration: f32,
-    size: f32,
-    color: Color,
+enum Paper {
+    Sheet,
+    Disc,
+    Ribbon,
 }
 
 /// `Math.random` with a seed (xorshift).
@@ -48,12 +45,13 @@ impl Rand {
     }
 }
 
-const BURST_PER_LANE: usize = 20;
-const WAVE_PER_LANE: usize = 10;
-const TWINKLES: usize = 24;
-const MAX_LANES: usize = 3;
-/// The last sparkle is over by then.
-pub const FINALE_S: f64 = 2.0;
+/// Pieces out of each corner.
+const PER_CORNER: usize = 85;
+/// How much the air slows a piece, per second.
+const DRAG: f32 = 2.3;
+/// The last piece is on the ground by then, or has faded.
+pub const FINALE_S: f64 = 6.0;
+const FADE_S: f32 = 0.8;
 /// A step of playback longer than this is a seek, not singing.
 const MAX_STEP_MS: f64 = 1500.0;
 
@@ -62,81 +60,108 @@ pub fn crossed(prev_ms: f64, now_ms: f64, end_ms: Option<f64>) -> bool {
     end_ms.is_some_and(|end| prev_ms < end && now_ms >= end && now_ms - prev_ms < MAX_STEP_MS)
 }
 
-/// How lit the lane panel is, seconds after the finale started: up in 150 ms, held to half a second, out by 1.6 s.
-pub fn glow(s: f64) -> f32 {
-    let ms = s * 1000.0;
-    if !(0.0..1600.0).contains(&ms) {
-        0.0
-    } else if ms < 150.0 {
-        (1.0 - (1.0 - ms / 150.0).powi(2)) as f32
-    } else if ms < 500.0 {
-        1.0
-    } else {
-        let t = (ms - 500.0) / 1100.0;
-        (1.0 - t * t * (3.0 - 2.0 * t)) as f32
-    }
-}
-
-fn spawn(lanes: &[Lane], colors: &[Color], seed: u32) -> Vec<Spark> {
+fn throw(colors: &[Color], seed: u32) -> Vec<Piece> {
     let mut r = Rand(seed);
-    let (gold, ivory) = (hex("#FFC23D"), hex("#F4EFE6"));
-    let palette: Vec<Color> = [gold, gold, ivory, ivory]
-        .into_iter()
-        .chain(colors.iter().copied())
-        .collect();
-    let mut out = Vec::new();
-    let shown = &lanes[..lanes.len().min(MAX_LANES)];
-    for lane in shown {
-        let y = lane.y + lane.h / 2.0;
-        out.push(Spark {
-            kind: Kind::Flash,
-            x: lane.now_x,
-            y,
-            dx: 0.0,
-            dy: 0.0,
-            delay: 0.0,
-            duration: 0.6,
-            size: (lane.h * 0.9).min(260.0),
-            color: gold,
-        });
-        for (count, reach, size, start) in [
-            (BURST_PER_LANE, (110.0, 330.0), (12.0, 28.0), 0.0),
-            (WAVE_PER_LANE, (50.0, 160.0), (8.0, 16.0), 0.25),
-        ] {
-            for i in 0..count {
-                let angle = (i as f32 + r.next() * 0.7) / count as f32 * std::f32::consts::TAU;
-                let far = reach.0 + r.next() * (reach.1 - reach.0);
-                out.push(Spark {
-                    kind: Kind::Fly,
-                    x: lane.now_x,
-                    y,
-                    dx: angle.cos() * far,
-                    dy: angle.sin() * far * 0.7,
-                    delay: start + r.next() * 0.12,
-                    duration: 0.85 + r.next() * 0.35,
-                    size: size.0 + r.next() * (size.1 - size.0),
-                    color: palette[(r.next() * palette.len() as f32) as usize % palette.len()],
-                });
-            }
-        }
+    let (w, h) = (stage_w(), stage_h());
+    // The singers' colors most of all, with gold and ivory between them
+    let extra = [hex("#FFC23D"), hex("#F4EFE6")];
+    let mut palette: Vec<Color> = extra.to_vec();
+    while palette.len() < 6 && !colors.is_empty() {
+        palette.extend(colors);
     }
-    if !shown.is_empty() {
-        for i in 0..TWINKLES {
-            let lane = shown[i % shown.len()];
-            out.push(Spark {
-                kind: Kind::Twinkle,
-                x: lane.x + lane.w * (0.05 + r.next() * 0.9),
-                y: lane.y + lane.h * (0.1 + r.next() * 0.8),
-                dx: 0.0,
-                dy: 0.0,
-                delay: 0.1 + r.next(),
-                duration: 0.6 + r.next() * 0.3,
-                size: 10.0 + r.next() * 18.0,
-                color: palette[(r.next() * palette.len() as f32) as usize % palette.len()],
+    let mut out = Vec::new();
+    for (corner, inward) in [(-10.0, 1.0), (w + 10.0, -1.0)] {
+        for i in 0..PER_CORNER {
+            let mut within = |lo: f32, hi: f32| lo + r.next() * (hi - lo);
+            let shape = match i % 17 {
+                0 => Paper::Ribbon,
+                1..=4 => Paper::Disc,
+                _ => Paper::Sheet,
+            };
+            let size = match shape {
+                Paper::Sheet => (within(11.0, 17.0), within(18.0, 28.0)),
+                Paper::Disc => (within(13.0, 18.0), 0.0),
+                Paper::Ribbon => (within(4.0, 5.0), within(56.0, 84.0)),
+            };
+            // Up to 76 degrees steep, the fast ones reach the top
+            let angle = within(38.0, 76.0).to_radians();
+            let speed = within(0.42, 1.0) * h * 3.1;
+            out.push(Piece {
+                shape,
+                color: palette[(within(0.0, 1.0) * palette.len() as f32) as usize % palette.len()],
+                from: (corner, h * within(0.92, 1.02)),
+                speed: (inward * angle.cos() * speed, -angle.sin() * speed),
+                delay: within(0.0, 0.28),
+                size,
+                sink: within(190.0, 330.0),
+                sway: (within(14.0, 46.0), within(2.0, 3.8), within(0.0, TAU)),
+                turn: (within(0.0, TAU), within(-1.6, 1.6)),
+                tumble: (within(0.0, TAU), within(4.0, 9.5)),
             });
         }
     }
     out
+}
+
+impl Piece {
+    /// Where it is `t` seconds after it was shot.
+    fn at(&self, t: f32) -> (f32, f32) {
+        let spent = 1.0 - (-DRAG * t).exp();
+        let (swing, often, phase) = self.sway;
+        (
+            // It only swings once it is slow
+            self.from.0 + self.speed.0 / DRAG * spent + swing * spent * (often * t + phase).sin(),
+            self.from.1 + self.sink * t + (self.speed.1 - self.sink) / DRAG * spent,
+        )
+    }
+
+    fn draw(&self, m: StageMetrics, stage: Shape, t: f32, opacity: f32) -> Shape {
+        let (x, y) = self.at(t);
+        let face = (self.tumble.0 + self.tumble.1 * t).cos();
+        // The back of the paper is in the shade
+        let shade = if face < 0.0 { 0.3 } else { 0.0 };
+        let color = with_alpha(mix(self.color, hex("#14110F"), shade), opacity);
+        let (s, c) = (self.turn.0 + self.turn.1 * t).sin_cos();
+        let place = |u: f32, v: f32| (m.px(x + u * c - v * s), m.px(y + u * s + v * c));
+        // Seen from the edge there is still a sliver of it
+        let flat = face.abs().max(0.12);
+        let outline = |points: &mut dyn Iterator<Item = (f32, f32)>| {
+            let mut d = String::new();
+            for (i, (u, v)) in points.enumerate() {
+                let (px, py) = place(u, v);
+                d += &format!("{}{px:.2} {py:.2}", if i == 0 { 'M' } else { 'L' });
+            }
+            d
+        };
+        match self.shape {
+            Paper::Sheet => {
+                let (a, b) = (self.size.0 / 2.0, self.size.1 / 2.0 * flat);
+                let corners = [(-a, -b), (a, -b), (a, b), (-a, b)];
+                stage.fill_svg(&(outline(&mut corners.into_iter()) + "Z"), color)
+            }
+            Paper::Disc => {
+                let a = self.size.0 / 2.0;
+                let mut round = (0..16).map(|i| {
+                    let (s, c) = (i as f32 / 16.0 * TAU).sin_cos();
+                    (a * c, a * flat * s)
+                });
+                stage.fill_svg(&(outline(&mut round) + "Z"), color)
+            }
+            Paper::Ribbon => {
+                let mut curl = (0..=40).map(|i| {
+                    let k = i as f32 / 40.0;
+                    let wave = (k * 1.6 * TAU + self.tumble.0 + self.tumble.1 * 0.7 * t).sin();
+                    (wave * 8.0, (k - 0.5) * self.size.1)
+                });
+                stage.stroke_svg(
+                    &outline(&mut curl),
+                    m.px(self.size.0),
+                    LineCap::Round,
+                    with_alpha(self.color, opacity),
+                )
+            }
+        }
+    }
 }
 
 /// The four-point star of the clip-path, `size` across and turned.
@@ -170,76 +195,22 @@ fn star(cx: f32, cy: f32, size: f32, turn_deg: f32) -> String {
     d + "Z"
 }
 
-/// The finale's sparkles over the whole stage, `s` seconds after it started.
-pub fn sparkles(m: StageMetrics, lanes: &[Lane], colors: &[Color], s: f64, seed: u32) -> El {
+/// The finale's confetti over the whole stage, `s` seconds after the last note, in the singers' colors.
+pub fn confetti(m: StageMetrics, colors: &[Color], s: f64, seed: u32) -> El {
     let (w, h) = (m.px(stage_w()), m.px(stage_h()));
-    let mut root = el().absolute(0.0, 0.0).size(w, h).clip_rounded(0.0).inert();
-    let mut stars = Shape::new().view_box(w, h);
-    let mut any = false;
-    for k in spawn(lanes, colors, seed) {
-        let x = ((s as f32 - k.delay) / k.duration).clamp(0.0, 1.0);
-        if x <= 0.0 || x >= 1.0 {
-            continue;
-        }
-        let (px, py, size, turn, o) = match k.kind {
-            Kind::Flash => {
-                let e = at(x, 0.0, 1.0, [0.0, 0.0, 0.58, 1.0]);
-                let d = m.px(k.size * (0.3 + 1.1 * e));
-                root = root.child(
-                    el().absolute(m.px(k.x) - d / 2.0, m.px(k.y) - d / 2.0)
-                        .size(d, d)
-                        .radial_gradient(
-                            [0.5, 0.5],
-                            [d / 2.0, d / 2.0],
-                            [
-                                (0.0, with_alpha(k.color, 0.7)),
-                                (0.65, with_alpha(k.color, 0.0)),
-                                (1.0, with_alpha(k.color, 0.0)),
-                            ],
-                        )
-                        .opacity(0.9 * (1.0 - e)),
-                );
-                continue;
-            }
-            Kind::Fly => {
-                // One curve per keyframe step; the way out has no stop of its own, the opacity has one at 12%
-                let e = at(x, 0.0, 1.0, [0.2, 0.7, 0.3, 1.0]);
-                let o = if x < 0.12 {
-                    at(x, 0.0, 0.12, [0.2, 0.7, 0.3, 1.0])
-                } else {
-                    1.0 - at(x, 0.12, 0.88, [0.2, 0.7, 0.3, 1.0])
-                };
-                (
-                    k.x + k.dx * e,
-                    k.y + k.dy * e,
-                    k.size * (0.3 + 0.4 * e),
-                    120.0 * e,
-                    o,
-                )
-            }
-            Kind::Twinkle => {
-                const IO: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
-                if x < 0.45 {
-                    let e = at(x, 0.0, 0.45, IO);
-                    (k.x, k.y, k.size * e, 45.0 * e, e)
-                } else {
-                    let e = at(x, 0.45, 0.55, IO);
-                    (k.x, k.y, k.size * (1.0 - e), 45.0 + 45.0 * e, 1.0 - e)
-                }
-            }
-        };
-        if o > 0.004 && size > 0.2 {
-            stars = stars.fill_svg(
-                &star(m.px(px), m.px(py), m.px(size), turn),
-                with_alpha(k.color, o),
-            );
-            any = true;
+    let left = ((FINALE_S - s) as f32 / FADE_S).clamp(0.0, 1.0);
+    let mut air = Shape::new().view_box(w, h);
+    for piece in throw(colors, seed) {
+        let t = s as f32 - piece.delay;
+        if t > 0.0 && piece.at(t).1 < stage_h() + 60.0 {
+            air = piece.draw(m, air, t, left);
         }
     }
-    if any {
-        root = root.child(canvas(stars).size(w, h).absolute(0.0, 0.0));
-    }
-    root
+    el().absolute(0.0, 0.0)
+        .size(w, h)
+        .clip_rounded(0.0)
+        .inert()
+        .child(canvas(air).size(w, h).absolute(0.0, 0.0))
 }
 
 /// How long the card's sparkles take, the latest one included.
@@ -286,28 +257,17 @@ mod tests {
     }
 
     #[test]
-    fn a_finale_is_small_and_over_in_two_seconds() {
-        let lane = Lane {
-            x: 96.0,
-            y: 200.0,
-            w: 1728.0,
-            h: 500.0,
-            now_x: 450.0,
-        };
-        let all = spawn(&[lane; 5], &[hex("#ff0000")], 7);
-        assert_eq!(all.len(), 3 * 31 + 24);
-        assert!(all
-            .iter()
-            .all(|s| (s.delay + s.duration) as f64 <= FINALE_S + 1e-3));
-        assert!(all
-            .iter()
-            .filter(|s| s.kind == Kind::Flash)
-            .all(|s| s.size == 260.0));
-    }
-
-    #[test]
-    fn the_panel_lights_up_and_goes_out() {
-        assert_eq!((glow(-0.1), glow(0.3), glow(1.6)), (0.0, 1.0, 0.0));
-        assert!(glow(0.05) > 0.5 && glow(1.0) < 0.7);
+    fn the_confetti_rises_over_the_whole_stage_and_comes_down() {
+        let all = throw(&[hex("#ff0000")], 7);
+        assert_eq!(all.len(), 2 * PER_CORNER);
+        let (w, h) = (stage_w(), stage_h());
+        let top = |p: &Piece| (0..60).map(|i| p.at(i as f32 / 20.0).1).fold(h, f32::min);
+        assert!(all.iter().any(|p| top(p) < h * 0.2), "some reach the top");
+        for side in [0.0..w / 3.0, w / 3.0..w * 2.0 / 3.0, w * 2.0 / 3.0..w] {
+            let there = all.iter().filter(|p| side.contains(&p.at(1.5).0));
+            assert!(there.count() > 20, "at {side:?}");
+        }
+        // They sink at the end, none hangs in the air
+        assert!(all.iter().all(|p| p.at(4.0).1 > p.at(3.0).1 + 100.0));
     }
 }
