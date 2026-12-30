@@ -272,19 +272,6 @@ pub fn card_sparkles(m: StageMetrics, w: f32, h: f32, s: f64, seed: u32) -> El {
         .absolute(-pad, -pad)
 }
 
-/// A dot thrown from a marker on a hit note.
-#[derive(Clone, Copy, Debug)]
-pub struct Particle {
-    pub mic: u32,
-    pub at: f64,
-    pub pitch: f32,
-    pub gold: bool,
-    pub vx: f32,
-    pub vy: f32,
-}
-
-pub const PARTICLE_S: f64 = 0.5;
-
 #[cfg(test)]
 mod tests {
     use super::*;
