@@ -2678,10 +2678,8 @@ pub fn render(
         .map(|t0| st.now - t0)
         .filter(|s| *s < finale::FINALE_S)
     {
-        let colors: Vec<Color> = st.singers.iter().map(|s| s.color).collect();
         root = root.child(finale::confetti(
             m,
-            &colors,
             s,
             st.finale_n.wrapping_mul(0x9E37_79B9),
         ));

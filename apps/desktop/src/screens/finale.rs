@@ -2,7 +2,7 @@
 //! is a pure function of the time since it started and a seed, so nothing is kept per piece.
 
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
-use crate::design::tokens::{hex, hexa, with_alpha};
+use crate::design::tokens::{hex, hexa, mic_color, with_alpha};
 use crate::screens::moves::{at, mix};
 use rune::{canvas, el, Color, El, LineCap, Shape};
 use std::f32::consts::TAU;
@@ -47,6 +47,8 @@ impl Rand {
 
 /// Pieces out of each corner.
 const PER_CORNER: usize = 85;
+/// The colors of the paper, always all of them, whoever sang.
+const PAPERS: [&str; 7] = ["red", "orange", "yellow", "green", "cyan", "purple", "pink"];
 /// How much the air slows a piece, per second.
 const DRAG: f32 = 2.3;
 /// The last piece is on the ground by then, or has faded.
@@ -60,15 +62,10 @@ pub fn crossed(prev_ms: f64, now_ms: f64, end_ms: Option<f64>) -> bool {
     end_ms.is_some_and(|end| prev_ms < end && now_ms >= end && now_ms - prev_ms < MAX_STEP_MS)
 }
 
-fn throw(colors: &[Color], seed: u32) -> Vec<Piece> {
+fn throw(seed: u32) -> Vec<Piece> {
     let mut r = Rand(seed);
     let (w, h) = (stage_w(), stage_h());
-    // The singers' colors most of all, with gold and ivory between them
-    let extra = [hex("#FFC23D"), hex("#F4EFE6")];
-    let mut palette: Vec<Color> = extra.to_vec();
-    while palette.len() < 6 && !colors.is_empty() {
-        palette.extend(colors);
-    }
+    let palette = PAPERS.map(mic_color);
     let mut out = Vec::new();
     for (corner, inward) in [(-10.0, 1.0), (w + 10.0, -1.0)] {
         for i in 0..PER_CORNER {
@@ -195,12 +192,12 @@ fn star(cx: f32, cy: f32, size: f32, turn_deg: f32) -> String {
     d + "Z"
 }
 
-/// The finale's confetti over the whole stage, `s` seconds after the last note, in the singers' colors.
-pub fn confetti(m: StageMetrics, colors: &[Color], s: f64, seed: u32) -> El {
+/// The finale's confetti over the whole stage, `s` seconds after the last note.
+pub fn confetti(m: StageMetrics, s: f64, seed: u32) -> El {
     let (w, h) = (m.px(stage_w()), m.px(stage_h()));
     let left = ((FINALE_S - s) as f32 / FADE_S).clamp(0.0, 1.0);
     let mut air = Shape::new().view_box(w, h);
-    for piece in throw(colors, seed) {
+    for piece in throw(seed) {
         let t = s as f32 - piece.delay;
         if t > 0.0 && piece.at(t).1 < stage_h() + 60.0 {
             air = piece.draw(m, air, t, left);
@@ -258,8 +255,12 @@ mod tests {
 
     #[test]
     fn the_confetti_rises_over_the_whole_stage_and_comes_down() {
-        let all = throw(&[hex("#ff0000")], 7);
+        let all = throw(7);
         assert_eq!(all.len(), 2 * PER_CORNER);
+        for paper in PAPERS.map(mic_color) {
+            let of_it = all.iter().filter(|p| p.color == paper).count();
+            assert!(of_it > 10, "only {of_it} of a color");
+        }
         let (w, h) = (stage_w(), stage_h());
         let top = |p: &Piece| (0..60).map(|i| p.at(i as f32 / 20.0).1).fold(h, f32::min);
         assert!(all.iter().any(|p| top(p) < h * 0.2), "some reach the top");
