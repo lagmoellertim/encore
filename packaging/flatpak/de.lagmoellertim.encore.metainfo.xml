@@ -68,6 +68,17 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.6.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Keep the preview lane's note colors steady</li>
+          <li>No more flashing when you sing well</li>
+          <li>Keep the display on while a song is sung</li>
+          <li>Confetti that looks good after the last note, without the flash</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.6.1</url>
+    </release>
     <release version="0.6.0" date="2026-12-27">
       <description>
         <ul>
