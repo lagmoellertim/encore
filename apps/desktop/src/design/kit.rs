@@ -3,13 +3,13 @@
 //! scale feedback.
 
 use crate::app::EncoreApp;
-use crate::design::assets::{icon_path, icon_shape, AssetBank};
+use crate::design::assets::{icon_path, icon_shape, AssetBank, GRAIN_OPACITY};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{self, body, display, hex, hexa, overline, R_CARD, R_L, R_PILL};
 use crate::input::{InputState, Touch};
 use crate::shell::{ToastItem, ToastKind};
 use rune::tok::motion;
-use rune::{canvas, col, el, row, text, Color, Cursor, El, Phase, Pixels, SurfaceFit};
+use rune::{canvas, col, el, row, text, Color, Cursor, El, Phase, Pixels, PixelsWrap, SurfaceFit};
 use std::cell::Cell;
 
 pub fn icon(name: &str, size: f32, color: Color) -> El {
@@ -844,14 +844,22 @@ pub fn stage_ground(assets: &AssetBank) -> El {
         .h_full()
         .absolute(0.0, 0.0)
         .fill(tokens::stage())
-        .child(
-            el().w_full()
-                .h_full()
-                .absolute(0.0, 0.0)
-                .pixels_tile(&assets.grain, [256.0, 256.0])
-                .opacity(0.42),
-        )
+        .child(stage_grain(assets, (0.0, 0.0)))
         .cache()
+}
+
+/// The stage's soft grain over an element whose corner lies at `at` (points) on the stage: the specks are the same ones
+/// everywhere.
+pub fn stage_grain(assets: &AssetBank, at: (f32, f32)) -> El {
+    el().w_full()
+        .h_full()
+        .absolute(0.0, 0.0)
+        .pixels_wrap(
+            &assets.grain,
+            [-at.0, -at.1, 256.0, 256.0],
+            PixelsWrap::Repeat,
+        )
+        .opacity(GRAIN_OPACITY)
 }
 
 /// The whole stage: the `#14110f` ground with the soft grain over it.

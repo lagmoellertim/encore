@@ -1479,6 +1479,7 @@ pub fn view(app: &EncoreApp, cx: &mut Cx<EncoreApp>) -> El {
     crate::design::motion::begin(app.last_t, still, cx.env().scale);
     crate::design::kit::lean(m, &app.input.touch, |x, y| app.leads(x, y), still);
     crate::design::kit::layers_above(app.layers());
+    crate::design::dialog::set_blurs(!cx.system_reduced_transparency());
     if let (false, Some(wake)) = (app.polled.replace(false), &app.waker) {
         wake();
     }
