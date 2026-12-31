@@ -68,6 +68,18 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.7.0" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Flat score chart in the Encore look (bd-sie)</li>
+          <li>One song card on the Library, Get Ready and Results</li>
+          <li>Stop the highway lane from flashing red when trails or gold notes appear</li>
+          <li>No more box behind the first syllable when the count-in ends</li>
+          <li>Keep the grain sharp behind dialogs</li>
+        </ul>
+      </description>
+      <url type="details">https://github.com/lagmoellertim/encore/releases/tag/v0.7.0</url>
+    </release>
     <release version="0.6.1" date="2026-12-31">
       <description>
         <ul>
