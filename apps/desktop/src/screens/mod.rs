@@ -16,6 +16,7 @@ pub mod sessions;
 pub mod settings;
 pub mod sing;
 pub mod singer_rows;
+pub mod song_card;
 pub mod store_card;
 pub mod update_row;
 pub mod vocal_splitting;

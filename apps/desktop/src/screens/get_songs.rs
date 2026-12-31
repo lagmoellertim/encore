@@ -5,10 +5,9 @@ use crate::backend::{DownloadItem, StoreSongItem};
 use crate::design::assets::AssetBank;
 use crate::design::kit::{badge, cover_art, hint_bar, icon, stage_shell};
 use crate::design::stage::StageMetrics;
-use crate::design::tokens::{
-    self, body, card_color, display_tracked, hexa, overline, R_CARD, R_L, R_M, R_PILL, R_XL,
-};
+use crate::design::tokens::{self, body, card_color, display_tracked, hexa, R_M, R_PILL, R_XL};
 use crate::input::InputState;
+use crate::screens::song_card;
 use crate::shell::{GetSongsTab, ShellAction, ShellTransition, TabRoute, ToastKind};
 use rune::tok::motion;
 use rune::{col, el, row, text, Cursor, El};
@@ -225,52 +224,25 @@ pub fn render(
                 .child(tile_row);
 
             let card = if let Some(s) = focused {
+                let get = song_card::main_button(m)
+                    .w_full()
+                    .pl(m.px(28.0))
+                    .justify_center()
+                    .on_press(|app: &mut EncoreApp| {
+                        app.push_toast("Download queued", ToastKind::Success);
+                    })
+                    .child(song_card::main_label(m, "Get"));
+                let head = song_card::Head {
+                    on: "get_songs",
+                    cover: None,
+                    title: &s.title,
+                    artist: &s.artist,
+                    meta: vec![s.source.clone()],
+                };
                 let bg = card_color(Some(&s.accent_hex));
-                col()
-                    .w(m.px(440.0))
-                    .padding(m.px(24.0))
-                    .gap(m.px(16.0))
-                    .radius(m.px(R_CARD))
-                    .fill(bg)
-                    .child(cover_art(m, None, 392.0, R_L, true))
-                    .child(
-                        col()
-                            .gap(m.px(4.0))
-                            .child(
-                                text(s.source.to_uppercase())
-                                    .font(overline(m.px(13.0)))
-                                    .color(tokens::ink()),
-                            )
-                            .child(
-                                text(&s.title)
-                                    .font(display_tracked(m.px(40.0), 800.0, -0.03))
-                                    .color(tokens::ink()),
-                            )
-                            .child(
-                                text(&s.artist)
-                                    .font(display_tracked(m.px(22.0), 500.0, -0.01))
-                                    .color(tokens::ink()),
-                            ),
-                    )
-                    .child(el().grow(1.0))
-                    .child(
-                        el().w_full()
-                            .h(m.px(60.0))
-                            .radius(R_PILL)
-                            .fill(tokens::ink())
-                            .cursor(Cursor::Pointer)
-                            .center()
-                            .on_press(|app: &mut EncoreApp| {
-                                app.push_toast("Download queued", ToastKind::Success);
-                            })
-                            .child(
-                                text("Get song")
-                                    .font(display_tracked(m.px(24.0), 800.0, -0.02))
-                                    .color(tokens::ivory()),
-                            ),
-                    )
+                song_card::card(m, assets, bg, head, None, Vec::new(), Some(get))
             } else {
-                col().w(m.px(440.0))
+                col().w(m.px(song_card::W))
             };
 
             row()

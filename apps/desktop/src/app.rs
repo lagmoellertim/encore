@@ -1619,9 +1619,14 @@ fn screen_el(
             &app.sing,
             fly,
         ),
-        ScreenRoute::Results { .. } => {
-            screens::results::render(m, &app.assets, &app.input, app.active_song(), &app.results)
-        }
+        ScreenRoute::Results { .. } => screens::results::render(
+            m,
+            &app.assets,
+            &app.input,
+            app.active_song(),
+            &app.results,
+            parts,
+        ),
         ScreenRoute::Sessions { session_id } => screens::sessions::render(
             m,
             &app.assets,
@@ -1652,7 +1657,9 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
     let uses_shared_ground = |r: &ScreenRoute| {
         matches!(
             r,
-            ScreenRoute::Library { .. } | ScreenRoute::GetReady { .. }
+            ScreenRoute::Library { .. }
+                | ScreenRoute::GetReady { .. }
+                | ScreenRoute::Results { .. }
         )
     };
     let shared_ground = uses_shared_ground(route)
@@ -1666,7 +1673,7 @@ fn moving_screen(m: StageMetrics, app: &EncoreApp) -> El {
         .fill(crate::design::tokens::stage())
         .clip_rounded(0.0);
     if shared_ground {
-        // Keep the cached grain ground at a stable node across Library ↔ Get Ready glides so
+        // Keep the cached grain ground at a stable node across the glides, so
         // ending the move neither remounts the screen root nor misses the grain GPU cache.
         root = root.child(crate::design::kit::stage_ground(&app.assets));
     }

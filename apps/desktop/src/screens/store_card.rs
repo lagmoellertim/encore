@@ -9,10 +9,11 @@ use crate::design::kit::{focus_ring, glyph_el, hint_el, icon, star, GlyphKind};
 use crate::design::motion;
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
-    self, body, card_color, display_tracked, hex, hexa, lh, ls, tnum, R_CARD, R_L, R_M, R_PILL,
+    self, body, card_color, display_tracked, hex, hexa, ls, tnum, R_CARD, R_L, R_M, R_PILL,
 };
 use crate::input::InputState;
-use crate::screens::library::{confirm_badge, group_thousands, meta_line, previewing_pill};
+use crate::screens::library::{confirm_badge, group_thousands, previewing_pill};
+use crate::screens::song_card;
 use encore_plugins::{DownloadJob, DownloadState, StoreSong};
 use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape, SurfaceFit};
 
@@ -255,72 +256,29 @@ pub fn store_card(
 ) -> El {
     let bg = card_color(Some(&s.color));
     let ink = tokens::ink();
-    let mut cover = el().size(m.px(392.0), m.px(392.0)).child(cover_or_letter(
-        m,
-        assets,
-        s.cover.as_deref(),
-        &s.title,
-        392.0,
-        R_L,
-        true,
-    ));
-    if previewing {
-        cover = cover.child(previewing_pill(m, bg, "Previewing", motion::now()));
-    }
-
-    let mut parts: Vec<String> = Vec::new();
-    parts.extend(s.genre.clone().filter(|g| !g.is_empty()));
-    parts.extend(s.year.filter(|y| *y > 0).map(|y| y.to_string()));
-    parts.extend(
-        s.duration_ms
-            .filter(|d| *d > 0)
-            .map(|d| tokens::format_minutes(d as f64)),
-    );
-    let mut meta = col().w_full().gap(m.px(4.0)).min_w(0.0);
-    if !parts.is_empty() {
-        meta = meta.child(meta_line(m, &parts));
-    }
-    let line = |t: El| el().w_full().clip_rounded(0.0).child(t);
-    meta = meta.child(line(
-        text(&s.title)
-            .font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))
-            .color(ink)
-            .nowrap(),
-    ));
-    if s.artist.is_empty() {
-        // An empty line keeps only its gap
-        meta = meta.child(el());
-    } else {
-        meta = meta.child(line(
-            text(&s.artist)
-                .font(display_tracked(m.px(24.0), 500.0, 0.0))
-                .color(ink)
-                .nowrap(),
-        ));
-    }
-
-    let mut card = col()
-        .w(m.px(440.0))
-        .h_full()
-        .padding(m.px(24.0))
-        .gap(m.px(16.0))
-        .radius(m.px(R_CARD))
-        .fill(bg)
-        .child(cover)
-        .child(meta);
+    let year = s.year.filter(|y| *y > 0).map(|y| y.to_string());
+    let length = s.duration_ms.filter(|d| *d > 0);
+    let head = song_card::Head {
+        on: "source",
+        cover: s.cover.as_deref(),
+        title: &s.title,
+        artist: &s.artist,
+        meta: song_card::meta(
+            s.genre.as_deref().unwrap_or(""),
+            &year.unwrap_or_default(),
+            &length
+                .map(|d| tokens::format_minutes(d as f64))
+                .unwrap_or_default(),
+            s.duet == Some(true),
+        ),
+    };
+    let mut middle: Vec<El> = Vec::new();
 
     let mut chips: Vec<String> = s.languages.clone().unwrap_or_default();
     chips.extend(s.edition.clone());
     if s.golden_notes == Some(true) {
         chips.push("Golden notes".into());
     }
-    chips.extend(s.duet.map(|d| {
-        if d {
-            "Duet".to_string()
-        } else {
-            "Solo".to_string()
-        }
-    }));
     if s.has_video == Some(true) {
         chips.push("Video".into());
     }
@@ -338,7 +296,7 @@ pub fn store_card(
                     .child(text(c).font(body(m.px(15.0), 600.0)).color(ink).nowrap()),
             );
         }
-        card = card.child(r);
+        middle.push(r);
     }
 
     let value = |t: String| {
@@ -348,67 +306,49 @@ pub fn store_card(
             .truncate()
             .w_full()
     };
-    let mut facts: Vec<(&str, El)> = Vec::new();
+    let mut facts: Vec<(&str, El, u8)> = Vec::new();
     if let Some(r) = s.rating {
-        facts.push(("Rating", stars(m, r, 18.0, ink, tokens::on_song_faint())));
+        let r = stars(m, r, 18.0, ink, tokens::on_song_faint());
+        facts.push(("Rating", r, 1));
     }
     if let Some(v) = s.views {
-        facts.push(("Views", value(group_thousands(v))));
+        facts.push(("Views", value(group_thousands(v)), 1));
     }
     if let Some(c) = s.creator.as_ref().filter(|c| !c.is_empty()) {
-        facts.push(("Charted by", value(c.clone())));
+        facts.push(("Charted by", value(c.clone()), 1));
     }
     if versions > 1 {
-        facts.push(("Versions", value(versions.to_string())));
+        facts.push(("Versions", value(versions.to_string()), 1));
     }
+    facts.truncate(3);
     if !facts.is_empty() {
-        let mut r = row().w_full().gap(m.px(16.0));
-        let n = facts.len();
-        let cell = || col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(m.px(6.0));
-        for (label, v) in facts.into_iter().take(3) {
-            r = r.child(
-                cell()
-                    .child(
-                        text(label.to_uppercase())
-                            .font(ls(body(m.px(13.0), 700.0), 0.06))
-                            .color(ink)
-                            .nowrap(),
-                    )
-                    .child(row().w_full().h(m.px(22.0)).center_y().child(v)),
-            );
-        }
-        for _ in n..3 {
-            r = r.child(cell());
-        }
-        card = card.child(r);
+        middle.push(song_card::facts(m, facts));
     }
 
-    if s.duration_ms.is_none() && s.duet.is_none() && !matches!(primary, Primary::Sing) {
-        card = card.child(
-            text("Length and duet parts show once the song is in your library.")
-                .w(m.px(392.0))
-                .wrap()
-                .font(body(m.px(20.0), 500.0))
-                .color(hexa(tokens::INK_HEX, 0.8)),
+    // One line, and only where the button keeps its room: three chips can take a second row
+    let unknown = s.duration_ms.is_none() && s.duet.is_none();
+    if unknown && chips.len() < 3 && !matches!(primary, Primary::Sing) {
+        middle.push(
+            text("Length and duet parts show once you have it.")
+                .font(body(m.px(16.0), 500.0))
+                .color(hexa(tokens::INK_HEX, 0.8))
+                .nowrap(),
         );
     }
+    // Why it failed is all that counts then
     if let Primary::Retry(Some(msg)) = &primary {
-        card = card.child(
-            el().w_full()
-                .max_h(m.px(96.0))
-                .clip_rounded(m.px(R_M))
-                .px(m.px(14.0))
-                .py(m.px(10.0))
-                .radius(m.px(R_M))
-                .fill(tokens::on_song_veil())
-                .child(
-                    text(msg)
-                        .w(m.px(364.0))
-                        .wrap()
-                        .font(body(m.px(16.0), 600.0))
-                        .color(ink),
-                ),
-        );
+        middle = vec![song_card::block(m)
+            .max_h(m.px(96.0))
+            .clip_rounded(m.px(R_M))
+            .px(m.px(14.0))
+            .py(m.px(10.0))
+            .child(
+                text(msg)
+                    .w(m.px(364.0))
+                    .wrap()
+                    .font(body(m.px(16.0), 600.0))
+                    .color(ink),
+            )];
     }
 
     let label = match &primary {
@@ -418,22 +358,14 @@ pub fn store_card(
         _ => "Cancel",
     };
     let running = matches!(primary, Primary::Running { .. });
-    let mut b = row()
+    let mut b = song_card::main_button(m)
         .key("lib_primary")
-        .grow(1.0)
-        .h(m.px(64.0))
-        .pl(m.px(12.0))
-        .pr(m.px(28.0))
         .gap(m.px(if running { 12.0 } else { 14.0 }))
-        .radius(R_PILL)
-        .clip_rounded(m.px(32.0))
-        .fill(ink)
-        .center_y()
-        .cursor(Cursor::Pointer)
+        .clip_rounded(m.px(song_card::BUTTON_H / 2.0))
         .on_press(on_primary);
     if let Primary::Running { fraction, .. } = &primary {
         b = b.child(
-            el().size(m.px(392.0 * fraction), m.px(64.0))
+            el().size(m.px(song_card::INNER * fraction), m.px(song_card::BUTTON_H))
                 .fill(tokens::raised_2())
                 .absolute(0.0, 0.0),
         );
@@ -457,12 +389,15 @@ pub fn store_card(
     } else {
         confirm_badge(m, input, bg)
     });
-    b = b.child(
+    b = b.child(if side.is_some() {
+        // Room for how far it is
         text(label)
             .font(display_tracked(m.px(20.0), 700.0, -0.01))
             .color(tokens::ivory())
-            .nowrap(),
-    );
+            .nowrap()
+    } else {
+        song_card::main_label(m, label)
+    });
     if let Some(t) = side {
         b = b.child(el().grow(1.0)).child(
             text(t)
@@ -474,16 +409,8 @@ pub fn store_card(
     let mut actions = row().w_full().gap(m.px(12.0)).child(b);
     if versions > 1 {
         actions = actions.child(
-            row()
+            song_card::side_button(m)
                 .key("lib_versions")
-                .h(m.px(64.0))
-                .pl(m.px(14.0))
-                .pr(m.px(22.0))
-                .gap(m.px(10.0))
-                .radius(R_PILL)
-                .border(m.px(2.0), ink)
-                .center_y()
-                .cursor(Cursor::Pointer)
                 .on_press(on_versions)
                 .child(
                     glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink)
@@ -498,7 +425,8 @@ pub fn store_card(
                 ),
         );
     }
-    card.child(el().grow(1.0)).child(actions)
+    let pill = previewing.then(|| previewing_pill(m, bg, "Previewing", motion::now()));
+    song_card::card(m, assets, bg, head, pill, middle, Some(actions))
 }
 
 /// `VersionsOverlay`: a source song's charts, the best first.
