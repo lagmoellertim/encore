@@ -1869,7 +1869,16 @@ fn lyric_block(
         }
         // The dots hang off the line's left edge, so the line stays centred
         let dw = 3.0 * dot + 2.0 * m.px(size * 0.18) + m.px(size * 0.4);
-        line = line.child(row().center_y().ml(-dw).child(dots).child(words));
+        // Its own key: without it the first syllable takes a dot's place when the count ends, and the dot's colour
+        // fades out behind it as a box
+        line = line.child(
+            row()
+                .key("encs_count_in")
+                .center_y()
+                .ml(-dw)
+                .child(dots)
+                .child(words),
+        );
     } else {
         line = line.child(words);
     }
@@ -3091,5 +3100,87 @@ mod tests {
             saw_gold_overlay,
             "expected overlay when golden note entered view"
         );
+    }
+
+    #[test]
+    fn the_first_syllable_has_no_box_behind_it_when_the_count_in_ends() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut app = EncoreApp::new(false);
+        let note = |start_ms: f64, lyric: &str| Note {
+            note_type: NoteType::Regular,
+            start_beat: 0,
+            duration_beats: 4,
+            pitch: 60,
+            lyric: lyric.to_string(),
+            start_ms,
+            end_ms: start_ms + 500.0,
+            duration_ms: 500.0,
+        };
+        // More than 3 s before the first line, so the dots count it in
+        app.chart = Song {
+            header: SongHeader {
+                bpm: 120.0,
+                gap: 0.0,
+                ..Default::default()
+            },
+            parts: vec![SongPart {
+                name: "Part 1".to_string(),
+                is_name_from_file: false,
+                lines: vec![Line {
+                    start_beat: 0,
+                    end_beat: 10,
+                    start_ms: 4000.0,
+                    end_ms: 5000.0,
+                    notes: vec![note(4000.0, "Hel"), note(4500.0, "lo")],
+                }],
+            }],
+            is_duet: false,
+            min_pitch: 60,
+            max_pitch: 60,
+            total_duration_ms: 8000.0,
+            warnings: Vec::new(),
+        };
+        app.shell.route = ScreenRoute::Sing {
+            song_id: app.active_song_id.clone(),
+            duet: false,
+            key_shift: 0,
+        };
+        app.sing.still = false;
+        app.sing.playing = true;
+        app.sing.paused_menu = false;
+        app.sing.song_ms = 3500.0;
+        let lyrics = compute_layout(1, &app.sing.singers, false).lyrics[0].clone();
+        let mut rt = Runtime::new(app, view, (1920.0, 1080.0), env);
+        rt.poll = Some(poll);
+        rt.core_mut().enable_motion_needs_cause();
+
+        let (mut counted, mut sung) = (false, false);
+        while rt.state.sing.song_ms < 4400.0 {
+            rt.frame(1.0 / 60.0);
+            let pos = rt.state.sing.song_ms;
+            // What has a colour of its own where the lyrics are: the dots, and nothing once they are gone
+            let filled: Vec<_> = rt
+                .elements()
+                .into_iter()
+                .filter(|e| {
+                    !e.exiting
+                        && e.fill.a > 0.01
+                        && e.rect[0] >= lyrics.x
+                        && e.rect[1] >= lyrics.y
+                        && e.rect[1] + e.rect[3] <= lyrics.y + lyrics.h
+                })
+                .map(|e| (e.rect, e.fill))
+                .collect();
+            if pos < 4000.0 {
+                counted |= filled.len() == 3;
+            } else {
+                sung = true;
+                assert!(filled.is_empty(), "{pos:.0} ms: {filled:?}");
+            }
+        }
+        assert!(counted && sung);
     }
 }
