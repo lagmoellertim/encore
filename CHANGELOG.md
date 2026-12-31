@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 (2026-12-31)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Features
+* feat(results): flat score chart in the Encore look (bd-sie) by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/122
+* feat(ui): one song card on the Library, Get Ready and Results by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/125
+### 🐛 Bug fixes
+* fix(sing): stop the highway lane from flashing red when trails or gold notes appear by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/121
+* fix(sing): no more box behind the first syllable when the count-in ends by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/123
+* fix(design): keep the grain sharp behind dialogs by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/124
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.6.1...v0.7.0
+
 ## 0.6.1 (2026-12-31)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
