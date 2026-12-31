@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1 (2026-12-31)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🐛 Bug fixes
+* fix(library): keep the preview lane's note colors steady by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/114
+* fix(sing): no more flashing when you sing well by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/115
+* fix(sing): keep the display on while a song is sung by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/118
+* fix(sing): confetti that looks good after the last note, without the flash by @lagmoellertim in https://github.com/lagmoellertim/encore/pull/116
+
+
+**Full Changelog**: https://github.com/lagmoellertim/encore/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 (2026-12-27)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
