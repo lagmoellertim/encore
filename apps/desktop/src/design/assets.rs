@@ -76,6 +76,23 @@ pub fn icon_shape(name: &str, color: Color, stroke_width: f32) -> Shape {
     }
 }
 
+/// How strongly the grain lies over the stage's ground.
+pub const GRAIN_OPACITY: f32 = 0.42;
+
+/// How much lighter (0–1, red, green and blue) the grain makes the stage's ground on average.
+fn grain_light_mean(bytes: &[u8]) -> [f32; 3] {
+    let Ok(img) = image::load_from_memory(bytes) else {
+        return [0.0; 3];
+    };
+    let img = img.to_rgba8();
+    let ground = crate::design::tokens::stage().premul_srgb(1.0);
+    let n = (img.width() * img.height()).max(1) as f32;
+    std::array::from_fn(|c| {
+        let light = |p: &image::Rgba<u8>| (p[c] as f32 / 255.0 - ground[c]) * p[3] as f32 / 255.0;
+        img.pixels().map(light).sum::<f32>() / n * GRAIN_OPACITY
+    })
+}
+
 /// Splits the bilevel grain into its black and its white specks (each keeps its alpha; the rest is clear).
 fn split_grain(bytes: &[u8]) -> (Pixels, Pixels) {
     let Ok(img) = image::load_from_memory(bytes) else {
@@ -284,6 +301,8 @@ fn menu_shade_rgba(w: u32, h: u32) -> Vec<u8> {
 
 pub struct AssetBank {
     pub grain: Pixels,
+    /// How much lighter the grain makes the ground on average: what is left of it in a blur.
+    pub grain_light_mean: [f32; 3],
     /// The grain's black specks only (for the main menu's overlay grain, drawn as multiply).
     pub grain_dark: Pixels,
     /// The grain's white specks only (the light half of that overlay).
@@ -308,6 +327,7 @@ impl AssetBank {
         let symbol_mark = decode_pixels(SYMBOL_PNG).unwrap_or_default();
         let mut bank = Self {
             grain,
+            grain_light_mean: grain_light_mean(GRAIN_PNG),
             grain_dark,
             grain_light,
             symbol_mark,

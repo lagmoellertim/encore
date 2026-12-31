@@ -4,12 +4,13 @@
 use crate::app::EncoreApp;
 use crate::design::assets::AssetBank;
 use crate::design::kit::MouseEnter;
-use crate::design::kit::{glyph_el, hint_el, ringed_button, ButtonKind, GlyphKind};
+use crate::design::kit::{glyph_el, hint_el, ringed_button, stage_grain, ButtonKind, GlyphKind};
 use crate::design::motion;
 use crate::design::stage::{stage_h, stage_w, StageMetrics};
 use crate::design::tokens::{self, body, display_tracked, hexa, lh, R_CARD, R_L};
 use crate::input::{Direction, InputDevice, InputState, SemanticAction};
-use rune::{col, el, row, text, Cursor, El, SecretInput, TextEdit};
+use rune::{col, el, row, text, BackdropBlur, ColorMatrix, Cursor, El, SecretInput, TextEdit};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The field's key, for focusing it.
@@ -265,7 +266,40 @@ pub fn handle(app: &mut EncoreApp, action: &SemanticAction) -> bool {
     true
 }
 
-/// The blurred veil with the stage's grain over the screen, the panel in its middle.
+thread_local! {
+    /// The system lets things be blurred: it may ask for less transparency.
+    static BLURS: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Set by the view before it draws.
+pub fn set_blurs(on: bool) {
+    BLURS.set(on);
+}
+
+/// How much of the screen the veil covers.
+const VEIL: f32 = 0.82;
+
+/// The veil's blur, with the stage's colour laid over it. The grain stays out of it: blurred along with the screen it
+/// leaves a faint light that shows as blotches, so that light is taken out again. Where the screen is empty this comes
+/// out as the plain ground.
+fn veil_blur(m: StageMetrics, assets: &AssetBank) -> BackdropBlur {
+    let stage = tokens::stage().premul_srgb(1.0);
+    let row = |c: usize| {
+        let mut row = [0.0; 5];
+        row[c] = 1.0 - VEIL;
+        row[4] = stage[c] * VEIL - assets.grain_light_mean[c] * (1.0 - VEIL);
+        row
+    };
+    BackdropBlur::new(m.px(18.0)).color_matrix(ColorMatrix::from_rows([
+        row(0),
+        row(1),
+        row(2),
+        [0.0, 0.0, 0.0, 1.0, 0.0],
+    ]))
+}
+
+/// The blurred veil over the screen, the panel in its middle. The stage's grain stays as it is, also while the veil
+/// fades: the same sharp specks lie on top.
 /// `in_body`: over a kit screen's body, without a hint bar, instead of the whole stage.
 pub fn overlay(
     m: StageMetrics,
@@ -274,24 +308,25 @@ pub fn overlay(
     panel: El,
     on_backdrop: impl Fn(&mut EncoreApp) + 'static,
 ) -> El {
-    let veil = if in_body {
-        el().size(m.px(stage_w() - 192.0), m.px(stage_h() - 144.0 - 44.0))
-            .absolute(m.px(96.0), m.px(144.0))
+    let (veil, at) = if in_body {
+        let at = (m.px(96.0), m.px(144.0));
+        let veil = el()
+            .size(m.px(stage_w() - 192.0), m.px(stage_h() - 144.0 - 44.0))
+            .absolute(at.0, at.1);
+        (veil, at)
     } else {
-        el().w_full().h_full().absolute(0.0, 0.0)
+        (el().w_full().h_full().absolute(0.0, 0.0), (0.0, 0.0))
+    };
+    let veil = if BLURS.get() {
+        // One layer, not a blur and a fill: each would fade by itself, and the grain would dip on the way
+        veil.backdrop_blur(veil_blur(m, assets))
+    } else {
+        veil.fill(tokens::stage().alpha(VEIL))
     };
     motion::layer(veil.key("overlay"))
-        .backdrop_blur(m.px(18.0))
-        .fill(hexa("#14110F", 0.82))
         .center()
         .on_press(on_backdrop)
-        .child(
-            el().w_full()
-                .h_full()
-                .pixels_tile(&assets.grain, [256.0, 256.0])
-                .opacity(0.42)
-                .absolute(0.0, 0.0),
-        )
+        .child(stage_grain(assets, at))
         .child(motion::arriving(
             m,
             "panel",
