@@ -447,3 +447,100 @@ fn the_open_song_stays_when_it_leaves_the_library() {
     s.settle();
     assert_eq!(s.app().active_song().title, second.title);
 }
+
+/// The place of the song card named `on`, of its cover and of its words, after checking that all in it has room.
+#[track_caller]
+fn song_card(s: &Screen, on: &str) -> [[f32; 4]; 3] {
+    let at = |what: &str| s.drawn(&format!("song_card{what}:{on}")).rect;
+    let all = [at(""), at("_cover"), at("_words")];
+    let [x, y, w, h] = all[0];
+    let pad = screens::song_card::PAD * w / screens::song_card::W;
+    let foot = y + h - pad;
+    let name = format!("song_card:{on}");
+    for p in s.shown() {
+        if p.path.contains(&name) && p.key.as_deref() != Some(&name) {
+            let [px, py, pw, ph] = p.rect;
+            let inside =
+                px >= x + pad - 0.5 && px + pw <= x + w - pad + 0.5 && py + ph <= foot + 0.5;
+            // A long title runs along behind its edge
+            let runs = p.path.contains("_title:") || p.path.contains("_artist:");
+            assert!(
+                inside || runs,
+                "{on}: {:?} {:?} {:?}",
+                p.path,
+                p.text,
+                p.rect
+            );
+        }
+    }
+    all
+}
+
+#[test]
+fn the_song_card_is_the_same_on_every_screen() {
+    for size in [FULL_HD, SMALL, (1440.0, 932.0), (2560.0, 1080.0)] {
+        let mut s = Screen::demo(size);
+        for song in &mut s.app().songs {
+            song.genre = "Singer-Songwriter and Alternative Rock".into();
+            song.is_duet = true;
+        }
+        s.app().switch_tab(TabRoute::Library);
+        s.settle();
+        let library = song_card(&s, "library");
+        s.says("DUET");
+        s.key(Enter);
+        assert_eq!(s.name(), "get-ready");
+        // With every row it can have
+        s.app().get_ready.data.has_vocal_track = true;
+        s.resize((size.0 + 1.0, size.1));
+        s.resize(size);
+        assert!(s.has("gr_vocals_track"));
+        let get_ready = song_card(&s, "get_ready");
+        s.says("DUET");
+        screens::results::show_debug_round(s.app(), Some(4));
+        s.app().results.skipped = true;
+        s.app().results.best = Some((10_000, Some("Bartholomew".into()), true));
+        s.settle();
+        s.says("NEW TOP SCORE");
+        let results = song_card(&s, "results");
+        s.says("DUET");
+
+        assert_eq!(get_ready, results, "at {size:?}");
+        // The Library has it on the other side
+        let left = library[0][0] - get_ready[0][0];
+        let moved = library.map(|[x, y, w, h]| [x - left, y, w, h]);
+        for (a, b) in moved.iter().flatten().zip(get_ready.iter().flatten()) {
+            assert!((a - b).abs() < 0.1, "{moved:?} {get_ready:?} at {size:?}");
+        }
+    }
+}
+
+#[test]
+fn results_has_sing_again_on_the_card_and_goes_back_to_the_song_it_shows() {
+    use screens::results::ResFocus;
+    let mut s = on(TabRoute::Library, FULL_HD);
+    screens::results::show_debug_round(s.app(), Some(2));
+    s.app().results.skipped = true;
+    s.settle();
+    s.app().results.focus = ResFocus::Back;
+    s.key(Left);
+    assert_eq!(s.app().results.focus, ResFocus::Again);
+    let (card, again) = (s.drawn("song_card:results"), s.drawn("res_again"));
+    assert!(
+        again.rect[0] > card.rect[0] && again.rect[0] + again.rect[2] < card.rect[0] + card.rect[2]
+    );
+    s.key(Right);
+    assert_eq!(s.app().results.focus, ResFocus::Back);
+
+    let sung = s.app().active_song_id.clone();
+    s.app().library.idx = usize::from(s.app().library.ids[0] == sung);
+    s.pass(1.0);
+    let since = s.app().results.music.expect("the song plays on");
+    s.key(Enter);
+    assert_eq!(s.name(), "library");
+    // It isn't started anew: the Library goes on with it, also once focus has rested
+    s.pass(1.0);
+    assert_eq!(s.app().library.preview, Some((sung.clone(), since)));
+    let i = s.app().library.idx;
+    assert_eq!(s.app().library.ids[i], sung);
+}

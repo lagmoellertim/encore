@@ -6,19 +6,22 @@ use crate::backend::singing::{SingSessionResult, SingSlotResult, Singer};
 use crate::backend::LibrarySongItem;
 use crate::design::assets::AssetBank;
 use crate::design::emojis::round_emojis;
-use crate::design::kit::{emoji, hint_el, icon, mic_glyph, stage_shell, star, FocusRing};
+use crate::design::kit::{emoji, hint_el, icon, icon_stroke, mic_glyph, star, FocusRing};
+use crate::design::motion;
 use crate::design::pickers::{self, NameEvent};
-use crate::design::stage::{stage_h, stage_w, StageMetrics};
+use crate::design::stage::{stage_w, StageMetrics};
 use crate::design::tokens::{
-    self, body, card_color, display_tracked, hexa, lh, ls, mic_color, R_CARD, R_L, R_M, R_PILL,
-    R_XL,
+    self, body, card_color, display_tracked, hexa, lh, ls, mic_color, R_L, R_M, R_PILL, R_XL,
 };
 use crate::input::{Direction, InputState, SemanticAction};
+use crate::screens::library::stage_part;
+use crate::screens::moves::Parts;
 use crate::screens::sing::format_thousands;
+use crate::screens::song_card;
 use crate::shell::{ShellAction, ShellTransition};
 use encore_core::scoring::RatingGrade;
 use encore_core::Difficulty;
-use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape, SurfaceFit};
+use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape};
 use std::collections::HashMap;
 const COLUMNS: usize = 140;
 const SMOOTH: usize = 4;
@@ -167,7 +170,8 @@ pub struct ResultsState {
     pub best: Option<(u32, Option<String>, bool)>,
     pub focus: ResFocus,
     pub entered_at: f64,
-    pub music_started: bool,
+    /// Since when the song plays on.
+    pub music: Option<f64>,
     /// The race: the sweep (0 to 1), when it ended, whether it was skipped, and the order shown per part.
     pub p: f32,
     pub skipped: bool,
@@ -202,7 +206,7 @@ impl Default for ResultsState {
             best: None,
             focus: ResFocus::Back,
             entered_at: 0.0,
-            music_started: false,
+            music: None,
             p: 0.0,
             skipped: false,
             done_at: None,
@@ -544,14 +548,6 @@ fn duet_score(slots: &[SingSlotResult]) -> Option<u32> {
     Some((bests.iter().sum::<u32>() as f32 / bests.len() as f32).round() as u32)
 }
 
-fn key_label(shift: i32) -> String {
-    if shift == 0 {
-        "Original".into()
-    } else {
-        format!("{}{}", if shift > 0 { "+" } else { "−" }, shift.abs())
-    }
-}
-
 fn clock(ms: f64) -> String {
     let s = (ms / 1000.0).round().max(0.0) as u64;
     format!("{}:{:02}", s / 60, s % 60)
@@ -766,7 +762,19 @@ fn open_names(app: &mut EncoreApp, mic: u32) {
 }
 
 fn back(app: &mut EncoreApp) {
-    app.backend.preview_stop();
+    // The card glides there, to the song it shows, and the song just plays on: it is the Library's preview too
+    let song = app.active_song().clone();
+    let playing = app.results.music.filter(|since| {
+        let at = song.preview_start_ms + (app.last_t - since) * 1000.0;
+        song.duration_ms <= 0.0 || at < song.duration_ms
+    });
+    match playing {
+        Some(since) if app.library.show(&song.id) => app.library.preview = Some((song.id, since)),
+        _ => {
+            app.library.show(&song.id);
+            app.backend.preview_stop();
+        }
+    }
     app.dispatch(ShellAction::Navigate(ShellTransition::BackToLibrary));
 }
 
@@ -798,14 +806,19 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
         ResFocus::Back
     };
     match action {
+        // Sing again is on the card, left of all the rest
         SemanticAction::Move(d) => {
-            let i = order.iter().position(|f| *f == cur).unwrap_or(0) as i32;
-            let step = if matches!(d, Direction::Up | Direction::Left) {
-                -1
-            } else {
-                1
+            let rest = &order[..order.len() - 1];
+            let step = |by: i32| {
+                let i = rest.iter().position(|f| *f == cur).unwrap_or(0) as i32;
+                rest[(i + by).clamp(0, rest.len() as i32 - 1) as usize]
             };
-            app.results.focus = order[(i + step).clamp(0, order.len() as i32 - 1) as usize];
+            app.results.focus = match (cur, d) {
+                (ResFocus::Again, Direction::Right) => ResFocus::Back,
+                (ResFocus::Again, _) | (_, Direction::Left) => ResFocus::Again,
+                (_, Direction::Up) => step(-1),
+                (_, Direction::Down | Direction::Right) => step(1),
+            };
         }
         SemanticAction::Confirm if app.results.in_race() => app.results.skipped = true,
         SemanticAction::Confirm => match cur {
@@ -820,8 +833,8 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
 
 /// The song plays on under Results from its preview point, 600 ms in; the race runs. Whether the screen still moves.
 pub fn poll(app: &mut EncoreApp) -> bool {
-    if !app.results.music_started && app.last_t - app.results.entered_at >= 0.6 {
-        app.results.music_started = true;
+    if app.results.music.is_none() && app.last_t - app.results.entered_at >= 0.6 {
+        app.results.music = Some(app.last_t);
         let song = app.active_song().clone();
         app.backend.preview_from(&song, song.preview_start_ms);
     }
@@ -1042,145 +1055,18 @@ fn made_up_round(app: &mut EncoreApp, singers: Option<usize>, seed: u64) {
 
 /* ---------------- Drawing ---------------- */
 
-fn veil() -> Color {
-    tokens::on_song_veil()
-}
-
-fn tile(m: StageMetrics, label: &str, value: &str) -> El {
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .px(m.px(10.0))
-        .py(m.px(7.0))
-        .radius(m.px(R_M))
-        .fill(veil())
-        .child(
-            text(label.to_uppercase())
-                .font(ls(body(m.px(10.0), 800.0), 0.08))
-                .color(tokens::ink())
-                .opacity(0.65)
-                .nowrap(),
-        )
-        .child(
-            text(value)
-                .font(tokens::tnum(display_tracked(m.px(17.0), 800.0, -0.02)))
-                .color(tokens::ink())
-                .nowrap(),
-        )
-}
-
-fn fact(m: StageMetrics, label: &str, value: El) -> El {
-    col()
-        .min_w(0.0)
-        .gap(m.px(1.0))
-        .child(
-            text(label.to_uppercase())
-                .font(ls(body(m.px(11.0), 700.0), 0.08))
-                .color(tokens::ink())
-                .opacity(0.7)
-                .nowrap(),
-        )
-        .child(value)
-}
-
-fn b_text(m: StageMetrics, s: impl Into<String>) -> El {
-    text(s.into())
-        .font(tokens::tnum(display_tracked(m.px(19.0), 800.0, -0.02)))
-        .color(tokens::ink())
-        .nowrap()
-}
-
-fn dd_text(m: StageMetrics, s: impl Into<String>) -> El {
-    text(s.into())
-        .font(body(m.px(15.0), 500.0))
-        .color(tokens::ink())
-        .nowrap()
-}
-
-fn song_card(
+fn results_card(
     m: StageMetrics,
     assets: &AssetBank,
     song: &LibrarySongItem,
     st: &ResultsState,
     rows: &[ResRow],
+    again_focused: bool,
 ) -> El {
-    let res = st.result.as_ref();
-    let mut cover = el()
-        .size(m.px(392.0), m.px(392.0))
-        .radius(m.px(R_L))
-        .fill(veil())
-        .shadow(m.px(18.0), m.px(40.0), hexa("#14110F", 0.28));
-    if let Some(px) = song
-        .cover_path
-        .as_deref()
-        .and_then(|p| assets.load_cover(p))
-    {
-        cover = cover.child(
-            el().size(m.px(392.0), m.px(392.0))
-                .radius(m.px(R_L))
-                .clip_rounded(m.px(R_L))
-                .pixels_fit(&px, SurfaceFit::Fill),
-        );
-    }
-    let meta = col()
-        .gap(m.px(4.0))
-        .child(
-            text(if song.is_duet { "DUET" } else { "SOLO" })
-                .font(ls(body(m.px(13.0), 700.0), 0.08))
-                .color(tokens::ink()),
-        )
-        .child(
-            text(&song.title)
-                .font(lh(display_tracked(m.px(36.0), 800.0, -0.03), 1.06))
-                .color(tokens::ink())
-                .mt(m.px(4.0))
-                .truncate(),
-        )
-        .child(
-            text(&song.artist)
-                .font(display_tracked(m.px(20.0), 500.0, 0.0))
-                .color(tokens::ink())
-                .nowrap()
-                .truncate(),
-        );
-    let mut chips = row().gap(m.px(8.0));
-    let mut any_chip = false;
-    for c in [
-        song.year.as_str(),
-        song.genre.as_str(),
-        song.language.as_str(),
-    ] {
-        if !c.trim().is_empty() {
-            any_chip = true;
-            chips = chips.child(
-                el().px(m.px(12.0))
-                    .py(m.px(5.0))
-                    .radius(R_PILL)
-                    .fill(veil())
-                    .child(
-                        text(c)
-                            .font(body(m.px(14.0), 700.0))
-                            .color(tokens::ink())
-                            .nowrap(),
-                    ),
-            );
-        }
-    }
-    let mut tiles = row().w_full().gap(m.px(8.0));
-    if song.duration_ms > 0.0 {
-        tiles = tiles.child(tile(m, "Length", &clock(song.duration_ms)));
-    }
-    if let Some(p) = st.plays {
-        tiles = tiles.child(tile(m, "Sung", &format!("{p}×")));
-    }
-    tiles = tiles.child(tile(
-        m,
-        "Key",
-        &key_label(res.map(|r| r.key_shift).unwrap_or(0)),
-    ));
-
+    let bg = card_color(Some(&song.accent_hex));
+    let ink = tokens::ink();
     let scored: Vec<&ResRow> = rows.iter().filter(|r| r.scored).collect();
-    let mut highlights = col().gap(m.px(10.0));
+    let mut middle: Vec<El> = Vec::new();
     if let Some(bl) = scored
         .iter()
         .filter(|r| {
@@ -1206,119 +1092,71 @@ fn song_card(
         })
     {
         let line = bl.slot.best_line.as_ref().unwrap();
-        highlights = highlights.child(
-            col()
+        let words = format!("“{}”", line.text.trim());
+        let quote = text(&words)
+            .font(lh(display_tracked(m.px(17.0), 700.0, -0.01), 1.2))
+            .color(ink)
+            .nowrap();
+        middle.push(
+            song_card::block(m)
+                .h(m.px(song_card::LANE_H))
                 .px(m.px(14.0))
-                .py(m.px(10.0))
-                .radius(m.px(R_M))
-                .fill(veil())
-                .child(
-                    text(format!("“{}”", line.text.trim()))
-                        .font(lh(display_tracked(m.px(19.0), 700.0, -0.01), 1.2))
-                        .color(tokens::ink())
-                        .max_lines(2),
-                )
+                .gap(m.px(1.0))
+                .justify_center()
+                .child(motion::marquee(m, format!("results_line:{words}"), quote))
                 .child(
                     text(format!(
                         "Best line · {} · {}%",
                         bl.name,
                         (line.hit_ratio * 100.0).round()
                     ))
-                    .font(body(m.px(13.0), 700.0))
-                    .color(tokens::ink())
+                    .font(lh(body(m.px(13.0), 600.0), 1.2))
+                    .color(ink)
                     .opacity(0.7)
-                    .mt(m.px(6.0)),
+                    .nowrap(),
                 ),
         );
     }
-    let mut facts: Vec<El> = Vec::new();
-    if let Some(streak) = scored
+    let mut facts: Vec<(&str, El, u8)> = Vec::new();
+    if let Some(r) = scored
         .iter()
         .max_by_key(|r| r.slot.stats.max_combo)
         .filter(|r| r.slot.stats.max_combo > 1)
     {
-        let mut v = row()
-            .gap(m.px(6.0))
-            .items_baseline()
-            .child(b_text(m, streak.slot.stats.max_combo.to_string()));
-        v = v.child(dd_text(
-            m,
-            if scored.len() > 1 {
-                format!("notes · {}", streak.name)
-            } else {
-                "notes".into()
-            },
-        ));
-        facts.push(fact(m, "Longest streak", v));
+        let who = (scored.len() > 1).then_some(r.name.as_str());
+        let n = r.slot.stats.max_combo.to_string();
+        facts.push(("Streak", song_card::value(m, n, who), 1));
     }
-    let (nh, nt): (u32, u32) = scored.iter().fold((0, 0), |a, r| {
-        (a.0 + r.slot.stats.notes_hit, a.1 + r.slot.stats.notes_total)
-    });
-    if nt > 0 {
-        facts.push(fact(
-            m,
-            "Notes together",
-            row()
-                .gap(m.px(6.0))
-                .items_baseline()
-                .child(b_text(m, format_thousands(nh)))
-                .child(dd_text(m, format!("of {}", format_thousands(nt)))),
-        ));
+    let of = |hit: fn(&ResRow) -> (u32, u32)| {
+        scored.iter().fold((0, 0), |a, r| {
+            let (h, t) = hit(r);
+            (a.0 + h, a.1 + t)
+        })
+    };
+    let hit_of = |(hit, total): (u32, u32)| {
+        let total = format!("of {}", format_thousands(total));
+        song_card::value(m, format_thousands(hit), Some(&total))
+    };
+    let notes = of(|r| (r.slot.stats.notes_hit, r.slot.stats.notes_total));
+    if notes.1 > 0 {
+        facts.push(("Notes", hit_of(notes), 1));
     }
-    let (gh, gt): (u32, u32) = scored.iter().fold((0, 0), |a, r| {
-        (
-            a.0 + r.slot.stats.golden_hits,
-            a.1 + r.slot.stats.golden_total,
-        )
-    });
-    if gt > 0 {
-        facts.push(fact(
-            m,
-            "Golden notes",
-            row()
-                .gap(m.px(6.0))
-                .items_baseline()
-                .child(star(m.px(16.0), tokens::ink()))
-                .child(b_text(m, gh.to_string()))
-                .child(dd_text(m, format!("of {gt}"))),
-        ));
+    // Where the Library has it too; guests alone make no top score
+    let golden = of(|r| (r.slot.stats.golden_hits, r.slot.stats.golden_total));
+    if let Some((best, who, is_new)) = &st.best {
+        let top = song_card::value(m, format_thousands(*best), who.as_deref());
+        let label = if *is_new {
+            "New top score"
+        } else {
+            "Top score"
+        };
+        facts.push((label, top, 1));
+    } else if golden.1 > 0 {
+        facts.push(("Golden", hit_of(golden), 1));
     }
-    let mut grid = col().gap(m.px(10.0));
-    for pair in facts.chunks(2) {
-        let mut r = row().w_full().gap(m.px(14.0));
-        for f in pair {
-            r = r.child(el().flex_basis(0.0).grow(1.0).min_w(0.0).child(f.clone()));
-        }
-        if pair.len() == 1 {
-            r = r.child(el().flex_basis(0.0).grow(1.0));
-        }
-        grid = grid.child(r);
+    if !facts.is_empty() {
+        middle.push(song_card::facts(m, facts));
     }
-    if let Some((best, who, is_new)) = st.best.clone() {
-        let mut v = row()
-            .gap(m.px(6.0))
-            .center_y()
-            .child(b_text(m, format_thousands(best)));
-        if let Some(w) = who {
-            v = v.child(dd_text(m, format!("· {w}")));
-        }
-        if is_new {
-            v = v.child(
-                el().px(m.px(9.0))
-                    .py(m.px(2.0))
-                    .radius(R_PILL)
-                    .fill(tokens::ink())
-                    .child(
-                        text("New best!")
-                            .font(body(m.px(12.0), 800.0))
-                            .color(card_color(Some(&song.accent_hex)))
-                            .nowrap(),
-                    ),
-            );
-        }
-        grid = grid.child(fact(m, "Best ever", v));
-    }
-    highlights = highlights.child(grid);
     if st.in_race() {
         // Until the end the highlights wait under a shimmer
         let shimmer = ((st.now - st.entered_at) / 1.6).fract() as f32;
@@ -1333,7 +1171,7 @@ fn song_card(
             el().size(m.px(w), m.px(h))
                 .radius(m.px(R_M))
                 .clip_rounded(m.px(R_M))
-                .fill(veil())
+                .fill(tokens::on_song_veil())
                 .child(
                     canvas(
                         Shape::new()
@@ -1343,29 +1181,44 @@ fn song_card(
                     .size(m.px(w), m.px(h)),
                 )
         };
-        highlights = col()
-            .gap(m.px(10.0))
-            .child(wait(392.0, 54.0))
-            .child(wait(392.0 * 0.65, 36.0));
+        let w = song_card::INNER;
+        middle = vec![wait(w, song_card::LANE_H), wait(w, 44.0)];
     } else {
         let k = ease_out(st.now - st.done_at.unwrap_or(st.now), 0.0, 0.4);
         if k < 1.0 {
-            highlights = highlights.opacity(k);
+            middle = middle.into_iter().map(|e| e.opacity(k)).collect();
         }
     }
-    let mut card = col()
-        .w(m.px(440.0))
-        .h_full()
-        .padding(m.px(24.0))
-        .gap(m.px(14.0))
-        .radius(m.px(R_CARD))
-        .fill(card_color(Some(&song.accent_hex)))
-        .child(el().w_full().items_center().child(cover))
-        .child(meta);
-    if any_chip {
-        card = card.child(chips);
+    let disc = el()
+        .size(m.px(42.0), m.px(42.0))
+        .radius(R_PILL)
+        .fill(bg)
+        .center()
+        .child(icon_stroke("rotate", m.px(22.0), ink, 2.6));
+    let sing = song_card::main_button(m)
+        .key("res_again")
+        .on_press(again)
+        .child(disc)
+        .child(song_card::main_label(m, "Sing again"));
+    let mut sing = motion::gives(sing, "res_again", again_focused);
+    if again_focused {
+        sing = sing.focus_outline(m.px(3.0), m.px(3.0), ink);
     }
-    card.child(tiles).child(highlights)
+    song_card::card(
+        m,
+        assets,
+        bg,
+        song_card::Head {
+            on: "results",
+            cover: song.cover_path.as_deref(),
+            title: &song.title,
+            artist: &song.artist,
+            meta: song_card::meta(&song.genre, &song.year, &song.duration_label, song.is_duet),
+        },
+        None,
+        middle,
+        Some(row().w_full().child(sing)),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -1655,36 +1508,22 @@ fn singer_row(
     row_el
 }
 
-fn button(
-    m: StageMetrics,
-    label: &str,
-    primary: bool,
-    focused: bool,
-    on_press: impl Fn(&mut EncoreApp) + 'static,
-) -> El {
+fn back_button(m: StageMetrics, focused: bool) -> El {
     let b = row()
-        .h(m.px(64.0))
+        .h(m.px(song_card::BUTTON_H))
         .px(m.px(30.0))
         .radius(R_PILL)
         .center()
-        .fill(if primary {
-            tokens::ivory()
-        } else {
-            tokens::raised_2()
-        })
+        .fill(tokens::ivory())
         .cursor(Cursor::Pointer)
-        .on_press(on_press)
+        .on_press(back)
         .child(
-            text(label)
+            text("Back to library")
                 .font(body(m.px(20.0), 700.0))
-                .color(if primary {
-                    tokens::ink()
-                } else {
-                    tokens::ivory()
-                })
+                .color(tokens::ink())
                 .nowrap(),
         );
-    let b = crate::design::motion::gives(b, &format!("res_{label}"), focused);
+    let b = motion::gives(b.key("res_back"), "res_back", focused);
     if focused {
         b.focus_outline(m.px(3.0), m.px(3.0), tokens::ivory())
     } else {
@@ -2012,6 +1851,7 @@ pub fn render(
     input: &InputState,
     song: &LibrarySongItem,
     st: &ResultsState,
+    parts: Parts,
 ) -> El {
     let empty = SingSessionResult {
         id: String::new(),
@@ -2035,7 +1875,7 @@ pub fn render(
     } else {
         ResFocus::Back
     };
-    let standings_w = stage_w() - 192.0 - 440.0 - 48.0;
+    let standings_w = stage_w() - 192.0 - song_card::W - 48.0;
     let is_parts = part_count > 1;
     let part_w = if is_parts {
         (standings_w - 28.0 * (part_count as f32 - 1.0)) / part_count as f32
@@ -2058,7 +1898,7 @@ pub fn render(
 
     let mut head = row()
         .w_full()
-        .min_h(m.px(64.0))
+        .h(m.px(song_card::TOP_LINE_H))
         .gap(m.px(24.0))
         .center_y()
         .child({
@@ -2240,11 +2080,7 @@ pub fn render(
         parts_el = parts_el.child(part_col.child(rows_col));
     }
 
-    let mut standings = col()
-        .w(m.px(standings_w))
-        .h_full()
-        .gap(m.px(22.0))
-        .child(head);
+    let mut standings = col().w(m.px(standings_w)).h_full().gap(m.px(22.0));
     if has_chart {
         let rows_h: f32 = (0..part_count)
             .map(|p| {
@@ -2252,12 +2088,11 @@ pub fn render(
                 rows_height(n, part_w, is_parts) + if is_parts { 28.0 } else { 0.0 }
             })
             .fold(0.0, f32::max);
-        let main_h = stage_h() - 48.0 - 44.0 - 32.0 - 30.0;
-        let chart_h = (main_h - 64.0 - rows_h - 64.0 - 3.0 * 22.0).max(
+        let chart_h = (song_card::height() - rows_h - 64.0 - 2.0 * 22.0).max(
             if (0..part_count)
                 .any(|p| rows.iter().filter(|r| r.slot.part_index == p).count() > CROWDED)
             {
-                120.0
+                88.0
             } else {
                 170.0
             },
@@ -2273,21 +2108,7 @@ pub fn render(
         row()
             .w_full()
             .justify_end()
-            .gap(m.px(14.0))
-            .child(button(
-                m,
-                "Sing again",
-                false,
-                cur == ResFocus::Again,
-                again,
-            ))
-            .child(button(
-                m,
-                "Back to library",
-                true,
-                cur == ResFocus::Back,
-                back,
-            )),
+            .child(back_button(m, cur == ResFocus::Back)),
     );
 
     let confirm_label = match cur {
@@ -2308,26 +2129,51 @@ pub fn render(
     let screen = col()
         .w_full()
         .h_full()
-        .pt(m.px(48.0))
+        .pt(m.px(song_card::SCREEN_TOP))
         .px(m.px(96.0))
-        .pb(m.px(44.0))
-        .gap(m.px(32.0))
+        .pb(m.px(song_card::SCREEN_BOTTOM))
+        .gap(m.px(song_card::SCREEN_GAP))
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(song_card::TOP_LINE_H)),
+            head,
+            parts.bands,
+            0.0,
+        ))
         .child(
             row()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(m.px(48.0))
-                .child(song_card(m, assets, song, st, &rows))
-                .child(standings),
+                .child(stage_part(
+                    m,
+                    el().w(m.px(song_card::W)).h_full(),
+                    results_card(m, assets, song, st, &rows, cur == ResFocus::Again),
+                    parts.card,
+                    parts.card_x,
+                ))
+                .child(stage_part(
+                    m,
+                    el().w(m.px(standings_w)).h_full(),
+                    standings,
+                    parts.body,
+                    parts.body_x,
+                )),
         )
-        .child(hints);
+        .child(stage_part(
+            m,
+            el().w_full().h(m.px(30.0)),
+            hints,
+            parts.bands,
+            0.0,
+        ));
     let screen = if in_race {
         screen.on_press(|app: &mut EncoreApp| app.results.skipped = true)
     } else {
         screen
     };
-    stage_shell(assets, true, screen)
+    el().w_full().h_full().child(screen)
 }
 
 /// A part's row size for its number of singers (`is-dense`, `is-compact`), and whether they stand in two columns.

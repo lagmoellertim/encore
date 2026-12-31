@@ -16,21 +16,23 @@ use crate::design::motion;
 use crate::design::pickers::{self, MicChoice, NameEvent};
 use crate::design::stage::StageMetrics;
 use crate::design::tokens::{
-    self, body, card_color, display_tracked, hex, hexa, lh, ls, mic_color, R_CARD, R_L, R_PILL,
-    R_XL,
+    self, body, card_color, display_tracked, hex, hexa, lh, ls, mic_color, R_L, R_PILL, R_XL,
 };
 use crate::focus::geometry::{nearest_in_direction, FocusRect};
 use crate::input::{Direction, InputState, SemanticAction};
 use crate::screens::library::stage_part;
 use crate::screens::moves::Parts;
-use crate::screens::{moves, singer_rows};
+use crate::screens::{moves, singer_rows, song_card};
 use crate::shell::{ShellAction, ShellTransition};
 use crate::stems::queue::SongStemsState;
 use encore_core::{Difficulty, GetReadyPart, GetReadySlot};
 use encore_store::StemsMode;
-use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape, SurfaceFit};
+use rune::{canvas, col, el, row, text, Color, Cursor, El, LineCap, Shape};
 
 const KEY_RANGE: i32 = 6;
+/// The rows on the card, and the gap under each.
+const ROW_H: f32 = 52.0;
+const ROW_GAP: f32 = 8.0;
 const LEVELS: [&str; 3] = ["Easy", "Normal", "Hard"];
 
 fn level_of(d: Difficulty) -> usize {
@@ -234,26 +236,27 @@ fn layout_rects(st: &GetReadyState) -> Vec<(GrFocus, FocusRect, &'static str)> {
         crate::design::stage::stage_w(),
         crate::design::stage::stage_h(),
     );
-    // The card: x 96..536, its controls at the bottom (padding 24, bottom 946 on a 1080 stage)
+    // The card's controls, at its bottom
     let rows: Vec<GrFocus> = if st.has_vocals_row() {
         vec![GrFocus::Key, GrFocus::Vocals, GrFocus::Singers]
     } else {
         vec![GrFocus::Key, GrFocus::Singers]
     };
-    let preview_top = sh - 134.0 - 56.0;
-    let adjust_bottom = preview_top - 10.0;
-    let n = rows.len() as f32;
-    let adjust_top = adjust_bottom - (52.0 * n + 8.0 * (n - 1.0));
+    let (x, w) = (96.0 + song_card::PAD, song_card::INNER);
+    let preview_h = song_card::BUTTON_H;
+    let preview_top = song_card::Y + song_card::height() - song_card::PAD - preview_h;
+    let step = ROW_H + ROW_GAP;
+    let adjust_top = preview_top - step * rows.len() as f32;
     for (i, f) in rows.iter().enumerate() {
         v.push((
             *f,
-            FocusRect::from_xywh(120.0, adjust_top + i as f32 * 60.0, 392.0, 52.0),
+            FocusRect::from_xywh(x, adjust_top + i as f32 * step, w, ROW_H),
             "card",
         ));
     }
     v.push((
         GrFocus::Preview,
-        FocusRect::from_xywh(120.0, preview_top, 392.0, 56.0),
+        FocusRect::from_xywh(x, preview_top, w, preview_h),
         "card",
     ));
     // The singers: x 584..1824; parts from y 208
@@ -858,14 +861,6 @@ pub fn handle(app: &mut EncoreApp, action: SemanticAction) {
 
 /* ---------------- Drawing ---------------- */
 
-fn first_genre(g: &str) -> String {
-    g.split([',', ';', '/', '|'])
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_string()
-}
-
 fn key_label(v: i32) -> String {
     if v == 0 {
         "Original".into()
@@ -1108,7 +1103,7 @@ fn setting_row(
 ) -> El {
     let mut r = row()
         .w_full()
-        .h(m.px(52.0))
+        .h(m.px(ROW_H))
         .pl(m.px(20.0))
         .pr(m.px(6.0))
         .gap(m.px(6.0))
@@ -1216,50 +1211,7 @@ fn card(
     let bg = card_color(Some(&song.accent_hex));
     let focused = if show_focus { Some(st.focused()) } else { None };
     let adj = st.adjusting.map(|a| a.0);
-    let cover_px = song
-        .cover_path
-        .as_deref()
-        .and_then(|p| assets.load_cover(p));
-    let cover = {
-        // With the Vocals row the card is 6 px too full: the cover gives them up, as the flex item it is in the page
-        let side = m.px(if st.has_vocals_row() { 386.0 } else { 392.0 });
-        let c = el()
-            .size(side, side)
-            .radius(m.px(R_L))
-            .fill(tokens::on_song_veil());
-        match cover_px.as_ref() {
-            Some(px) => c.clip_rounded(m.px(R_L)).pixels_fit(px, SurfaceFit::Fill),
-            None => c,
-        }
-    };
-    let meta_font = ls(body(m.px(14.0), 700.0), 0.06);
-    let mut meta = row().gap(m.px(10.0));
-    let parts = [
-        first_genre(&song.genre),
-        song.year.clone(),
-        song.duration_label.clone(),
-        if st.duet {
-            "Duet".into()
-        } else {
-            "Solo".into()
-        },
-    ];
-    for (i, p) in parts.iter().filter(|p| !p.is_empty()).enumerate() {
-        if i > 0 {
-            meta = meta.child(text("·").font(meta_font).color(ink));
-        }
-        meta = meta.child(text(p.to_uppercase()).font(meta_font).color(ink).nowrap());
-    }
-    let title = text(&song.title)
-        .font(lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))
-        .color(ink)
-        .nowrap();
-    let artist = text(&song.artist)
-        .font(display_tracked(m.px(24.0), 500.0, 0.0))
-        .color(ink)
-        .nowrap();
-
-    let mut adjust = col().w_full().gap(m.px(8.0));
+    let mut adjust = col().w_full().gap(m.px(ROW_GAP));
     adjust = adjust.child(setting_row(
         m,
         "Key",
@@ -1325,7 +1277,7 @@ fn card(
     let mut preview = row()
         .key("gr_preview")
         .w_full()
-        .h(m.px(56.0))
+        .h(m.px(song_card::BUTTON_H))
         .radius(R_PILL)
         .gap(m.px(12.0))
         .center()
@@ -1364,39 +1316,21 @@ fn card(
         preview = preview.focus_outline(m.px(3.0), m.px(3.0), ink);
     }
 
-    col()
-        .w(m.px(440.0))
-        .h_full()
-        .padding(m.px(24.0))
-        .gap(m.px(18.0))
-        .radius(m.px(R_CARD))
-        .fill(bg)
-        .child(row().w_full().justify_center().child(cover))
-        .child(
-            col()
-                .gap(m.px(4.0))
-                .min_w(0.0)
-                .child(meta)
-                .child(motion::marquee(
-                    m,
-                    format!("gr_title:{}", song.title),
-                    title,
-                ))
-                .child(motion::marquee(
-                    m,
-                    format!("gr_artist:{}", song.artist),
-                    artist,
-                )),
-        )
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .justify_end()
-                .gap(m.px(10.0))
-                .child(adjust)
-                .child(preview),
-        )
+    song_card::card(
+        m,
+        assets,
+        bg,
+        song_card::Head {
+            on: "get_ready",
+            cover: song.cover_path.as_deref(),
+            title: &song.title,
+            artist: &song.artist,
+            meta: song_card::meta(&song.genre, &song.year, &song.duration_label, song.is_duet),
+        },
+        None,
+        Vec::new(),
+        Some(adjust.child(preview)),
+    )
 }
 
 fn arrow(m: StageMetrics, left: bool, color: Color) -> El {
@@ -2032,7 +1966,7 @@ pub fn render(
         .gap(m.px(48.0))
         .child(stage_part(
             m,
-            el().w(m.px(440.0)).h_full(),
+            el().w(m.px(song_card::W)).h_full(),
             card(m, assets, input, song, st, show_focus),
             parts.card,
             parts.card_x,
@@ -2123,12 +2057,12 @@ pub fn render(
     let frame = col()
         .w_full()
         .h_full()
-        .pt(m.px(48.0))
+        .pt(m.px(song_card::SCREEN_TOP))
         .px(m.px(96.0))
-        .pb(m.px(44.0))
-        .gap(m.px(36.0))
+        .pb(m.px(song_card::SCREEN_BOTTOM))
+        .gap(m.px(song_card::SCREEN_GAP))
         // Keep the top band's height so the song card stays aligned with Library during the glide
-        .child(el().w_full().h(m.px(64.0)))
+        .child(el().w_full().h(m.px(song_card::TOP_LINE_H)))
         .child(main)
         .child(stage_part(
             m,

@@ -70,12 +70,12 @@ pub struct Section {
 }
 
 /// What the song card shows beyond the song: its notes for the preview lane (Part A), difficulty 1–5 (0 unknown),
-/// best score.
+/// top score and who sang it.
 #[derive(Debug, Clone, Default)]
 pub struct CardDetail {
     pub notes: Vec<(f64, f64, i32)>,
     pub difficulty: u8,
-    pub best: Option<u32>,
+    pub best: Option<(u32, Option<String>)>,
 }
 
 impl AppBackend {
@@ -200,7 +200,7 @@ impl AppBackend {
             .store
             .as_ref()
             .and_then(|s| s.library_song(&song.id).ok().flatten())
-            .and_then(|d| d.best_score.map(|b| b.score));
+            .and_then(|d| d.best_score.map(|b| (b.score, b.singer_name)));
         CardDetail {
             notes,
             difficulty: song_difficulty(&chart),

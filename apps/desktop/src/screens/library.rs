@@ -16,6 +16,7 @@ use crate::input::{Direction, InputState, SemanticAction};
 use crate::screens::cover_lift::{CoverLift, ROOM};
 use crate::screens::library_search::{self, Focus, Search};
 use crate::screens::moves::Parts;
+use crate::screens::song_card;
 use crate::screens::store_card::{self, busy, percent, primary_of, Primary};
 use crate::shell::{OverlayId, ScreenRoute, ShellAction, ShellTransition, TabRoute, ToastKind};
 use encore_plugins::{DownloadJob, DownloadState, StoreSong};
@@ -67,7 +68,7 @@ pub struct LibraryState {
     pub sort: String,
     /// The shelf's songs in order, as indices into `EncoreApp::songs`, and their ids.
     pub order: Vec<usize>,
-    ids: Vec<String>,
+    pub ids: Vec<String>,
     by_id: HashMap<String, usize>,
     pub sections: Vec<Section>,
     pub shelves: Vec<String>,
@@ -321,6 +322,16 @@ impl LibraryState {
         if self.search.active {
             self.search.find_own(backend, songs);
         }
+    }
+
+    /// Focuses the song with that id. Tells whether it is on the shelf.
+    pub fn show(&mut self, id: &str) -> bool {
+        let Some(k) = self.ids.iter().position(|x| x == id) else {
+            return false;
+        };
+        self.set_index(k);
+        self.scroll_y = self.scroll_target;
+        true
     }
 
     fn set_index(&mut self, k: usize) {
@@ -1194,8 +1205,8 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
     const WINDOW_MS: f64 = 10_000.0;
     const PLAYHEAD: f32 = 0.36;
     const FIT_MS: f64 = 40_000.0;
-    let w = 392.0f32;
-    let h = 52.0f32;
+    let w = song_card::INNER;
+    let h = song_card::LANE_H;
     let bar = 7.0f32;
     let px_per_ms = w as f64 / WINDOW_MS;
     let ph = w * PLAYHEAD;
@@ -1214,11 +1225,8 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
     };
     let usable = h - bar - 12.0;
     let shift = ph as f64 - (pos_ms - start_ms) * px_per_ms;
-    let mut lane = el()
-        .w_full()
+    let mut lane = song_card::block(m)
         .h(m.px(h))
-        .radius(m.px(R_M))
-        .fill(tokens::on_song_veil())
         .clip_rounded(m.px(R_M))
         .motion(rune::Spring::NONE);
     let ahead = hexa(tokens::INK_HEX, 0.32);
@@ -1264,7 +1272,7 @@ fn preview_lane(m: StageMetrics, notes: &[(f64, f64, i32)], start_ms: f64, pos_m
 }
 
 #[allow(clippy::too_many_arguments)]
-fn song_card(
+fn library_card(
     m: StageMetrics,
     assets: &AssetBank,
     input: &InputState,
@@ -1275,48 +1283,15 @@ fn song_card(
     pos_ms: f64,
     now: f64,
 ) -> El {
-    let card_w = m.px(440.0);
     let Some(s) = song else {
         return el()
-            .w(card_w)
+            .w(m.px(song_card::W))
             .h_full()
             .radius(m.px(R_CARD))
             .fill(tokens::raised());
     };
     let bg = card_color(Some(&s.accent_hex));
     let ink = tokens::ink();
-    let cover_px = s.cover_path.as_deref().and_then(|p| assets.load_cover(p));
-
-    let mut cover = el().size(m.px(392.0), m.px(392.0));
-    cover = cover.child(if let Some(px) = cover_px.as_ref() {
-        el().size(m.px(392.0), m.px(392.0))
-            .radius(m.px(R_L))
-            .clip_rounded(m.px(R_L))
-            .fill(tokens::on_song_veil())
-            .pixels_fit(px, SurfaceFit::Fill)
-    } else {
-        el().size(m.px(392.0), m.px(392.0))
-            .radius(m.px(R_L))
-            .fill(tokens::on_song_veil())
-    });
-    if previewing {
-        cover = cover.child(previewing_pill(m, bg, "Previewing chorus", now));
-    }
-
-    let parts: Vec<String> = [s.genre.clone(), s.year.clone(), s.duration_label.clone()]
-        .into_iter()
-        .filter(|p| !p.is_empty() && p != "0")
-        .collect();
-    let meta = meta_line(m, &parts);
-    let title = text(&s.title)
-        .font(tokens::lh(display_tracked(m.px(48.0), 800.0, -0.035), 1.04))
-        .color(ink)
-        .nowrap();
-    let artist = text(&s.artist)
-        .font(display_tracked(m.px(24.0), 500.0, 0.0))
-        .color(ink)
-        .nowrap();
-
     let lane = preview_lane(
         m,
         detail.map(|d| d.notes.as_slice()).unwrap_or(&[]),
@@ -1325,7 +1300,7 @@ fn song_card(
     );
 
     let difficulty = detail.map(|d| d.difficulty).unwrap_or(0);
-    let mut dots = row().gap(m.px(5.0)).center_y().h(m.px(22.0));
+    let mut dots = row().gap(m.px(5.0)).center_y();
     for n in 1..=5u8 {
         dots = dots.child(el().size(m.px(18.0), m.px(7.0)).radius(m.px(4.0)).fill(
             if n <= difficulty {
@@ -1335,129 +1310,56 @@ fn song_card(
             },
         ));
     }
-    let dt = |l: &str| {
-        text(l.to_uppercase())
-            .font(ls(body(m.px(13.0), 700.0), 0.06))
-            .color(ink)
-            .nowrap()
+    let sing_as = if s.is_duet { "Solo · Duet" } else { "Solo" };
+    let top = match detail.and_then(|d| d.best.as_ref()) {
+        Some((score, who)) => song_card::value(m, group_thousands(*score as u64), who.as_deref()),
+        None => song_card::value(m, "Not sung yet", None),
     };
-    let dd = |v: El| row().h(m.px(22.0)).gap(m.px(8.0)).center_y().child(v);
-    let best = detail.and_then(|d| d.best);
-    let best_el = match best {
-        Some(b) => {
-            let medal = if b >= 9000 {
-                "Platinum"
-            } else if b >= 8000 {
-                "Gold"
-            } else if b >= 7000 {
-                "Silver"
-            } else {
-                "Bronze"
-            };
-            dd(text(group_thousands(b as u64))
-                .font(body(m.px(17.0), 600.0))
-                .color(ink))
-            .child(text(medal).font(body(m.px(14.0), 500.0)).color(ink))
-        }
-        None => dd(text("Not sung yet")
-            .font(body(m.px(17.0), 600.0))
-            .color(ink)
-            .nowrap()),
-    };
-    let fact = |label: &str, v: El| {
-        col()
-            .grow(1.0)
-            .flex_basis(0.0)
-            .min_w(0.0)
-            .gap(m.px(6.0))
-            .child(dt(label))
-            .child(v)
-    };
-    let facts = row()
-        .w_full()
-        .gap(m.px(16.0))
-        .child(fact("Difficulty", dots))
-        .child(fact(
-            "Sing as",
-            dd(text(if s.is_duet { "Solo · Duet" } else { "Solo" })
-                .font(body(m.px(17.0), 600.0))
-                .color(ink)
-                .nowrap()),
-        ))
-        .child(fact("Your best", best_el));
+    let facts = song_card::facts(
+        m,
+        vec![
+            ("Difficulty", dots, 1),
+            ("Sing as", song_card::value(m, sing_as, None), 1),
+            ("Top score", top, 1),
+        ],
+    );
 
     // The actions: Sing (the badge in the song's colour) and Favorite
-    let is_key = input.glyph_is_key();
-    let badge = confirm_badge(m, input, bg);
-    let sing = row()
+    let sing = song_card::main_button(m)
         .key("lib_sing")
-        .grow(1.0)
-        .h(m.px(64.0))
-        .pl(m.px(12.0))
-        .pr(m.px(28.0))
-        .radius(R_PILL)
-        .fill(ink)
-        .gap(m.px(14.0))
-        .center_y()
-        .cursor(Cursor::Pointer)
         .on_press(act_on_card)
-        .child(badge)
-        .child(
-            text("Sing")
-                .font(display_tracked(m.px(28.0), 800.0, -0.02))
-                .color(tokens::ivory())
-                .nowrap(),
-        );
-    let fav_glyph = if is_key {
-        glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink)
-            .w(m.px(32.0))
-            .h(m.px(32.0))
-            .px(0.0)
-    } else {
-        glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink).size(m.px(32.0), m.px(32.0))
-    };
-    let fav = row()
+        .child(confirm_badge(m, input, bg))
+        .child(song_card::main_label(m, "Sing"));
+    let glyph =
+        glyph_el(m, input, &["secondary"], GlyphKind::Ring, true, ink).size(m.px(32.0), m.px(32.0));
+    let fav = song_card::side_button(m)
         .key("lib_fav")
-        .h(m.px(64.0))
-        // Padding 12 / 20, and the 2 px border inside it
-        .pl(m.px(14.0))
-        .pr(m.px(22.0))
-        .radius(R_PILL)
-        .border(m.px(2.0), ink)
-        .gap(m.px(10.0))
-        .center_y()
-        .cursor(Cursor::Pointer)
         .on_press(toggle_favorite)
-        .child(fav_glyph)
+        .child(if input.glyph_is_key() {
+            glyph.px(0.0)
+        } else {
+            glyph
+        })
         .child(heart(m, &s.id, s.favorite, ink, 30.0));
     let sing = motion::gives(sing, "lib_sing", takes);
     let fav = motion::gives(fav, "lib_fav", false);
 
-    col()
-        .w(card_w)
-        .h_full()
-        .padding(m.px(24.0))
-        .gap(m.px(16.0))
-        .radius(m.px(R_CARD))
-        .fill(bg)
-        .motion(motion::colors(0.3))
-        .child(cover)
-        .child(
-            col()
-                .gap(m.px(4.0))
-                .min_w(0.0)
-                .child(meta)
-                .child(motion::marquee(m, format!("card_title:{}", s.title), title))
-                .child(motion::marquee(
-                    m,
-                    format!("card_artist:{}", s.artist),
-                    artist,
-                )),
-        )
-        .child(lane)
-        .child(facts)
-        .child(el().grow(1.0))
-        .child(row().w_full().gap(m.px(12.0)).child(sing).child(fav))
+    song_card::card(
+        m,
+        assets,
+        bg,
+        song_card::Head {
+            on: "library",
+            cover: s.cover_path.as_deref(),
+            title: &s.title,
+            artist: &s.artist,
+            meta: song_card::meta(&s.genre, &s.year, &s.duration_label, s.is_duet),
+        },
+        previewing.then(|| previewing_pill(m, bg, "Previewing chorus", now)),
+        vec![lane, facts],
+        Some(row().w_full().gap(m.px(12.0)).child(sing).child(fav)),
+    )
+    .motion(motion::colors(0.3))
 }
 
 /// The pill on the cover while its sample plays.
@@ -1495,24 +1397,6 @@ pub fn previewing_pill(m: StageMetrics, bg: Color, label: &str, now: f64) -> El 
                 .nowrap(),
         )
         .pin(Some(m.px(14.0)), None, None, Some(m.px(14.0)))
-}
-
-/// Genre · year · length.
-pub fn meta_line(m: StageMetrics, parts: &[String]) -> El {
-    let font = ls(body(m.px(14.0), 700.0), 0.06);
-    let mut meta = row().gap(m.px(10.0));
-    for (i, p) in parts.iter().enumerate() {
-        if i > 0 {
-            meta = meta.child(text("·").font(font).color(tokens::ink()));
-        }
-        meta = meta.child(
-            text(p.to_uppercase())
-                .font(font)
-                .color(tokens::ink())
-                .nowrap(),
-        );
-    }
-    meta
 }
 
 /// The confirm button's legend straight on the song-coloured disc or pill.
@@ -2278,7 +2162,7 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
                 Some(t0) if !still => start + (app.last_t - t0) * 1000.0,
                 _ => start,
             };
-            song_card(
+            library_card(
                 m,
                 assets,
                 input,
@@ -2307,7 +2191,7 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
         ))
         .child(stage_part(
             m,
-            el().w(m.px(440.0)).h_full(),
+            el().w(m.px(song_card::W)).h_full(),
             card,
             parts.card,
             parts.card_x,
@@ -2383,13 +2267,13 @@ pub fn render(m: StageMetrics, app: &EncoreApp, still: bool, parts: Parts) -> El
     let frame = col()
         .w_full()
         .h_full()
-        .pt(m.px(48.0))
+        .pt(m.px(song_card::SCREEN_TOP))
         .px(m.px(96.0))
-        .pb(m.px(44.0))
-        .gap(m.px(36.0))
+        .pb(m.px(song_card::SCREEN_BOTTOM))
+        .gap(m.px(song_card::SCREEN_GAP))
         .child(stage_part(
             m,
-            el().w_full().h(m.px(64.0)),
+            el().w_full().h(m.px(song_card::TOP_LINE_H)),
             top_line(m, app, search),
             parts.bands,
             0.0,
@@ -2467,7 +2351,7 @@ mod tests {
                 && (a.b - b.b).abs() < 0.01
                 && (a.a - b.a).abs() < 0.01
         };
-        let playhead = 392.0 * 0.36;
+        let playhead = song_card::INNER * 0.36;
         let mut blinks = Vec::new();
         let mut seen = 0;
         // Notes leave on the left from about 4 s on

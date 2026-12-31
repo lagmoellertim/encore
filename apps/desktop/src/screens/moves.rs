@@ -4,6 +4,7 @@
 use crate::app::EncoreApp;
 use crate::design::stage::StageMetrics;
 use crate::screens::results::bezier;
+use crate::screens::song_card;
 use crate::shell::ScreenRoute;
 
 pub const CAMERA: [f32; 4] = [0.65, 0.0, 0.25, 1.0];
@@ -20,7 +21,7 @@ pub enum MoveKind {
     ToMenu,
     /// Any other new screen fades in.
     Arrive,
-    /// Library ↔ Get Ready: the card glides, the content drifts.
+    /// Library ↔ Get Ready, and Results → Library: the card glides, the content drifts.
     Glide,
     /// Get Ready → Sing: the card flies to the title, the singers to their score pills.
     Flight,
@@ -57,7 +58,7 @@ fn kind(from: &ScreenRoute, to: &ScreenRoute) -> Option<MoveKind> {
     Some(match (a, b) {
         ("main-menu", _) => MoveKind::FromMenu,
         (_, "main-menu") => MoveKind::ToMenu,
-        ("library", "get-ready") | ("get-ready", "library") => MoveKind::Glide,
+        ("library", "get-ready") | ("get-ready" | "results", "library") => MoveKind::Glide,
         ("get-ready", "sing") => MoveKind::Flight,
         _ if group(from) != group(to) => MoveKind::Arrive,
         _ => return None,
@@ -117,7 +118,7 @@ pub fn time(app: &EncoreApp, m: &Move) -> f32 {
     held().unwrap_or(app.last_t - m.t0).clamp(0.0, m.len) as f32
 }
 
-/// Which pieces of the Library or Get Ready are drawn, how opaque, and how far they are moved (design px).
+/// Which pieces of the Library, Get Ready or Results are drawn, how opaque, and how far they are moved (design px).
 #[derive(Debug, Clone, Copy)]
 pub struct Parts {
     /// The top line and the hints.
@@ -149,8 +150,8 @@ impl Parts {
     };
 }
 
-/// The card's travel: from the right (Library) to the left (Get Ready).
-const CARD_TRAVEL: f32 = 1728.0 - 440.0;
+/// The card's travel: from the right (Library) to the left (Get Ready, Results).
+const CARD_TRAVEL: f32 = 1728.0 - song_card::W;
 /// `--encf-drift`: 55% of each body's width.
 const LIB_DRIFT: f32 = -0.55 * (1728.0 - 496.0);
 const GR_DRIFT: f32 = 0.55 * (1728.0 - 488.0);
@@ -358,10 +359,10 @@ pub fn card_flight(t: f32) -> (f32, f32) {
 /// Where the Get Ready card and its cover are, and the title's cover on Sing.
 pub fn card_rects(m: StageMetrics) -> (Rect, Rect, Rect) {
     let r = |x: f32, y: f32, w: f32, h: f32| [m.px(x), m.px(y), m.px(w), m.px(h)];
-    let h = crate::design::stage::stage_h() - 48.0 - 64.0 - 36.0 - 36.0 - 30.0 - 44.0;
+    let (y, pad, inner) = (song_card::Y, song_card::PAD, song_card::INNER);
     (
-        r(96.0, 148.0, 440.0, h),
-        r(96.0 + 24.0, 148.0 + 24.0, 392.0, 392.0),
+        r(96.0, y, song_card::W, song_card::height()),
+        r(96.0 + pad, y + pad, inner, inner),
         r(
             96.0,
             crate::design::stage::stage_h() - 56.0 - 112.0,
@@ -404,6 +405,7 @@ mod tests {
         assert_eq!(kind(&lib, &gr), Some(MoveKind::Glide));
         assert_eq!(kind(&gr, &sing), Some(MoveKind::Flight));
         assert_eq!(kind(&sing, &res), Some(MoveKind::Arrive));
+        assert_eq!(kind(&res, &lib), Some(MoveKind::Glide));
         // The song stage moves among its screens itself; quitting a song simply shows the Library
         assert_eq!(kind(&sing, &lib), None);
         assert_eq!(
