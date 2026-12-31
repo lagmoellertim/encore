@@ -41,12 +41,15 @@ pub fn sample_series(points: &[(f64, u32)], duration_ms: f64, final_score: u32) 
     for i in 1..=COLUMNS {
         raw[i] = raw[i].max(raw[i - 1].min(fin));
     }
-    // Smooth moving average
+    // Two passes of a moving average: one alone leaves a corner at every step
     let n = raw.len() - 1;
-    let mut out = vec![0.0_f32; raw.len()];
-    for (i, o) in out.iter_mut().enumerate() {
-        let r = SMOOTH.min(i).min(n - i);
-        *o = raw[i - r..=i + r].iter().sum::<f32>() / (2 * r + 1) as f32;
+    let mut out = raw;
+    for _ in 0..2 {
+        let from = out.clone();
+        for (i, o) in out.iter_mut().enumerate() {
+            let r = SMOOTH.min(i).min(n - i);
+            *o = from[i - r..=i + r].iter().sum::<f32>() / (2 * r + 1) as f32;
+        }
     }
     for i in 1..=n {
         out[i] = out[i].max(out[i - 1]);
@@ -108,7 +111,7 @@ pub fn race_order(prev: &[u32], value: impl Fn(u32) -> f32, margin: f32) -> Vec<
 
 /// Moves labels apart so no two are closer than `gap`, keeping their order and staying inside [lo, hi].
 pub fn spread(ys: &[f32], gap: f32, lo: f32, hi: f32) -> Vec<f32> {
-    let mut order: Vec<(f32, usize)> = ys.iter().copied().zip(0..).collect();
+    let mut order: Vec<(f32, usize)> = ys.iter().map(|y| y.max(lo)).zip(0..).collect();
     order.sort_by(|a, b| a.0.total_cmp(&b.0));
     for k in 1..order.len() {
         order[k].0 = order[k].0.max(order[k - 1].0 + gap);
@@ -125,6 +128,20 @@ pub fn spread(ys: &[f32], gap: f32, lo: f32, hi: f32) -> Vec<f32> {
         out[i] = y.max(lo);
     }
     out
+}
+
+/// Moves a chart pill (its place and speed) towards `to` on a quick spring that settles in about 150 ms, in small
+/// fixed steps so a slow frame doesn't throw it off.
+pub fn spring_step((mut x, mut v): (f32, f32), to: f32, dt: f32) -> (f32, f32) {
+    const PULL: f32 = 30.0;
+    const DAMP: f32 = 0.62;
+    let steps = (dt * 240.0).ceil().max(1.0);
+    let h = dt / steps;
+    for _ in 0..steps as usize {
+        v += (PULL * PULL * (to - x) - 2.0 * DAMP * PULL * v) * h;
+        x += v * h;
+    }
+    (x, v)
 }
 
 /* ---------------- State (ResultsScreen) ---------------- */
@@ -159,6 +176,8 @@ pub struct ResultsState {
     pub last_swap: f64,
     /// Rows changing places: the place each came from, when, and whether it moved up (drawn over the others).
     pub slides: HashMap<u32, (usize, f64, bool)>,
+    /// Where each mic's score pill stands on the chart, in places from the top, and how fast it moves.
+    pub pills: HashMap<u32, (f32, f32)>,
     /// The runtime clock, for the drawing.
     pub now: f64,
     /// The names shown for singers named here (a Guest shows the mic's colour), and the mics given a real one.
@@ -190,6 +209,7 @@ impl Default for ResultsState {
             order: Vec::new(),
             last_swap: 0.0,
             slides: HashMap::new(),
+            pills: HashMap::new(),
             now: 0.0,
             named: HashMap::new(),
             given: Vec::new(),
@@ -206,7 +226,14 @@ const CROWDED: usize = 6;
 const RACE_S: f64 = 8.0;
 const HOLD_S: f64 = 0.5;
 const LEAD: f32 = 0.015;
+/// The share of the chart's scale somebody has to reach before its places count.
+const SETTLED: f32 = 0.03;
 const SLIDE_S: f64 = 0.5;
+
+/// The sweep waits until the rows are in.
+fn race_delay(singers: usize) -> f64 {
+    0.45 + singers as f64 * 0.14
+}
 
 impl ResultsState {
     /// The scored singers and a song length: there is a chart, and the rows race along it.
@@ -231,8 +258,68 @@ impl ResultsState {
         sample_series(pts, self.duration_ms, slot.stats.score)
     }
 
+    /// The best score of the round.
+    fn best_score(&self) -> u32 {
+        self.result
+            .iter()
+            .flat_map(|r| &r.slots)
+            .filter(|s| s.received_frames)
+            .map(|s| s.stats.score)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The scored mics and their scores at the sweep.
+    fn standing(&self) -> Vec<(u32, f32)> {
+        self.result
+            .iter()
+            .flat_map(|r| &r.slots)
+            .filter(|s| s.received_frames)
+            .map(|s| {
+                let v = if self.done_at.is_some() {
+                    s.stats.score as f32
+                } else {
+                    value_at(&self.samples(s), self.p)
+                };
+                (s.mic_number, v)
+            })
+            .collect()
+    }
+
+    /// Whether somebody is really ahead on the chart: until then the places hold, so the start doesn't flicker.
+    fn settled(&self) -> bool {
+        let least = scale_top(self.best_score()) as f32 * SETTLED;
+        self.standing().iter().any(|s| s.1 > least)
+    }
+
+    /// The chart's places now, first to last (in mic order until somebody is ahead).
+    fn places(&self) -> Vec<u32> {
+        let mut at = self.standing();
+        at.sort_by_key(|s| s.0);
+        if self.settled() {
+            at.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
+        at.into_iter().map(|s| s.0).collect()
+    }
+
     /// Moves the race on; whether anything on the screen still moves.
     fn tick(&mut self, t: f64, still: bool) -> bool {
+        let dt = (t - self.now) as f32;
+        let moves = self.run_race(t, still);
+        for (place, mic) in self.places().into_iter().enumerate() {
+            let to = place as f32;
+            let pill = self.pills.entry(mic).or_insert((to, 0.0));
+            // After a long gap (held, skipped) a pill is just in its place
+            *pill = if still || dt > 0.1 {
+                (to, 0.0)
+            } else {
+                spring_step(*pill, to, dt.max(0.0))
+            };
+        }
+        moves
+    }
+
+    fn run_race(&mut self, t: f64, still: bool) -> bool {
         self.now = t;
         let Some(res) = self.result.clone() else {
             return false;
@@ -263,7 +350,7 @@ impl ResultsState {
         if let Some(at) = self.done_at {
             return !still && t - at < 1.2;
         }
-        let delay = 0.45 + res.slots.len() as f64 * 0.14;
+        let delay = race_delay(res.slots.len());
         let x = if still || self.skipped {
             1.0
         } else {
@@ -747,7 +834,7 @@ pub fn poll(app: &mut EncoreApp) -> bool {
 /// The hidden debug end screen (Ctrl+Shift+E; with Alt, twelve singers): a made-up round on a random song,
 /// so Results can be looked at without singing. Nothing of it is saved.
 pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
-    if app.songs.is_empty() || matches!(app.shell.route, crate::shell::ScreenRoute::Sing { .. }) {
+    if matches!(app.shell.route, crate::shell::ScreenRoute::Sing { .. }) {
         return;
     }
     let seed = cfg!(debug_assertions)
@@ -760,6 +847,29 @@ pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0)
         });
+    made_up_round(app, singers, seed);
+}
+
+/// A made-up round for the pictures, held at `at` of the race (1 is its end).
+pub fn show_round_at(app: &mut EncoreApp, singers: usize, seed: u64, at: f64) {
+    made_up_round(app, Some(singers), seed);
+    let st = &mut app.results;
+    let delay = st
+        .result
+        .as_ref()
+        .map_or(0.0, |r| race_delay(r.slots.len()));
+    st.entered_at = app.last_t - delay - RACE_S * at;
+    if at >= 1.0 {
+        // The race is over and everything has settled
+        st.entered_at -= 5.0;
+        st.tick(app.last_t - 5.0, false);
+    }
+}
+
+fn made_up_round(app: &mut EncoreApp, singers: Option<usize>, seed: u64) {
+    if app.songs.is_empty() {
+        return;
+    }
     let mut a = seed as u32;
     // mulberry32
     let mut r = move || {
@@ -840,15 +950,16 @@ pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
         let score = (skill * 9_900.0).round() as u32;
         let hit = (per_part * (skill * (0.85 + r() * 0.2)).min(1.0)).round();
         let gold = (golden * skill * (0.6 + r() * 0.6)).round().min(golden);
+        let named = r() >= 0.2;
         slots.push(SingSlotResult {
-            singer: if r() < 0.2 {
-                Singer::Anonymous
-            } else {
+            singer: if named {
                 Singer::Named {
                     name: names[i].into(),
                     profile_id: None,
                     is_guest: true,
                 }
+            } else {
+                Singer::Anonymous
             },
             mic_number: mic,
             part_index: i % parts,
@@ -880,6 +991,13 @@ pub fn show_debug_round(app: &mut EncoreApp, singers: Option<usize>) {
         });
         st.colors.insert(mic, mic_color(colors[i]));
         st.color_names.insert(mic, colors[i].into());
+        // Most singers with a name have an emoji
+        if named && i % 4 != 3 {
+            let pick = [
+                "🦊", "🐸", "🦄", "🐙", "🐼", "🦁", "🐝", "🐧", "🌵", "🍕", "🚀", "👻",
+            ];
+            st.emojis.insert(mic, pick[i % pick.len()].into());
+        }
         let tilt = (r() - 0.5) * 2.4;
         let weights: Vec<f64> = (0..ends.len())
             .map(|k| {
@@ -1574,179 +1692,217 @@ fn button(
     }
 }
 
-/// The score chart: a line per singer that grows behind the sweep, each with a head that carries
-/// its score up; at the end the heads settle on the final scores and their names.
-fn chart(m: StageMetrics, st: &ResultsState, rows: &[ResRow], w: f32, h: f32) -> El {
-    const LEFT: f32 = 64.0;
-    const RIGHT: f32 = 190.0;
-    const TOP: f32 = 18.0;
-    const BOTTOM: f32 = 34.0;
-    const FADE_DEPTH: f32 = 90.0;
-    const FADE_STRIPS: usize = 14;
+/// Two colours mixed, `k` of the way from `a` to `b`.
+fn mixed(a: Color, b: Color, k: f32) -> Color {
+    let at = |x: f32, y: f32| x + (y - x) * k;
+    Color {
+        r: at(a.r, b.r),
+        g: at(a.g, b.g),
+        b: at(a.b, b.b),
+        a: 1.0,
+    }
+}
+
+/// A line of the score chart.
+struct Series<'a> {
+    mic: u32,
+    vals: Vec<f32>,
+    /// The score at the sweep.
+    now: f32,
+    color: Color,
+    name: &'a str,
+}
+
+/// The score chart, flat on the rows' card: solid rules, and a line per singer in their mic's colour that grows
+/// behind the sweep. Beside the heads the scores stand in pills with the singers' emojis, stacked by place; the
+/// leader's line is on top and thicker. An ivory pill on the time line shows where the sweep is.
+fn chart(
+    m: StageMetrics,
+    assets: &AssetBank,
+    st: &ResultsState,
+    rows: &[ResRow],
+    w: f32,
+    h: f32,
+) -> El {
+    const LEFT: f32 = 28.0;
+    const RIGHT: f32 = 240.0;
+    const PILL_GAP: f32 = 4.0;
+    // How far a pill on its way up steps out to the right as it passes another
+    const SIDESTEP: f32 = 14.0;
+    // A low chart (many singers above it) gives its height to the plot
+    let low = h < 200.0;
+    let top = if low { 26.0 } else { 38.0 };
+    let bottom = if low { 38.0 } else { 48.0 };
     let p = st.p;
     let done = !st.in_race();
-    let since_done = st.now - st.done_at.unwrap_or(st.now);
+    let running = p > 0.0 && !done;
     let plot_w = w - LEFT - RIGHT;
-    let plot_h = h - TOP - BOTTOM;
-    let base = TOP + plot_h;
-    let ivory = |a: f32| hexa("#F4EFE6", a);
-    let series: Vec<(Vec<f32>, Color, &str, u32)> = rows
+    let plot_h = h - top - bottom;
+    let base = top + plot_h;
+    let axis_y = h - if low { 18.0 } else { 23.0 };
+    let series: Vec<Series> = rows
         .iter()
         .filter(|r| r.scored)
         .map(|r| {
-            let color = st
-                .colors
-                .get(&r.slot.mic_number)
-                .copied()
-                .unwrap_or_else(|| mic_color("grey"));
-            (
-                st.samples(r.slot),
-                color,
-                r.name.as_str(),
-                r.slot.stats.score,
-            )
+            let mic = r.slot.mic_number;
+            let vals = st.samples(r.slot);
+            Series {
+                mic,
+                now: if done {
+                    r.slot.stats.score as f32
+                } else {
+                    value_at(&vals, p)
+                },
+                vals,
+                color: st
+                    .colors
+                    .get(&mic)
+                    .copied()
+                    .unwrap_or_else(|| mic_color("grey")),
+                name: r.name.as_str(),
+            }
         })
         .collect();
-    let y_max = scale_top(series.iter().map(|s| s.3).max().unwrap_or(0));
+    let n = series.len();
+    let y_max = scale_top(st.best_score());
     let y_of = |v: f32| base - v.min(y_max as f32) / y_max as f32 * plot_h;
-    let head_x = LEFT + p * plot_w;
+    let x_of = |k: f32| LEFT + k * plot_w;
+    let head_x = x_of(p);
     // Points in the canvas's units: strokes keep their width in points whatever the view box, so everything is scaled here
     let pt = |x: f32, y: f32| [m.px(x), m.px(y)];
-    let mut labels: Vec<El> = Vec::new();
-    // A label whose box is `bh` high, centred like an SVG text with `dominant-baseline: middle` at `y`
-    let place = |e: El, x: f32, y: f32, bw: f32, fs: f32, end: bool| {
-        let r = row().size(m.px(bw), m.px(28.0)).center_y();
-        (if end { r.justify_end() } else { r })
-            .child(e)
-            .absolute(m.px(x), m.px(y - 14.0 - 0.09 * fs))
-    };
+    // Each with a key: they come and go as the sweep passes, and one must not turn into another
+    let mut over: Vec<El> = Vec::new();
 
     let mut shape = Shape::new().view_box(m.px(w), m.px(h));
-    for i in 0..=4 {
-        let g = y_max * i / 4;
-        let y = y_of(g as f32);
-        let mut x = LEFT;
-        while x < LEFT + plot_w {
-            shape = shape.line(
-                pt(x, y),
-                pt((x + 2.0).min(LEFT + plot_w), y),
-                m.px(1.0),
-                LineCap::Butt,
-                ivory(0.08),
-            );
-            x += 8.0;
-        }
-        labels.push(place(
-            text(grid_label(g))
-                .font(body(m.px(14.0), 600.0))
-                .color(tokens::text_4())
-                .nowrap(),
-            0.0,
-            y,
-            LEFT - 14.0,
-            14.0,
-            true,
-        ));
-    }
-    let time = |s: String| {
+    let small = |s: String, c: Color, weight: f32| {
         text(s)
-            .font(body(m.px(14.0), 600.0))
-            .color(tokens::text_4())
+            .font(tokens::tnum(body(m.px(14.0), weight)))
+            .color(c)
             .nowrap()
     };
-    labels.push(place(time(clock(0.0)), LEFT, h - 11.8, 80.0, 14.0, false));
-    labels.push(place(
-        time(clock(st.duration_ms)),
-        LEFT + plot_w - 80.0,
-        h - 11.8,
-        80.0,
-        14.0,
-        true,
-    ));
-
-    if !done && head_x > LEFT {
-        let x0 = (head_x - 90.0).max(LEFT);
-        let g = rune::ShapeGradient::linear(
-            pt(x0, 0.0),
-            pt(head_x, 0.0),
-            [(0.0, ivory(0.0)), (1.0, ivory(0.14))],
-        );
-        shape = shape.rect_gradient([m.px(x0), m.px(TOP), m.px(head_x - x0), m.px(plot_h)], g);
-    }
-
     // The lines up to the sweep
-    let lines: Vec<Vec<[f32; 2]>> = series
+    let place = st.places();
+    let place_of = |mic: u32| place.iter().position(|x| *x == mic).unwrap_or(0);
+    let mut order: Vec<(&Series, Vec<[f32; 2]>)> = series
         .iter()
-        .map(|(vals, ..)| {
+        .map(|s| {
             let at = p * COLUMNS as f32;
-            let mut v: Vec<[f32; 2]> = (0..=at.floor() as usize)
+            let mut line: Vec<[f32; 2]> = (0..=at.floor() as usize)
                 .map(|i| {
-                    [
-                        LEFT + i as f32 / COLUMNS as f32 * plot_w,
-                        y_of(vals[i.min(COLUMNS)]),
-                    ]
+                    pt(
+                        x_of(i as f32 / COLUMNS as f32),
+                        y_of(s.vals[i.min(COLUMNS)]),
+                    )
                 })
                 .collect();
             if at.fract() > 0.001 {
-                v.push([head_x, y_of(value_at(vals, p))]);
+                line.push(pt(head_x, y_of(s.now)));
             }
-            v
+            (s, line)
         })
         .collect();
-    if p > 0.0 {
-        for (line, s) in lines.iter().zip(&series) {
-            let mut tris = Vec::new();
-            let mut cols = Vec::new();
-            for k in 0..FADE_STRIPS {
-                let (from, to) = (
-                    k as f32 / FADE_STRIPS as f32 * FADE_DEPTH,
-                    (k + 1) as f32 / FADE_STRIPS as f32 * FADE_DEPTH,
-                );
-                let c =
-                    tokens::with_alpha(s.1, 0.34 * (1.0 - k as f32 / FADE_STRIPS as f32).powf(1.6));
-                for q in line.windows(2) {
-                    let at = |a: [f32; 2], off: f32| pt(a[0], (a[1] + off).min(base));
-                    let (a, b, c2, d) =
-                        (at(q[0], from), at(q[1], from), at(q[1], to), at(q[0], to));
-                    if a[1] >= d[1] && b[1] >= c2[1] {
-                        continue;
-                    }
-                    tris.extend([a, b, c2, a, c2, d]);
-                    cols.extend([c, c]);
-                }
-            }
-            shape = shape.triangles(tris, cols);
-        }
-        let scaled: Vec<Vec<[f32; 2]>> = lines
-            .iter()
-            .map(|l| l.iter().map(|q| pt(q[0], q[1])).collect())
-            .collect();
-        for l in scaled.iter().filter(|l| l.len() > 1) {
-            shape = shape.stroke(l.clone(), m.px(8.0), tokens::ink());
-        }
-        for (l, s) in scaled.iter().zip(&series).filter(|(l, _)| l.len() > 1) {
-            // drop-shadow(0 0 8px), in rings
-            for (width, a) in [(24.0, 0.02), (16.0, 0.03), (9.0, 0.04)] {
-                shape = shape.stroke(l.clone(), m.px(width), tokens::with_alpha(s.1, a));
-            }
-            shape = shape.stroke(l.clone(), m.px(4.0), s.1);
-        }
-        if !done {
-            shape = shape.line(
-                pt(head_x, TOP),
-                pt(head_x, base),
-                m.px(2.0),
-                LineCap::Butt,
-                ivory(0.35),
+
+    // A low chart has room for half the rules
+    for i in (0..=4).filter(|i| !low || i % 2 == 0) {
+        let g = y_max * i / 4;
+        let y = y_of(g as f32);
+        shape = shape.line(
+            pt(LEFT, y),
+            pt(LEFT + plot_w, y),
+            m.px(2.0),
+            LineCap::Round,
+            if i == 0 {
+                tokens::line()
+            } else {
+                tokens::rule()
+            },
+        );
+        if i > 0 {
+            over.push(
+                small(grid_label(g), tokens::text_4(), 600.0)
+                    .key(format!("res_chart_rule_{i}"))
+                    .absolute(m.px(LEFT), m.px(y - 22.0)),
             );
         }
-        let heads: Vec<f32> = series.iter().map(|s| value_at(&s.0, p)).collect();
-        let label_ys = spread(
-            &heads.iter().map(|v| y_of(*v)).collect::<Vec<_>>(),
-            26.0,
-            TOP + 8.0,
-            base,
+    }
+
+    // The minutes; one under the sweep's pill gives way to it
+    let mut mark = |ms: f64, justify: u8| {
+        let x = x_of((ms / st.duration_ms) as f32);
+        let near = if justify == 1 { 56.0 } else { 78.0 };
+        if running && (x - head_x).abs() < near {
+            return;
+        }
+        let r = row().size(m.px(80.0), m.px(26.0)).center_y();
+        let (r, dx) = match justify {
+            0 => (r, 0.0),
+            1 => (r.justify_center(), 40.0),
+            _ => (r.justify_end(), 80.0),
+        };
+        over.push(
+            r.key(format!("res_chart_time_{ms}"))
+                .child(small(clock(ms), tokens::text_4(), 600.0))
+                .absolute(m.px(x - dx), m.px(axis_y - 13.0)),
         );
+    };
+    mark(0.0, 0);
+    let mut at = 60_000.0;
+    while at < st.duration_ms - 20_000.0 {
+        mark(at, 1);
+        at += 60_000.0;
+    }
+    mark(st.duration_ms, 2);
+    if running {
+        shape = shape.line(
+            pt(head_x, top - 8.0),
+            pt(head_x, axis_y),
+            m.px(2.0),
+            LineCap::Round,
+            tokens::text_4(),
+        );
+        over.push(
+            el().key("res_chart_now")
+                .size(m.px(60.0), m.px(26.0))
+                .radius(R_PILL)
+                .fill(tokens::ivory())
+                .center()
+                .child(small(
+                    clock(p as f64 * st.duration_ms),
+                    tokens::ink(),
+                    800.0,
+                ))
+                .absolute(m.px(head_x - 30.0), m.px(axis_y - 13.0)),
+        );
+    }
+
+    if p > 0.0 {
+        // One singer alone leads nobody
+        let leads = |s: &Series| n > 1 && st.settled() && place_of(s.mic) == 0;
+        // Back to front: the last place first, the leader on top
+        order.sort_by_key(|(s, _)| std::cmp::Reverse(place_of(s.mic)));
+
+        let crowded = n > CROWDED;
+        for (s, line) in &order {
+            if line.len() < 2 {
+                continue;
+            }
+            let width = match (crowded, leads(s) || n == 1) {
+                (false, true) => 8.0,
+                (false, false) | (true, true) => 6.0,
+                (true, false) => 4.0,
+            };
+            // The others stand a step back from the leader
+            let color = if n > 1 && st.settled() && !leads(s) {
+                mixed(tokens::raised(), s.color, 0.7)
+            } else {
+                s.color
+            };
+            // A thin edge of the card keeps it apart from a line it crosses
+            shape = shape
+                .stroke(line.clone(), m.px(width + 3.0), tokens::raised())
+                .stroke(line.clone(), m.px(width), color);
+        }
+
         let disc = |sh: Shape, y: f32, r: f32, c: Color| {
             sh.rounded_rect(
                 [m.px(head_x - r), m.px(y - r), m.px(2.0 * r), m.px(2.0 * r)],
@@ -1754,55 +1910,93 @@ fn chart(m: StageMetrics, st: &ResultsState, rows: &[ResRow], w: f32, h: f32) ->
                 c,
             )
         };
-        for (k, (_, color, name, fin)) in series.iter().enumerate() {
-            let y = y_of(heads[k]);
-            // At the end each head pulses once and settles
-            let (hr, ha) = if done {
-                let q = ease_out(since_done, 0.0, 0.9);
-                (14.0 * (1.0 + 1.4 * q), 0.5 * (1.0 - q))
-            } else {
-                (14.0, 0.25)
-            };
-            if ha > 0.0 {
-                shape = disc(shape, y, hr, tokens::with_alpha(*color, ha));
+        for (s, _) in &order {
+            let r = if leads(s) || n == 1 { 9.0 } else { 7.0 };
+            shape = disc(shape, y_of(s.now), r + 3.0, tokens::raised());
+            shape = disc(shape, y_of(s.now), r, s.color);
+        }
+
+        // The pills' slots, top to bottom. Where they don't all fit, the first places have one.
+        let room = plot_h + 16.0;
+        let pill_h = (room / n as f32 - PILL_GAP).clamp(24.0, 30.0);
+        let shown = (((room + PILL_GAP) / (pill_h + PILL_GAP)) as usize).clamp(1, n);
+        let mut heads: Vec<f32> = series.iter().map(|s| y_of(s.now)).collect();
+        heads.sort_by(f32::total_cmp);
+        heads.truncate(shown);
+        let slots = spread(
+            &heads,
+            pill_h + PILL_GAP,
+            top - 8.0 + pill_h / 2.0,
+            base + 8.0 - pill_h / 2.0,
+        );
+        // A pill on its way up passes over the others
+        let rise = |s: &Series| {
+            let to = place_of(s.mic) as f32;
+            st.pills.get(&s.mic).map_or(0.0, |x| (x.0 - to).max(0.0))
+        };
+        order.sort_by(|a, b| rise(a.0).total_cmp(&rise(b.0)));
+        for (s, _) in &order {
+            let to = place_of(s.mic);
+            if to >= shown {
+                continue;
             }
-            shape = disc(shape, y, 8.5, tokens::ink());
-            shape = disc(shape, y, 5.5, *color);
-            let mut l = row().gap(m.px(4.5)).center_y().child(
-                text(format_thousands(if done {
-                    *fin
-                } else {
-                    heads[k].round() as u32
-                }))
-                .font(tokens::tnum(display_tracked(m.px(20.0), 800.0, -0.02)))
-                .color(*color)
-                .nowrap(),
+            // Where the pill is between two slots, on its way to its own
+            let pos = st
+                .pills
+                .get(&s.mic)
+                .map_or(to as f32, |x| x.0)
+                .clamp(0.0, (shown - 1) as f32);
+            let i = pos.floor() as usize;
+            let y = slots[i] + (slots[(i + 1).min(shown - 1)] - slots[i]) * pos.fract();
+            let step = (rise(s) * 0.6 * (pill_h + PILL_GAP)).min(SIDESTEP);
+            let emoji_px = st.emojis.get(&s.mic).and_then(|e| assets.emoji_pixels(e));
+            let mut pill = row()
+                .h(m.px(pill_h))
+                .pl(m.px(if emoji_px.is_some() { 8.0 } else { 12.0 }))
+                .pr(m.px(12.0))
+                .gap(m.px(6.0))
+                .radius(R_PILL)
+                .fill(s.color)
+                .center();
+            if let Some(px) = &emoji_px {
+                pill = pill.child(emoji(px, m.px(pill_h - 9.0)));
+            }
+            pill = pill.child(
+                text(format_thousands(s.now.round() as u32))
+                    .font(tokens::tnum(display_tracked(
+                        m.px(if pill_h < 28.0 { 17.0 } else { 20.0 }),
+                        800.0,
+                        -0.01,
+                    )))
+                    .color(tokens::ink())
+                    .nowrap(),
             );
+            let mut l = row()
+                .key(format!("res_chart_pill_{}", s.mic))
+                .h(m.px(pill_h))
+                .gap(m.px(10.0))
+                .center_y()
+                .child(pill);
             if done {
-                let short = if name.chars().count() > 11 {
-                    format!("{}…", name.chars().take(10).collect::<String>())
-                } else {
-                    name.to_string()
-                };
                 l = l.child(
-                    col().pb(m.px(6.0)).child(
-                        text(short)
-                            .font(body(m.px(15.0), 600.0))
-                            .color(tokens::text_2())
-                            .nowrap(),
-                    ),
+                    text(s.name)
+                        .font(body(m.px(16.0), 600.0))
+                        .color(tokens::text_2())
+                        .max_w(m.px(90.0))
+                        .nowrap()
+                        .truncate(),
                 );
             }
-            labels.push(place(l, head_x + 18.0, label_ys[k], RIGHT, 20.0, false));
+            over.push(l.absolute(m.px(head_x + 20.0 + step), m.px(y - pill_h / 2.0)));
         }
     }
     let k = ease_out(st.now - st.entered_at, 0.3, 0.5);
     let mut c = el()
         .size(m.px(w), m.px(h))
-        .radius(m.px(R_CARD))
-        .fill(ivory(0.035))
+        .radius(m.px(R_XL))
+        .fill(tokens::raised())
         .child(canvas(shape).size(m.px(w), m.px(h)).absolute(0.0, 0.0));
-    for l in labels {
+    for l in over {
         c = c.child(l);
     }
     if k < 1.0 {
@@ -2068,9 +2262,10 @@ pub fn render(
                 170.0
             },
         );
-        standings = standings
-            .child(parts_el)
-            .child(chart(m, st, &rows, standings_w, chart_h));
+        standings =
+            standings
+                .child(parts_el)
+                .child(chart(m, assets, st, &rows, standings_w, chart_h));
     } else {
         standings = standings.child(parts_el).child(el().grow(1.0));
     }
@@ -2161,4 +2356,34 @@ fn rows_height(n: usize, part_w: f32, is_parts: bool) -> f32 {
     let (z, split) = row_size(n, part_w, is_parts);
     let lines = if split { n.div_ceil(2) } else { n };
     lines as f32 * z.h + lines.saturating_sub(1) as f32 * 10.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_held_at_the_top_stay_apart() {
+        let ys = spread(&[0.0, 5.0, 100.0], 30.0, 20.0, 200.0);
+        assert_eq!(ys, [20.0, 50.0, 100.0]);
+    }
+
+    #[test]
+    fn a_chart_pill_springs_to_its_place_quickly() {
+        let mut pill = (1.0, 0.0);
+        for _ in 0..15 {
+            pill = spring_step(pill, 0.0, 1.0 / 60.0);
+        }
+        assert!(pill.0.abs() < 0.02, "{pill:?}");
+        // A slow frame doesn't throw it off
+        let slow = spring_step((1.0, 0.0), 0.0, 0.1);
+        assert!((-0.2..1.0).contains(&slow.0), "{slow:?}");
+    }
+
+    #[test]
+    fn a_line_climbs_smoothly_to_the_final_score() {
+        let line = sample_series(&[(10_000.0, 400), (50_000.0, 900)], 100_000.0, 1_000);
+        assert_eq!((line[0], line[COLUMNS]), (0.0, 1_000.0));
+        assert!(line.windows(2).all(|w| w[1] >= w[0]));
+    }
 }

@@ -2054,6 +2054,18 @@ pub fn scenes() -> &'static [(&'static str, fn(&mut EncoreApp))] {
             a.sing.score_p1 = 9420;
             a.sing.score_p2 = 8890;
         }),
+        ("results-chart", |a| {
+            screens::results::show_round_at(a, 3, 21, 1.0);
+        }),
+        ("results-chart-race", |a| {
+            screens::results::show_round_at(a, 3, 21, 0.55);
+        }),
+        ("results-chart-solo", |a| {
+            screens::results::show_round_at(a, 1, 21, 1.0);
+        }),
+        ("results-chart-many", |a| {
+            screens::results::show_round_at(a, 12, 21, 1.0);
+        }),
         ("sessions", |a| {
             a.shell.route = ScreenRoute::Sessions { session_id: None };
         }),
