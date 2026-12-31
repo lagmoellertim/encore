@@ -1361,12 +1361,15 @@ fn lane_el(
         y.clamp(6.0, h - 6.0)
     };
     let now = lane.now_x - lane.x;
+    // Disable inherited color motion on the whole lane so nothing on the highway ever fades or
+    // flashes across sibling changes (e.g. the overlay canvas taking a marker dot's slot).
     let mut l = el()
         .size(m.px(w), m.px(h))
         .absolute(m.px(lane.x), m.px(lane.y))
         .radius(m.px(r))
         .fill(hexa("#1B1714", 0.3))
         .clip_rounded(m.px(r))
+        .motion(rune::Spring::NONE)
         .child(
             el().size(m.px(now), m.px(h))
                 .absolute(0.0, 0.0)
@@ -1548,7 +1551,12 @@ fn lane_el(
         }
     }
     if has_over {
-        l = l.child(canvas(over).size(m.px(w), m.px(h)).absolute(0.0, 0.0));
+        l = l.child(
+            canvas(over)
+                .key("over")
+                .size(m.px(w), m.px(h))
+                .absolute(0.0, 0.0),
+        );
     }
 
     // Markers on the now-line, nudged left when two sit on the same pitch
@@ -1595,6 +1603,7 @@ fn lane_el(
             let idle = !f.is_some_and(|f| f.voicing);
             let d = 2.0 * rr + 4.0;
             let mut dot = el()
+                .key(format!("dot_{}", s.mic))
                 .size(m.px(d), m.px(d))
                 .absolute(m.px(x - d / 2.0), m.px(y - d / 2.0))
                 .radius(R_PILL)
@@ -1602,11 +1611,16 @@ fn lane_el(
                 .border(m.px(4.0), tokens::ink())
                 .center();
             if let Some(px) = s.emoji.as_deref().and_then(|e| assets.emoji_pixels(e)) {
-                dot = dot.child(emoji(&px, m.px(rr * 1.5)).opacity(if idle { 0.55 } else { 1.0 }));
+                dot = dot.child(emoji(&px, m.px(rr * 1.5)).key("emoji").opacity(if idle {
+                    0.55
+                } else {
+                    1.0
+                }));
             }
             if idle {
                 dot = dot.child(
-                    el().size(m.px(d), m.px(d))
+                    el().key("idle")
+                        .size(m.px(d), m.px(d))
                         .absolute(0.0, 0.0)
                         .radius(R_PILL)
                         .fill(hexa("#14110F", 0.55)),
@@ -1622,6 +1636,7 @@ fn lane_el(
         let chip_r = ((badge_h - 10.0) / 2.0).round().max(9.0);
         let fs = (badge_h * 0.5).round().clamp(13.0, 18.0);
         let mut b = row()
+            .key("badge")
             .h(m.px(badge_h))
             .px(m.px(14.0))
             .gap(m.px(8.0))
@@ -2856,5 +2871,225 @@ mod tests {
             }
         }
         assert!(saw_scroll_off && saw_split);
+    }
+
+    #[test]
+    fn highway_overlay_and_lane_never_flash_red_when_trails_or_gold_appear() {
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut app = EncoreApp::new(false);
+        let note = |note_type, start_ms: f64, end_ms: f64, pitch, lyric: &str| Note {
+            note_type,
+            start_beat: 0,
+            duration_beats: 4,
+            pitch,
+            lyric: lyric.to_string(),
+            start_ms,
+            end_ms,
+            duration_ms: end_ms - start_ms,
+        };
+        // Regular note at start (no golden star visible yet, no trail -> has_over = false),
+        // followed by a golden note that enters the lane later (has_over flips false -> true).
+        app.chart = Song {
+            header: SongHeader {
+                bpm: 120.0,
+                gap: 0.0,
+                ..Default::default()
+            },
+            parts: vec![
+                SongPart {
+                    name: "Part 1".to_string(),
+                    is_name_from_file: false,
+                    lines: vec![
+                        Line {
+                            start_beat: 0,
+                            end_beat: 10,
+                            start_ms: 0.0,
+                            end_ms: 2000.0,
+                            notes: vec![note(NoteType::Regular, 500.0, 1200.0, 60, "Hi")],
+                        },
+                        Line {
+                            start_beat: 40,
+                            end_beat: 50,
+                            start_ms: 8000.0,
+                            end_ms: 9000.0,
+                            notes: vec![note(NoteType::Golden, 8000.0, 8800.0, 60, "Gold")],
+                        },
+                    ],
+                },
+                SongPart {
+                    name: "Part 2".to_string(),
+                    is_name_from_file: false,
+                    lines: vec![Line {
+                        start_beat: 0,
+                        end_beat: 10,
+                        start_ms: 0.0,
+                        end_ms: 2000.0,
+                        notes: vec![note(NoteType::Regular, 500.0, 1200.0, 60, "Lo")],
+                    }],
+                },
+            ],
+            is_duet: true,
+            min_pitch: 60,
+            max_pitch: 60,
+            total_duration_ms: 12_000.0,
+            warnings: Vec::new(),
+        };
+        let red = mic_color("red");
+        app.sing.singers = vec![
+            SingSinger {
+                mic: 1,
+                part: 0,
+                name: "Singer 1".into(),
+                color: red,
+                emoji: None,
+            },
+            SingSinger {
+                mic: 2,
+                part: 1,
+                name: "Singer 2".into(),
+                color: mic_color("cyan"),
+                emoji: None,
+            },
+        ];
+        app.shell.route = ScreenRoute::Sing {
+            song_id: app.active_song_id.clone(),
+            duet: true,
+            key_shift: 0,
+        };
+        app.sing.still = false;
+        app.sing.playing = true;
+        app.sing.paused_menu = false;
+        app.sing.song_ms = 0.0;
+        let layout = compute_layout(app.chart.parts.len(), &app.sing.singers, false);
+        let lane0 = &layout.lanes[0];
+        let (lw, lh) = (lane0.w, lane0.h);
+
+        let mut rt = Runtime::new(app, view, (1920.0, 1080.0), env);
+        rt.poll = Some(poll);
+        rt.core_mut().enable_motion_needs_cause();
+
+        let expected_lane_bg = hexa("#1B1714", 0.3);
+        let expected_past_dim = hexa("#14110F", 0.14);
+        let expected_now_line = hexa("#F4EFE6", 0.85);
+        let close = |a: Color, b: Color| {
+            (a.r - b.r).abs() < 0.01
+                && (a.g - b.g).abs() < 0.01
+                && (a.b - b.b).abs() < 0.01
+                && (a.a - b.a).abs() < 0.01
+        };
+
+        let assert_steady = |rt: &Runtime<EncoreApp>, phase: &str, step: usize| {
+            let els: Vec<_> = rt.elements().into_iter().filter(|e| !e.exiting).collect();
+            // Inside lane 0's bounds, every full-lane element must be either the constant lane
+            // background or transparent (the notes container / overlay canvas).
+            let mut saw_lane_bg = false;
+            for e in &els {
+                let same_size =
+                    |w: f32, h: f32| (e.rect[2] - w).abs() < 2.0 && (e.rect[3] - h).abs() < 2.0;
+                let in_lane0 =
+                    (e.rect[0] - lane0.x).abs() < 2.0 && (e.rect[1] - lane0.y).abs() < 2.0;
+                if in_lane0 && same_size(lw, lh) {
+                    if close(e.fill, expected_lane_bg) {
+                        saw_lane_bg = true;
+                    } else if e.fill.a > 0.01 {
+                        panic!(
+                            "{phase} step {step}: full-lane element {:?} flashed fill {:?} (expected transparent or lane bg {:?})",
+                            e.key, e.fill, expected_lane_bg
+                        );
+                    }
+                }
+                if in_lane0 && same_size(lane0.now_x - lane0.x, lh) {
+                    assert!(
+                        close(e.fill, expected_past_dim),
+                        "{phase} step {step}: lane past dim changed to {:?}",
+                        e.fill
+                    );
+                }
+                if (e.rect[0] - (lane0.now_x - 1.5)).abs() < 2.0
+                    && (e.rect[1] - lane0.y).abs() < 2.0
+                    && same_size(3.0, lh)
+                {
+                    assert!(
+                        close(e.fill, expected_now_line),
+                        "{phase} step {step}: now-line changed to {:?}",
+                        e.fill
+                    );
+                }
+            }
+            assert!(saw_lane_bg, "{phase} step {step}: lane background missing");
+            if let Some(dot) = els.iter().find(|e| e.key.as_deref() == Some("dot_1")) {
+                assert!(
+                    close(dot.fill, red),
+                    "{phase} step {step}: dot_1 fill shifted to {:?}",
+                    dot.fill
+                );
+            }
+            if let Some(badge) = els.iter().find(|e| e.key.as_deref() == Some("badge")) {
+                assert!(
+                    close(badge.fill, hexa("#211D1A", 0.92)),
+                    "{phase} step {step}: badge fill shifted to {:?}",
+                    badge.fill
+                );
+            }
+        };
+
+        // Phase 1: Establish frames with has_over = false (dot occupies the slot after notes).
+        for step in 0..10 {
+            rt.frame(1.0 / 60.0);
+            assert_steady(&rt, "idle", step);
+        }
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.key.as_deref() == Some("over")),
+            "expected no overlay before trail or golden note"
+        );
+
+        // Phase 2: Singer starts voicing -> pitch trail turns has_over on.
+        let pos = rt.state.sing.song_ms;
+        rt.state
+            .sing
+            .trails
+            .insert(1, vec![(pos - 40.0, 60.0), (pos, 60.0)]);
+        for step in 0..20 {
+            rt.frame(1.0 / 60.0);
+            assert_steady(&rt, "trail-on", step);
+        }
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.key.as_deref() == Some("over")),
+            "expected overlay while trail is active"
+        );
+
+        // Phase 3: Trail stops -> has_over flips back to false.
+        rt.state.sing.trails.clear();
+        for step in 0..20 {
+            rt.frame(1.0 / 60.0);
+            assert_steady(&rt, "trail-off", step);
+        }
+
+        // Phase 4: Jump just before the golden note enters view and play across it.
+        rt.state.sing.song_ms = 3000.0;
+        rt.state.sing.pos_ms = 3000.0;
+        let mut saw_gold_overlay = false;
+        for step in 0..80 {
+            rt.frame(1.0 / 60.0);
+            assert_steady(&rt, "gold-enter", step);
+            if rt
+                .elements()
+                .iter()
+                .any(|e| !e.exiting && e.key.as_deref() == Some("over"))
+            {
+                saw_gold_overlay = true;
+            }
+        }
+        assert!(
+            saw_gold_overlay,
+            "expected overlay when golden note entered view"
+        );
     }
 }
